@@ -1,4 +1,32 @@
 
+name: Build PRAYER AZAN iOS
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate iOS project
+        run: flutter create --platforms=ios --org com.prayerazan .
+
+      - name: Install Flutter dependencies
+        run: flutter pub get
+
       - name: Install CocoaPods
         run: |
           cd ios
