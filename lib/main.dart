@@ -19,15 +19,14 @@ class PrayerApp extends StatelessWidget {
   }
 }
 
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget state => _HomeScreenState();
+  State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
-  final AudioPlayer _audioPlayer = AudioPlayer();
   
   // حساب مواقيت الصلاة (مثال لإحداثيات القاهرة)
   PrayerTimes getPrayerTimes() {
