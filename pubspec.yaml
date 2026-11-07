@@ -1,0 +1,23 @@
+name: islamic_app
+description: "Prayer times, Quran, and Azkar App"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  adhan: ^2.0.0            # حساب مواقيت الصلاة
+  audioplayers: ^6.0.0     # تشغيل أصوات الأذان والقراء
+  flutter_local_notifications: ^17.0.0 # التنبيهات
+  geolocator: ^10.0.0      # تحديد الموقع
+  flutter_compass: ^0.7.0  # القبلة
+  cupertino_icons: ^1.0.6
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/audio/           # وضع ملفات mp3 للأذان هنا
+    - assets/data/            # ملفات JSON للأذكار والأحاديث
