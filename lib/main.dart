@@ -450,17 +450,23 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void openSection(String title, IconData icon) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => SectionScreen(
+
+void openSection(String title, IconData icon) {
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) {
+        if (title == 'الأذان') {
+          return const AdhanScreen();
+        }
+
+        return SectionScreen(
           title: title,
           icon: icon,
-        ),
-      ),
-    );
-  }
+        );
+      },
+    ),
+  );
 }
 
 class SectionScreen extends StatelessWidget {
@@ -512,3 +518,189 @@ class SectionScreen extends StatelessWidget {
     );
   }
 }
+  
+class AdhanScreen extends StatefulWidget {
+  const AdhanScreen({super.key});
+
+  @override
+  State<AdhanScreen> createState() => _AdhanScreenState();
+}
+
+class _AdhanScreenState extends State<AdhanScreen> {
+  int selectedVoice = 0;
+
+  final List<Map<String, String>> voices = [
+    {
+      'name': 'الأذان المصري',
+      'description': 'التسجيل المصري الأول',
+      'file': 'adhan_egypt.mp3',
+    },
+    {
+      'name': 'أذان بصوت هادئ',
+      'description': 'التسجيل الثاني',
+      'file': 'adhan_calm.mp3',
+    },
+    {
+      'name': 'أذان الحرم المكي',
+      'description': 'التسجيل الثالث',
+      'file': 'adhan_makkah.mp3',
+    },
+    {
+      'name': 'أذان الحرم المدني',
+      'description': 'التسجيل الرابع',
+      'file': 'adhan_madinah.mp3',
+    },
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('الأذان واختيار المؤذن'),
+          backgroundColor: const Color(0xFF10533F),
+          foregroundColor: Colors.white,
+        ),
+        body: ListView(
+          padding: const EdgeInsets.all(18),
+          children: [
+            Container(
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                color: const Color(0xFF10533F),
+                borderRadius: BorderRadius.circular(22),
+              ),
+              child: const Column(
+                children: [
+                  Icon(
+                    Icons.mosque,
+                    color: Color(0xFFE8D5A5),
+                    size: 65,
+                  ),
+                  SizedBox(height: 15),
+                  Text(
+                    'اختر صوت الأذان المفضل لديك',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 21,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    'استمع إلى الأذان واختر التسجيل المناسب',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Color(0xFFD5E8DE),
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 25),
+
+            const Text(
+              'قائمة أصوات الأذان',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            ...List.generate(voices.length, (index) {
+              final voice = voices[index];
+              final isSelected = selectedVoice == index;
+
+              return Card(
+                elevation: 0,
+                margin: const EdgeInsets.only(bottom: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: BorderSide(
+                    color: isSelected
+                        ? const Color(0xFF146B50)
+                        : const Color(0xFFE6EDE7),
+                    width: isSelected ? 2 : 1,
+                  ),
+                ),
+                child: ListTile(
+                  contentPadding: const EdgeInsets.all(12),
+                  leading: CircleAvatar(
+                    backgroundColor: const Color(0xFFE8F3EC),
+                    child: Icon(
+                      isSelected
+                          ? Icons.check
+                          : Icons.volume_up,
+                      color: const Color(0xFF146B50),
+                    ),
+                  ),
+                  title: Text(
+                    voice['name']!,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  subtitle: Text(voice['description']!),
+                  trailing: Radio<int>(
+                    value: index,
+                    groupValue: selectedVoice,
+                    activeColor: const Color(0xFF146B50),
+                    onChanged: (value) {
+                      setState(() {
+                        selectedVoice = value!;
+                      });
+                    },
+                  ),
+                  onTap: () {
+                    setState(() {
+                      selectedVoice = index;
+                    });
+                  },
+                ),
+              );
+            }),
+
+            const SizedBox(height: 15),
+
+            ElevatedButton.icon(
+              onPressed: () {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'أضف ملف الصوت أولاً لتشغيل الأذان',
+                    ),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.play_arrow),
+              label: const Text('تشغيل الأذان'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF146B50),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.all(17),
+              ),
+            ),
+
+            const SizedBox(height: 15),
+
+            const Text(
+              'سيتم تفعيل تشغيل التسجيلات بعد إضافة ملفات الصوت إلى التطبيق.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Colors.grey,
+                fontSize: 12,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
