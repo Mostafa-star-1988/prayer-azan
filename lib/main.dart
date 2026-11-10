@@ -451,6 +451,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
 
+
 void openSection(String title, IconData icon) {
   Navigator.push(
     context,
@@ -468,6 +469,12 @@ void openSection(String title, IconData icon) {
     ),
   );
 }
+
+// نهاية الكلاس الرئيسي HomeScreen
+}
+
+// صفحة الخدمات الإسلامية
+class SectionScreen extends StatelessWidget {
 
 class SectionScreen extends StatelessWidget {
   final String title;
