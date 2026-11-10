@@ -48,8 +48,32 @@ jobs:
             CODE_SIGNING_IDENTITY="" \
             build
 
-      - name: Upload iOS App
+      - name: Create IPA
+        run: |
+          APP_PATH="build/ios/DerivedData/Build/Products/Release-iphoneos/Runner.app"
+
+          test -d "$APP_PATH"
+
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+
+          /usr/bin/zip -qry PRAYER-AZAN.ipa Payload
+
+          test -s PRAYER-AZAN.ipa
+          unzip -l PRAYER-AZAN.ipa
+
+      - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: PRAYER-AZAN-iOS
+          name: PRAYER-AZAN-IPA
+          path: PRAYER-AZAN.ipa
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload Original App
+        uses: actions/upload-artifact@v4
+        with:
+          name: PRAYER-AZAN-iOS-APP
           path: build/ios/DerivedData/Build/Products/Release-iphoneos/Runner.app
+          if-no-files-found: error
+          retention-days: 7
