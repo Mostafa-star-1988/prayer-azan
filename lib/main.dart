@@ -1,6 +1,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:adhan/adhan.dart';
+import 'package:audioplayers/audioplayers.dart';
 
 void main() {
   runApp(const PrayerAzanApp());
@@ -526,36 +527,67 @@ class SectionScreen extends StatelessWidget {
 class AdhanScreen extends StatefulWidget {
   const AdhanScreen({super.key});
 
-  @override
-  State<AdhanScreen> createState() => _AdhanScreenState();
-}
-
+   @override
+  void dispose() {
+    _audioPlayer.dispose();
+    super.dispose();
+  }
 class _AdhanScreenState extends State<AdhanScreen> {
   int selectedVoice = 0;
 
-  final List<Map<String, String>> voices = [
-    {
-      'name': 'الأذان المصري',
-      'description': 'التسجيل المصري الأول',
-      'file': 'adhan_egypt.mp3',
-    },
-    {
-      'name': 'أذان بصوت هادئ',
-      'description': 'التسجيل الثاني',
-      'file': 'adhan_calm.mp3',
-    },
-    {
-      'name': 'أذان الحرم المكي',
-      'description': 'التسجيل الثالث',
-      'file': 'adhan_makkah.mp3',
-    },
-    {
-      'name': 'أذان الحرم المدني',
-      'description': 'التسجيل الرابع',
-      'file': 'adhan_madinah.mp3',
-    },
-  ];
+  late final AudioPlayer _audioPlayer;
+  bool isPlaying = false;
 
+  @override
+  void initState() {
+    super.initState();
+
+    _audioPlayer = AudioPlayer();
+
+    _audioPlayer.onPlayerComplete.listen((event) {
+      if (mounted) {
+        setState(() {
+          isPlaying = false;
+        });
+      }
+    });
+  }
+
+  Future<void> playSelectedVoice() async {
+    final file = voices[selectedVoice]['file']!;
+
+    try {
+      await _audioPlayer.stop();
+
+      await _audioPlayer.play(
+        AssetSource('audio/$file'),
+      );
+
+      if (mounted) {
+        setState(() {
+          isPlaying = true;
+        });
+      }
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('تعذر تشغيل الصوت: $error'),
+        ),
+      );
+    }
+  }
+
+  Future<void> stopAdhan() async {
+    await _audioPlayer.stop();
+
+    if (mounted) {
+      setState(() {
+        isPlaying = false;
+      });
+    }
+  }
   @override
   Widget build(BuildContext context) {
     return Directionality(
@@ -672,13 +704,8 @@ class _AdhanScreenState extends State<AdhanScreen> {
 
             const SizedBox(height: 15),
 
-            ElevatedButton.icon(
-              onPressed: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'أضف ملف الصوت أولاً لتشغيل الأذان',
-                    ),
+            label: Text(isPlaying ? 'إعادة تشغيل الأذان' : 'تشغيل الأذان'),
+              onPressed: playSelectedVoice,     ),
                   ),
                 );
               },
