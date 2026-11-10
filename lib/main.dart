@@ -452,30 +452,27 @@ class _HomeScreenState extends State<HomeScreen> {
 
 
 
-void openSection(String title, IconData icon) {
-  Navigator.push(
-    context,
-    MaterialPageRoute(
-      builder: (_) {
-        if (title == 'الأذان') {
-          return const AdhanScreen();
-        }
 
-        return SectionScreen(
-          title: title,
-          icon: icon,
-        );
-      },
-    ),
-  );
+  void openSection(String title, IconData icon) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) {
+          if (title == 'الأذان') {
+            return const AdhanScreen();
+          }
+
+          return SectionScreen(
+            title: title,
+            icon: icon,
+          );
+        },
+      ),
+    );
+  }
 }
 
-// نهاية الكلاس الرئيسي HomeScreen
-}
-
-// صفحة الخدمات الإسلامية
-class SectionScreen extends StatelessWidget {
-
+// يجب أن يكون هذا الكلاس خارج HomeScreen
 class SectionScreen extends StatelessWidget {
   final String title;
   final IconData icon;
