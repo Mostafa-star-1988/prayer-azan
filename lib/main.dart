@@ -543,22 +543,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
     'description': 'تسجيل الأذان',
     'file': 'adhan_mohamed_refaat1.mp3',
   },
-];    'name': 'أذان هادئ',
-      'description': 'تسجيل هادئ',
-      'file': 'adhan_calm.mp3',
-    },
-    {
-      'name': 'أذان الحرم المكي',
-      'description': 'صوت الحرم المكي',
-      'file': 'adhan_makkah.mp3',
-    },
-    {
-      'name': 'أذان الحرم المدني',
-      'description': 'صوت الحرم المدني',
-      'file': 'adhan_madinah.mp3',
-    },
-  ];
-
+];
   @override
   void initState() {
     super.initState();
