@@ -538,13 +538,12 @@ class _AdhanScreenState extends State<AdhanScreen> {
   bool isPlaying = false;
 
   final List<Map<String, String>> voices = [
-    {
-      'name': 'الأذان المصري',
-      'description': 'الصوت المصري',
-      'file': 'adhan_egypt.mp3',
-    },
-    {
-      'name': 'أذان هادئ',
+  {
+    'name': 'الأذان المصري - محمد رفعت',
+    'description': 'تسجيل الأذان',
+    'file': 'adhan_mohamed_refaat1.mp3',
+  },
+];    'name': 'أذان هادئ',
       'description': 'تسجيل هادئ',
       'file': 'adhan_calm.mp3',
     },
