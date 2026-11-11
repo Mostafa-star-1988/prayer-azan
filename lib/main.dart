@@ -515,16 +515,13 @@ class SectionScreen extends StatelessWidget {
               const Text(
                 'سيتم تجهيز هذه الخدمة في المرحلة القادمة',
                 style: TextStyle(color: Colors.grey),
-              ),
-            ],
-          ),
-        ),
-      ),
+                    ),
     );
   }
+}
 
+// شاشة الأذان خارج كلاس SectionScreen
 class AdhanScreen extends StatefulWidget {
-  const AdhanScreen({super.key});
 
   @override
   State<AdhanScreen> createState() => _AdhanScreenState();
