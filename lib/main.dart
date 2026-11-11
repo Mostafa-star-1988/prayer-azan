@@ -14,7 +14,7 @@ class PrayerAzanApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'PRAYER AZAN'
+      title: 'PRAYER AZAN',
       theme: ThemeData(
         useMaterial3: true,
         fontFamily: 'Roboto',
@@ -522,5 +522,136 @@ class SectionScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+class AdhanScreen extends StatefulWidget {
+  const AdhanScreen({super.key});
+
+  @override
+  State<AdhanScreen> createState() => _AdhanScreenState();
+}
+
+class _AdhanScreenState extends State<AdhanScreen> {
+  int selectedVoice = 0;
+  late final AudioPlayer _audioPlayer;
+  bool isPlaying = false;
+
+  final List<Map<String, String>> voices = [
+    {
+      'name': 'الأذان المصري - محمد رفعت (الأول)',
+      'description': 'التسجيل الأول',
+      'file': 'adhan_mohamed_refaat1.mp3',
+    },
+    {
+      'name': 'الأذان المصري - محمد رفعت (الثاني)',
+      'description': 'التسجيل الثاني',
+      'file': 'adhan_mohamed_refaat2.mp3',
+    },
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _audioPlayer = AudioPlayer();
+
+    _audioPlayer.onPlayerComplete.listen((event) {
+      if (mounted) {
+        setState(() => isPlaying = false);
+      }
+    });
+  }
+
+  Future<void> playSelectedVoice() async {
+    try {
+      await _audioPlayer.stop();
+
+      final file = voices[selectedVoice]['file']!;
+
+      await _audioPlayer.play(
+        AssetSource('audio/$file'),
+      );
+
+      if (mounted) {
+        setState(() => isPlaying = true);
+      }
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() => isPlaying = false);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر تشغيل الأذان: $e')),
+      );
+    }
+  }
+
+  Future<void> stopAdhan() async {
+    await _audioPlayer.stop();
+
+    if (mounted) {
+      setState(() => isPlaying = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('الأذان واختيار المؤذن'),
+          backgroundColor: const Color(0xFF10533F),
+          foregroundColor: Colors.white,
+        ),
+        body: ListView(
+          padding: const EdgeInsets.all(18),
+          children: [
+            const Text(
+              'اختر صوت الأذان المفضل لديك',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 20),
+            ...List.generate(voices.length, (index) {
+              final voice = voices[index];
+
+              return Card(
+                child: RadioListTile<int>(
+                  value: index,
+                  groupValue: selectedVoice,
+                  title: Text(voice['name']!),
+                  subtitle: Text(voice['description']!),
+                  onChanged: (value) {
+                    if (value != null) {
+                      setState(() => selectedVoice = value);
+                    }
+                  },
+                ),
+              );
+            }),
+            const SizedBox(height: 20),
+            ElevatedButton.icon(
+              onPressed: isPlaying ? stopAdhan : playSelectedVoice,
+              icon: Icon(
+                isPlaying ? Icons.stop : Icons.play_arrow,
+              ),
+              label: Text(
+                isPlaying ? 'إيقاف الأذان' : 'تشغيل الأذان',
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _audioPlayer.dispose();
+    super.dispose();
   }
 }
