@@ -524,19 +524,41 @@ class SectionScreen extends StatelessWidget {
   }
 }
   
+
 class AdhanScreen extends StatefulWidget {
   const AdhanScreen({super.key});
 
-   @override
-  void dispose() {
-    _audioPlayer.dispose();
-    super.dispose();
-  }
+  @override
+  State<AdhanScreen> createState() => _AdhanScreenState();
+}
+
 class _AdhanScreenState extends State<AdhanScreen> {
   int selectedVoice = 0;
-
   late final AudioPlayer _audioPlayer;
   bool isPlaying = false;
+
+  final List<Map<String, String>> voices = [
+    {
+      'name': 'الأذان المصري',
+      'description': 'الصوت المصري',
+      'file': 'adhan_egypt.mp3',
+    },
+    {
+      'name': 'أذان هادئ',
+      'description': 'تسجيل هادئ',
+      'file': 'adhan_calm.mp3',
+    },
+    {
+      'name': 'أذان الحرم المكي',
+      'description': 'صوت الحرم المكي',
+      'file': 'adhan_makkah.mp3',
+    },
+    {
+      'name': 'أذان الحرم المدني',
+      'description': 'صوت الحرم المدني',
+      'file': 'adhan_madinah.mp3',
+    },
+  ];
 
   @override
   void initState() {
@@ -588,6 +610,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
       });
     }
   }
+
   @override
   Widget build(BuildContext context) {
     return Directionality(
@@ -670,9 +693,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
                   leading: CircleAvatar(
                     backgroundColor: const Color(0xFFE8F3EC),
                     child: Icon(
-                      isSelected
-                          ? Icons.check
-                          : Icons.volume_up,
+                      isSelected ? Icons.check : Icons.volume_up,
                       color: const Color(0xFF146B50),
                     ),
                   ),
@@ -704,13 +725,14 @@ class _AdhanScreenState extends State<AdhanScreen> {
 
             const SizedBox(height: 15),
 
-            label: Text(isPlaying ? 'إعادة تشغيل الأذان' : 'تشغيل الأذان'),
-              onPressed: playSelectedVoice,     ),
-                  ),
-                );
-              },
-              icon: const Icon(Icons.play_arrow),
-              label: const Text('تشغيل الأذان'),
+            ElevatedButton.icon(
+              onPressed: isPlaying ? stopAdhan : playSelectedVoice,
+              icon: Icon(
+                isPlaying ? Icons.stop : Icons.play_arrow,
+              ),
+              label: Text(
+                isPlaying ? 'إيقاف الأذان' : 'تشغيل الأذان',
+              ),
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF146B50),
                 foregroundColor: Colors.white,
@@ -721,7 +743,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
             const SizedBox(height: 15),
 
             const Text(
-              'سيتم تفعيل تشغيل التسجيلات بعد إضافة ملفات الصوت إلى التطبيق.',
+              'أضف ملفات الأذان إلى مجلد assets/audio لتشغيل التسجيلات.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: Colors.grey,
@@ -733,5 +755,10 @@ class _AdhanScreenState extends State<AdhanScreen> {
       ),
     );
   }
-}
 
+  @override
+  void dispose() {
+    _audioPlayer.dispose();
+    super.dispose();
+  }
+}
