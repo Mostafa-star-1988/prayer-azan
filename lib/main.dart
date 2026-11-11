@@ -14,7 +14,7 @@ class PrayerAzanApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'PRAYER AZAN',
+      title: 'PRAYER AZAN'
       theme: ThemeData(
         useMaterial3: true,
         fontFamily: 'Roboto',
