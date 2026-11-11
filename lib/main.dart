@@ -576,31 +576,36 @@ class _AdhanScreenState extends State<AdhanScreen> {
   }
 
   Future<void> playSelectedVoice() async {
-    final file = voices[selectedVoice]['file']!;
+  final file = voices[selectedVoice]['file']!;
 
-    try {
-      await _audioPlayer.stop();
+  try {
+    await _audioPlayer.stop();
 
-      await _audioPlayer.play(
-        AssetSource('audio/$file'),
-      );
-
-      if (mounted) {
-        setState(() {
-          isPlaying = true;
-        });
-      }
-    } catch (error) {
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('تعذر تشغيل الصوت: $error'),
-        ),
-      );
+    if (mounted) {
+      setState(() {
+        isPlaying = false;
+      });
     }
-  }
 
+    await _audioPlayer.play(
+      AssetSource('audio/$file'),
+    );
+
+    if (mounted) {
+      setState(() {
+        isPlaying = true;
+      });
+    }
+  } catch (error) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('تعذر تشغيل الصوت: $error'),
+      ),
+    );
+  }
+}
   Future<void> stopAdhan() async {
     await _audioPlayer.stop();
 
