@@ -522,8 +522,6 @@ class SectionScreen extends StatelessWidget {
       ),
     );
   }
-}
-  
 
 class AdhanScreen extends StatefulWidget {
   const AdhanScreen({super.key});
@@ -537,19 +535,22 @@ class _AdhanScreenState extends State<AdhanScreen> {
   late final AudioPlayer _audioPlayer;
   bool isPlaying = false;
 
-  
-final List<Map<String, String>> voices = [
-  {
-    'name': 'الأذان المصري - محمد رفعت (الأول)',
-    'description': 'التسجيل الأول',
-    'file': 'adhan_mohamed_refaat1.mp3',
-  },
-  {
-    'name': 'الأذان المصري - محمد رفعت (الثاني)',
-    'description': 'التسجيل الثاني',
-    'file': 'adhan_mohamed_refaat2.mp3',
-  },
-];
+  final List<Map<String, String>> voices = [
+    {
+      'name': 'الأذان المصري - محمد رفعت (الأول)',
+      'description': 'التسجيل الأول',
+      'file': 'adhan_mohamed_refaat1.mp3',
+    },
+    {
+      'name': 'الأذان المصري - محمد رفعت (الثاني)',
+      'description': 'التسجيل الثاني',
+      'file': 'adhan_mohamed_refaat2.mp3',
+    },
+  ];
+
+  @override
+  void initState() {
+    super.initState();
 
     _audioPlayer = AudioPlayer();
 
@@ -561,8 +562,6 @@ final List<Map<String, String>> voices = [
       }
     });
   }
-
-  
 Future<void> playSelectedVoice() async {
   try {
     await _audioPlayer.stop();
