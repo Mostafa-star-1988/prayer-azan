@@ -559,12 +559,16 @@ class _AdhanScreenState extends State<AdhanScreen> {
     });
   }
 
-  Future<void> playSelectedVoice() async {
+  
+Future<void> playSelectedVoice() async {
   try {
     await _audioPlayer.stop();
-    setState(() {
-      isPlaying = false;
-    });
+
+    if (mounted) {
+      setState(() {
+        isPlaying = false;
+      });
+    }
 
     final file = voices[selectedVoice]['file']!;
 
@@ -572,10 +576,14 @@ class _AdhanScreenState extends State<AdhanScreen> {
       AssetSource('audio/$file'),
     );
 
-    setState(() {
-      isPlaying = true;
-    });
+    if (mounted) {
+      setState(() {
+        isPlaying = true;
+      });
+    }
   } catch (e) {
+    if (!mounted) return;
+
     setState(() {
       isPlaying = false;
     });
@@ -587,6 +595,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
     );
   }
 }
+
   Future<void> stopAdhan() async {
     await _audioPlayer.stop();
 
