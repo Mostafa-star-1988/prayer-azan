@@ -537,16 +537,19 @@ class _AdhanScreenState extends State<AdhanScreen> {
   late final AudioPlayer _audioPlayer;
   bool isPlaying = false;
 
-  final List<Map<String, String>> voices = [
+  
+final List<Map<String, String>> voices = [
   {
-    'name': 'الأذان المصري - محمد رفعت',
-    'description': 'تسجيل الأذان',
+    'name': 'الأذان المصري - محمد رفعت (الأول)',
+    'description': 'التسجيل الأول',
     'file': 'adhan_mohamed_refaat1.mp3',
   },
+  {
+    'name': 'الأذان المصري - محمد رفعت (الثاني)',
+    'description': 'التسجيل الثاني',
+    'file': 'adhan_mohamed_refaat2.mp3',
+  },
 ];
-  @override
-  void initState() {
-    super.initState();
 
     _audioPlayer = AudioPlayer();
 
