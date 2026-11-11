@@ -460,7 +460,7 @@ class _HomeScreenState extends State<HomeScreen> {
       MaterialPageRoute(
         builder: (_) {
           if (title == 'الأذان') {
-            return const AdhanScreen();
+            return AdhanScreen();
           }
 
           return SectionScreen(
