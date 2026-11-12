@@ -1,4 +1,4 @@
-
+import 'package:geolocator/geolocator.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -41,8 +41,68 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int selectedIndex = 0;
 
-  final Coordinates coordinates =
-      Coordinates(30.0444, 31.2357);
+  Coordinates coordinates = Coordinates(30.0444, 31.2357);
+
+String locationLabel = 'القاهرة - مصر';
+bool isLoadingLocation = false;
+
+@override
+void initState() {
+  super.initState();
+  getCurrentLocation();
+}
+
+Future<void> getCurrentLocation() async {
+  setState(() => isLoadingLocation = true);
+
+  try {
+    bool serviceEnabled =
+        await Geolocator.isLocationServiceEnabled();
+
+    if (!serviceEnabled) {
+      throw Exception('خدمة الموقع غير مفعلة');
+    }
+
+    LocationPermission permission =
+        await Geolocator.checkPermission();
+
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
+
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.deniedForever) {
+      throw Exception('إذن الوصول للموقع غير متاح');
+    }
+
+    final position = await Geolocator.getCurrentPosition(
+      desiredAccuracy: LocationAccuracy.high,
+    );
+
+    if (!mounted) return;
+
+    setState(() {
+      coordinates = Coordinates(
+        position.latitude,
+        position.longitude,
+      );
+
+      locationLabel = 'تم تحديد موقعك تلقائياً';
+      isLoadingLocation = false;
+    });
+  } catch (e) {
+    if (!mounted) return;
+
+    setState(() {
+      locationLabel = 'القاهرة - مصر (الموقع الافتراضي)';
+      isLoadingLocation = false;
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('تعذر تحديد الموقع: $e')),
+    );
+  }
+}
 
   PrayerTimes getPrayerTimes() {
     final params = CalculationMethod.egyptian.getParameters();
@@ -134,142 +194,158 @@ class _HomeScreenState extends State<HomeScreen> {
       {'name': 'العشاء', 'time': prayers.isha, 'icon': Icons.dark_mode},
     ];
 
-    return CustomScrollView(
-      slivers: [
-        SliverToBoxAdapter(
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
-            decoration: const BoxDecoration(
-              color: Color(0xFF10533F),
-              borderRadius: BorderRadius.vertical(
-                bottom: Radius.circular(30),
+    
+return CustomScrollView(
+  slivers: [
+    SliverToBoxAdapter(
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+        decoration: const BoxDecoration(
+          color: Color(0xFF10533F),
+          borderRadius: BorderRadius.vertical(
+            bottom: Radius.circular(30),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.mosque,
+                  color: Color(0xFFE8D5A5),
+                  size: 30,
+                ),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text(
+                    'PRAYER AZAN',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 21,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 1,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () {
+                    setState(() => selectedIndex = 3);
+                  },
+                  icon: const Icon(
+                    Icons.settings,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+            Center(
+              child: Column(
+                children: [
+                  const Text(
+                    'السلام عليكم',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 27,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 7),
+                  Text(
+                    locationLabel,
+                    style: const TextStyle(
+                      color: Color(0xFFD5E8DE),
+                      fontSize: 15,
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: isLoadingLocation
+                        ? null
+                        : getCurrentLocation,
+                    icon: isLoadingLocation
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(
+                            Icons.my_location,
+                            color: Colors.white,
+                          ),
+                    label: const Text(
+                      'تحديث الموقع',
+                      style: TextStyle(color: Colors.white),
+                    ),
+                  ),
+                ],
               ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.mosque,
-                      color: Color(0xFFE8D5A5),
-                      size: 30,
-                    ),
-                    const SizedBox(width: 10),
-                    const Expanded(
-                      child: Text(
-                        'PRAYER AZAN',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 21,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () {
-                        setState(() => selectedIndex = 3);
-                      },
-                      icon: const Icon(
-                        Icons.settings,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                const Center(
-                  child: Column(
-                    children: [
-                      Text(
-                        'السلام عليكم',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 27,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      SizedBox(height: 7),
-                      Text(
-                        'القاهرة - مصر',
-                        style: TextStyle(
-                          color: Color(0xFFD5E8DE),
-                          fontSize: 15,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 25),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: Colors.white24,
+            const SizedBox(height: 25),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: Colors.white24),
+              ),
+              child: Column(
+                children: [
+                  Text(
+                    getNextPrayer(prayers),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 29,
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
-                  child: Column(
-                    children: [
-                      const Text(
-                        'الصلاة القادمة',
-                        style: TextStyle(
-                          color: Color(0xFFE8D5A5),
-                          fontSize: 15,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        getNextPrayer(prayers),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 29,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      const Text(
-                        'نسأل الله أن يتقبل صلاتكم',
-                        style: TextStyle(
-                          color: Color(0xFFD5E8DE),
-                          fontSize: 13,
-                        ),
-                      ),
-                    ],
+                  const SizedBox(height: 5),
+                  const Text(
+                    'نسأل الله أن يتقبل صلاتكم',
+                    style: TextStyle(
+                      color: Color(0xFFD5E8DE),
+                      fontSize: 13,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
+          ],
         ),
+      ),
+    ),
 
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 24, 18, 12),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'مواقيت الصلاة',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                Text(
-                  'اليوم',
-                  style: TextStyle(
-                    color: Colors.green.shade800,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
+   
+
+    
+    SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 24, 18, 12),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text(
+              'مواقيت الصلاة',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+              ),
             ),
-          ),
+            Text(
+              'اليوم',
+              style: TextStyle(
+                color: Colors.green.shade800,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
         ),
+      ),
+    ),
 
         SliverPadding(
           padding: const EdgeInsets.symmetric(horizontal: 18),
