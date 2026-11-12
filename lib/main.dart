@@ -1,3 +1,4 @@
+import 'package:flutter_compass/flutter_compass.dart';
 import 'package:geolocator/geolocator.dart';
 import 'dart:convert';
 
@@ -5,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:adhan/adhan.dart';
 import 'package:audioplayers/audioplayers.dart';
-
+import 'dart:math';
 void main() {
   runApp(const PrayerAzanApp());
 }
@@ -184,6 +185,7 @@ Future<void> getCurrentLocation() async {
     );
   }
 
+  
   Widget buildHome(PrayerTimes prayers) {
     final prayerItems = [
       {'name': 'الفجر', 'time': prayers.fajr, 'icon': Icons.nightlight_round},
@@ -194,198 +196,83 @@ Future<void> getCurrentLocation() async {
       {'name': 'العشاء', 'time': prayers.isha, 'icon': Icons.dark_mode},
     ];
 
-    
-return CustomScrollView(
-  slivers: [
-    SliverToBoxAdapter(
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
-        decoration: const BoxDecoration(
-          color: Color(0xFF10533F),
-          borderRadius: BorderRadius.vertical(
-            bottom: Radius.circular(30),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Container(
+            padding: const EdgeInsets.all(20),
+            decoration: const BoxDecoration(
+              color: Color(0xFF10533F),
+              borderRadius: BorderRadius.vertical(
+                bottom: Radius.circular(30),
+              ),
+            ),
+            child: Column(
               children: [
-                const Icon(
-                  Icons.mosque,
-                  color: Color(0xFFE8D5A5),
-                  size: 30,
-                ),
-                const SizedBox(width: 10),
-                const Expanded(
-                  child: Text(
-                    'PRAYER AZAN',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 21,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 1,
-                    ),
+                const Text(
+                  'PRAYER AZAN',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
-                IconButton(
-                  onPressed: () {
-                    setState(() => selectedIndex = 3);
-                  },
-                  icon: const Icon(
-                    Icons.settings,
-                    color: Colors.white,
+                const SizedBox(height: 15),
+                const Text(
+                  'السلام عليكم',
+                  style: TextStyle(color: Colors.white, fontSize: 25),
+                ),
+                Text(
+                  locationLabel,
+                  style: const TextStyle(color: Colors.white70),
+                ),
+                TextButton.icon(
+                  onPressed: isLoadingLocation ? null : getCurrentLocation,
+                  icon: const Icon(Icons.my_location, color: Colors.white),
+                  label: const Text(
+                    'تحديث الموقع',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                ),
+                const SizedBox(height: 15),
+                Text(
+                  'الصلاة القادمة: ${getNextPrayer(prayers)}',
+                  style: const TextStyle(
+                    color: Color(0xFFE8D5A5),
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 24),
-            Center(
-              child: Column(
-                children: [
-                  const Text(
-                    'السلام عليكم',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 27,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 7),
-                  Text(
-                    locationLabel,
-                    style: const TextStyle(
-                      color: Color(0xFFD5E8DE),
-                      fontSize: 15,
-                    ),
-                  ),
-                  TextButton.icon(
-                    onPressed: isLoadingLocation
-                        ? null
-                        : getCurrentLocation,
-                    icon: isLoadingLocation
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Icon(
-                            Icons.my_location,
-                            color: Colors.white,
-                          ),
-                    label: const Text(
-                      'تحديث الموقع',
-                      style: TextStyle(color: Colors.white),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 25),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.10),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: Colors.white24),
-              ),
-              child: Column(
-                children: [
-                  Text(
-                    getNextPrayer(prayers),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 29,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  const Text(
-                    'نسأل الله أن يتقبل صلاتكم',
-                    style: TextStyle(
-                      color: Color(0xFFD5E8DE),
-                      fontSize: 13,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+          ),
         ),
-      ),
-    ),
-
-   
-
-    
-    SliverToBoxAdapter(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 24, 18, 12),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            const Text(
+        const SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.all(18),
+            child: Text(
               'مواقيت الصلاة',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-              ),
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
-            Text(
-              'اليوم',
-              style: TextStyle(
-                color: Colors.green.shade800,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
+          ),
         ),
-      ),
-    ),
-
         SliverPadding(
           padding: const EdgeInsets.symmetric(horizontal: 18),
           sliver: SliverGrid(
             delegate: SliverChildBuilderDelegate(
               (context, index) {
                 final prayer = prayerItems[index];
-
-                return Container(
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(17),
-                    border: Border.all(
-                      color: const Color(0xFFE6EDE7),
-                    ),
-                  ),
+                return Card(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(
                         prayer['icon'] as IconData,
-                        color: const Color(0xFF167453),
-                        size: 27,
+                        color: const Color(0xFF146B50),
                       ),
-                      const SizedBox(height: 9),
-                      Text(
-                        prayer['name'] as String,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15,
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        formatTime(prayer['time'] as DateTime),
-                        style: const TextStyle(
-                          fontSize: 14,
-                          color: Color(0xFF66736A),
-                        ),
-                      ),
+                      const SizedBox(height: 8),
+                      Text(prayer['name'] as String),
+                      Text(formatTime(prayer['time'] as DateTime)),
                     ],
                   ),
                 );
@@ -394,66 +281,38 @@ return CustomScrollView(
             ),
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 3,
-              mainAxisSpacing: 12,
-              crossAxisSpacing: 12,
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
               childAspectRatio: 1.05,
             ),
           ),
         ),
-
-        SliverToBoxAdapter(
+        const SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 25, 18, 12),
-            child: const Text(
+            padding: EdgeInsets.all(18),
+            child: Text(
               'الخدمات الإسلامية',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-              ),
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
           ),
         ),
-
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(18, 0, 18, 25),
           sliver: SliverGrid(
             delegate: SliverChildListDelegate([
-              serviceCard(
-                'القرآن الكريم',
-                'المصحف والتلاوات',
-                Icons.menu_book,
-                () => openSection('القرآن الكريم', Icons.menu_book),
-              ),
-              serviceCard(
-                'الأذان',
-                'أصوات المؤذنين',
-                Icons.volume_up,
-                () => openSection('الأذان', Icons.volume_up),
-              ),
-              serviceCard(
-                'الأذكار',
-                'أذكار المسلم',
-                Icons.favorite,
-                () => openSection('الأذكار', Icons.favorite),
-              ),
-              serviceCard(
-                'الأحاديث',
-                'السنة النبوية',
-                Icons.auto_stories,
-                () => openSection('الأحاديث', Icons.auto_stories),
-              ),
-              serviceCard(
-                'القبلة',
-                'اتجاه الكعبة',
-                Icons.explore,
-                () => openSection('القبلة', Icons.explore),
-              ),
-              serviceCard(
-                'السبحة',
-                'عداد التسبيح',
-                Icons.countertops,
-                () => openSection('السبحة', Icons.countertops),
-              ),
+              serviceCard('القرآن الكريم', 'المصحف والتلاوات',
+                  Icons.menu_book,
+                  () => openSection('القرآن الكريم', Icons.menu_book)),
+              serviceCard('الأذان', 'أصوات المؤذنين', Icons.volume_up,
+                  () => openSection('الأذان', Icons.volume_up)),
+              serviceCard('الأذكار', 'أذكار المسلم', Icons.favorite,
+                  () => openSection('الأذكار', Icons.favorite)),
+              serviceCard('الأحاديث', 'السنة النبوية', Icons.auto_stories,
+                  () => openSection('الأحاديث', Icons.auto_stories)),
+              serviceCard('القبلة', 'اتجاه الكعبة', Icons.explore,
+                  () => openSection('القبلة', Icons.explore)),
+              serviceCard('السبحة', 'عداد التسبيح', Icons.countertops,
+                  () => openSection('السبحة', Icons.countertops)),
             ]),
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
@@ -476,100 +335,154 @@ return CustomScrollView(
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(17),
-      child: Container(
-        padding: const EdgeInsets.all(13),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(17),
-          border: Border.all(
-            color: const Color(0xFFE6EDE7),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              Icon(icon, color: const Color(0xFF146B50), size: 28),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title,
+                        style: const TextStyle(fontWeight: FontWeight.bold)),
+                    Text(subtitle,
+                        style: const TextStyle(fontSize: 11)),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
-        child: Row(
-          children: [
-            Container(
-              width: 43,
-              height: 43,
-              decoration: BoxDecoration(
-                color: const Color(0xFFE8F3EC),
-                borderRadius: BorderRadius.circular(13),
-              ),
-              child: Icon(
-                icon,
-                color: const Color(0xFF146B50),
-                size: 24,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      color: Colors.grey,
-                      fontSize: 11,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
-
-
-
-
   void openSection(String title, IconData icon) {
+    Widget page;
+
+    switch (title) {
+      case 'القرآن الكريم':
+        page = const QuranScreen();
+        break;
+
+      case 'الأذكار':
+        page = const AdhkarScreen();
+        break;
+
+      case 'الأذان':
+        page = const AdhanScreen();
+        break;
+
+      case 'القبلة':
+        page = QiblaScreen(coordinates: coordinates);
+        break;
+
+      default:
+        page = SectionScreen(title: title, icon: icon);
+    }
+
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) {
-          if (title == 'الأذان') {
-            return const AdhanScreen();
-          }
-          if (title == 'القرآن الكريم') {
-            return const QuranScreen();
-          }
-          if (title == 'الأذكار' || title == 'السبحة') {
-            return const AdhkarScreen();
-          }
-
-          return SectionScreen(
-            title: title,
-            icon: icon,
-          );
-        },
-      ),
+      MaterialPageRoute(builder: (_) => page),
     );
   }
-}
-
-
-// =========================
-// القرآن الكريم
-// يعتمد عرض النص على Al Quran Cloud API
-// ويحتاج اتصالاً بالإنترنت لجلب السور والتلاوات.
-// =========================
-
+  }
 class QuranScreen extends StatefulWidget {
   const QuranScreen({super.key});
 
   @override
   State<QuranScreen> createState() => _QuranScreenState();
+}
+
+class QiblaScreen extends StatelessWidget {
+  final Coordinates coordinates;
+
+  const QiblaScreen({
+    super.key,
+    required this.coordinates,
+  });
+
+  double get qiblaBearing {
+    const kaabaLat = 21.4225;
+    const kaabaLon = 39.8262;
+
+    final lat1 = coordinates.latitude * pi / 180;
+    final lat2 = kaabaLat * pi / 180;
+    final deltaLon =
+        (kaabaLon - coordinates.longitude) * pi / 180;
+
+    final y = sin(deltaLon);
+    final x = cos(lat1) * tan(lat2) -
+        sin(lat1) * cos(deltaLon);
+
+    return (atan2(y, x) * 180 / pi + 360) % 360;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('اتجاه القبلة'),
+          backgroundColor: const Color(0xFF10533F),
+          foregroundColor: Colors.white,
+        ),
+        body: Center(
+          child: StreamBuilder<CompassEvent>(
+            stream: FlutterCompass.events,
+            builder: (context, snapshot) {
+              final heading = snapshot.data?.heading;
+
+              if (heading == null) {
+                return const Text(
+                  'البوصلة غير متاحة حالياً. جرّب هاتفاً يدعم حساس البوصلة.',
+                  textAlign: TextAlign.center,
+                );
+              }
+
+              final direction =
+                  (qiblaBearing - heading + 360) % 360;
+
+              return Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Text(
+                    'اتجاه القبلة من موقعك',
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 30),
+                  Transform.rotate(
+                    angle: direction * pi / 180,
+                    child: const Icon(
+                      Icons.navigation,
+                      size: 120,
+                      color: Color(0xFF146B50),
+                    ),
+                  ),
+                  const SizedBox(height: 25),
+                  Text(
+                    '${qiblaBearing.toStringAsFixed(1)}°',
+                    style: const TextStyle(
+                      fontSize: 35,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const Text('درجة اتجاه القبلة من الشمال'),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _QuranScreenState extends State<QuranScreen> {
