@@ -25,6 +25,10 @@ jobs:
       - name: Generate iOS platform
         run: flutter create --platforms=ios --org com.prayerazan .
 
+      - name: Get dependencies
+        run: flutter pub get
+
+                
       - name: Configure iOS Info.plist
         run: |
           PLIST="ios/Runner/Info.plist"
@@ -37,8 +41,6 @@ jobs:
             /usr/libexec/PlistBuddy -c "Add :NSLocationWhenInUseUsageDescription string 'يحتاج التطبيق إلى موقعك لحساب مواقيت الصلاة وتحديد اتجاه القبلة.'" "$PLIST"
           fi
 
-      - name: Get dependencies
-        run: flutter pub get
 
       - name: Install CocoaPods
         run: |
@@ -48,33 +50,31 @@ jobs:
 
       - name: Build iOS
         run: |
-  flutter build ios --release --no-codesign
-  echo "Checking generated app:"
-  find build/ios -name "Runner.app" -type d
+          flutter build ios --release --no-codesign
+          echo "Checking generated app:"
+          find build/ios -name "Runner.app" -type d
 
       
       - name: Create IPA
         run: |
           set -e
 
-          APP_PATH="build/ios/iphoneos/Runner.app"
+          APP_PATH=$(find build/ios -type d -name "Runner.app" -print -quit)
 
-          echo "Checking build output..."
-          ls -la build/ios/iphoneos/
-
-          if [ ! -d "$APP_PATH" ]; then
-            echo "ERROR: Runner.app was not found"
+          if [ -z "$APP_PATH" ]; then
+            echo "ERROR: Runner.app not found"
+            find build/ios -maxdepth 6 -print
             exit 1
           fi
 
+          echo "Found app at: $APP_PATH"
+
           rm -rf Payload PRAYER-AZAN.ipa
           mkdir -p Payload
-
           cp -R "$APP_PATH" Payload/Runner.app
 
-          /usr/bin/zip -r PRAYER-AZAN.ipa Payload
+          /usr/bin/zip -qry PRAYER-AZAN.ipa Payload
 
-          echo "Checking IPA..."
           test -s PRAYER-AZAN.ipa
           unzip -t PRAYER-AZAN.ipa
 
