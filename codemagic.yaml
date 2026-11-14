@@ -1,8 +1,8 @@
+
 workflows:
   prayer-azan-ios:
     name: PRAYER AZAN iOS Build
     max_build_duration: 60
-
     instance_type: mac_mini_m2
 
     environment:
@@ -11,22 +11,47 @@ workflows:
       cocoapods: default
 
     scripts:
-      - name: Prepare iOS project
+      - name: Generate iOS project
         script: |
-          flutter create --platforms=ios --org com.prayerazan .
+          set -e
+          flutter create \
+            --platforms=ios \
+            --org com.prayerazan \
+            --project-name islamic_app \
+            .
+
+      - name: Configure iOS permissions
+        script: |
+          set -e
+
+          PLIST="ios/Runner/Info.plist"
+
+          /usr/libexec/PlistBuddy \
+            -c "Set :CFBundleDisplayName PRAYER AZAN" "$PLIST" \
+            || /usr/libexec/PlistBuddy \
+            -c "Add :CFBundleDisplayName string PRAYER AZAN" "$PLIST"
+
+          /usr/libexec/PlistBuddy \
+            -c "Set :NSLocationWhenInUseUsageDescription يحتاج التطبيق إلى موقعك لحساب مواقيت الصلاة واتجاه القبلة." "$PLIST" \
+            || /usr/libexec/PlistBuddy \
+            -c "Add :NSLocationWhenInUseUsageDescription string يحتاج التطبيق إلى موقعك لحساب مواقيت الصلاة واتجاه القبلة." "$PLIST"
+
+          echo "iOS Info.plist configured"
+          ls -l ios/Runner/Info.plist
 
       - name: Get Flutter packages
         script: |
+          set -e
           flutter pub get
 
       - name: Build unsigned iOS app
         script: |
+          set -e
           flutter build ios --release --no-codesign
 
       - name: Package unsigned IPA
         script: |
-          rm -rf build/ios/iphoneos/Payload
-          rm -f build/ios/iphoneos/PRAYER-AZAN.ipa
+          set -e
 
           mkdir -p build/ios/iphoneos/Payload
 
@@ -42,3 +67,4 @@ workflows:
 
     artifacts:
       - build/ios/iphoneos/PRAYER-AZAN.ipa
+      - build/ios/iphoneos/Runner.app
