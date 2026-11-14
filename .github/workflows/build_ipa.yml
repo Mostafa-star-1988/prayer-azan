@@ -18,6 +18,8 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          cache: true
+          cache-key: flutter-stable
 
       - name: Check Flutter
         run: flutter --version
@@ -28,7 +30,6 @@ jobs:
       - name: Get dependencies
         run: flutter pub get
 
-                
       - name: Configure iOS Info.plist
         run: |
           PLIST="ios/Runner/Info.plist"
@@ -40,7 +41,6 @@ jobs:
           else
             /usr/libexec/PlistBuddy -c "Add :NSLocationWhenInUseUsageDescription string 'يحتاج التطبيق إلى موقعك لحساب مواقيت الصلاة وتحديد اتجاه القبلة.'" "$PLIST"
           fi
-
 
       - name: Install CocoaPods
         run: |
@@ -54,7 +54,6 @@ jobs:
           echo "Checking generated app:"
           find build/ios -name "Runner.app" -type d
 
-      
       - name: Create IPA
         run: |
           set -e
@@ -83,13 +82,5 @@ jobs:
         with:
           name: PRAYER-AZAN-IPA
           path: PRAYER-AZAN.ipa
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Upload Original App
-        uses: actions/upload-artifact@v4
-        with:
-          name: PRAYER-AZAN-iOS-APP
-          path: build/ios/iphoneos/Runner.app
           if-no-files-found: error
           retention-days: 7
