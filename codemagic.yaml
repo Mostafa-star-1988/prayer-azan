@@ -1,4 +1,3 @@
-
 workflows:
   prayer-azan-ios:
     name: PRAYER AZAN iOS Build
@@ -12,16 +11,34 @@ workflows:
       cocoapods: default
 
     scripts:
-      - name: Get Flutter packages
-        script: flutter pub get
-
       - name: Prepare iOS project
         script: |
           flutter create --platforms=ios --org com.prayerazan .
+
+      - name: Get Flutter packages
+        script: |
+          flutter pub get
 
       - name: Build unsigned iOS app
         script: |
           flutter build ios --release --no-codesign
 
+      - name: Package unsigned IPA
+        script: |
+          rm -rf build/ios/iphoneos/Payload
+          rm -f build/ios/iphoneos/PRAYER-AZAN.ipa
+
+          mkdir -p build/ios/iphoneos/Payload
+
+          cp -R build/ios/iphoneos/Runner.app \
+            build/ios/iphoneos/Payload/
+
+          cd build/ios/iphoneos
+
+          zip -qry PRAYER-AZAN.ipa Payload
+
+          echo "IPA package created:"
+          ls -lh PRAYER-AZAN.ipa
+
     artifacts:
-      - build/ios/iphoneos/*.app
+      - build/ios/iphoneos/PRAYER-AZAN.ipa
