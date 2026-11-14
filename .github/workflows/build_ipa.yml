@@ -47,7 +47,10 @@ jobs:
           cd ..
 
       - name: Build iOS
-        run: flutter build ios --release --no-codesign
+        run: |
+  flutter build ios --release --no-codesign
+  echo "Checking generated app:"
+  find build/ios -name "Runner.app" -type d
 
       
       - name: Create IPA
