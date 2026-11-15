@@ -58,7 +58,7 @@ workflows:
         script: |
           set -e
           flutter pub get
-          flutter build ios --config-only --release
+          flutter build ios --config-only --release --no-codesign
           cd ios
           pod install
           cd ..
