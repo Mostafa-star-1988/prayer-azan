@@ -4,6 +4,9 @@ import 'package:audioplayers/audioplayers.dart';
 class AudioService {
   final AudioPlayer _player = AudioPlayer();
 
+  // إتاحة مشغل الصوت لشاشة الأذان
+  AudioPlayer get player => _player;
+
   static const List<Map<String, String>> adhanVoices = [
     {
       'name': 'محمد رفعت - الأول',
@@ -23,7 +26,6 @@ class AudioService {
     await _player.stop();
 
     final file = adhanVoices[voiceIndex]['file']!;
-
     await _player.play(AssetSource(file));
   }
 
@@ -40,7 +42,9 @@ class AudioService {
   }
 
   Future<void> setVolume(double volume) async {
-    await _player.setVolume(volume.clamp(0.0, 1.0));
+    await _player.setVolume(
+      volume.clamp(0.0, 1.0).toDouble(),
+    );
   }
 
   Future<void> dispose() async {
