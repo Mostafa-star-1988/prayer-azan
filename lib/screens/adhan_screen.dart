@@ -2,6 +2,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:audioplayers/audioplayers.dart';
 
 import '../services/audio_service.dart';
 
@@ -18,9 +19,16 @@ class _AdhanScreenState extends State<AdhanScreen> {
   final AudioService audioService = AudioService();
 
   int selectedVoice = 0;
-  bool isPlaying = false;
+  bool isLoading = false;
+  double volume = 1.0;
+
+  PlayerState playerState = PlayerState.stopped;
 
   StreamSubscription<void>? completionSubscription;
+  StreamSubscription<PlayerState>? stateSubscription;
+
+  bool get isPlaying => playerState == PlayerState.playing;
+  bool get isPaused => playerState == PlayerState.paused;
 
   @override
   void initState() {
@@ -31,33 +39,52 @@ class _AdhanScreenState extends State<AdhanScreen> {
       if (!mounted) return;
 
       setState(() {
-        isPlaying = false;
+        playerState = PlayerState.stopped;
+      });
+    });
+
+    stateSubscription =
+        audioService.onPlayerStateChanged.listen((state) {
+      if (!mounted) return;
+
+      setState(() {
+        playerState = state;
       });
     });
   }
 
   Future<void> playAdhan() async {
+    if (isLoading) return;
+
+    setState(() {
+      isLoading = true;
+    });
+
     try {
       await audioService.playAdhan(selectedVoice);
-
-      if (!mounted) return;
-
-      setState(() {
-        isPlaying = true;
-      });
     } catch (e) {
       if (!mounted) return;
-
-      setState(() {
-        isPlaying = false;
-      });
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('تعذر تشغيل الأذان: $e'),
         ),
       );
+    } finally {
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+        });
+      }
     }
+  }
+
+  Future<void> pauseAdhan() async {
+    await audioService.pause();
+  }
+
+  Future<void> resumeAdhan() async {
+    await audioService.resume();
   }
 
   Future<void> stopAdhan() async {
@@ -66,13 +93,32 @@ class _AdhanScreenState extends State<AdhanScreen> {
     if (!mounted) return;
 
     setState(() {
-      isPlaying = false;
+      playerState = PlayerState.stopped;
     });
+  }
+
+  Future<void> changeVoice(int? value) async {
+    if (value == null || isLoading || isPlaying || isPaused) {
+      return;
+    }
+
+    setState(() {
+      selectedVoice = value;
+    });
+  }
+
+  Future<void> changeVolume(double value) async {
+    setState(() {
+      volume = value;
+    });
+
+    await audioService.setVolume(value);
   }
 
   @override
   void dispose() {
     completionSubscription?.cancel();
+    stateSubscription?.cancel();
     audioService.dispose();
     super.dispose();
   }
@@ -86,23 +132,50 @@ class _AdhanScreenState extends State<AdhanScreen> {
         title: const Text('الأذان'),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(20),
         children: [
+          const SizedBox(height: 15),
+
           const Icon(
             Icons.mosque,
-            size: 90,
+            size: 95,
             color: _adhanGreen,
           ),
-          const SizedBox(height: 15),
+
+          const SizedBox(height: 20),
+
           const Text(
-            'اختر صوت الأذان',
+            'الأذان بأصوات المؤذنين',
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 23,
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+              color: _adhanGreen,
+            ),
+          ),
+
+          const SizedBox(height: 8),
+
+          Text(
+            voices[selectedVoice]['name']!,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 17,
+              color: Colors.black54,
+            ),
+          ),
+
+          const SizedBox(height: 25),
+
+          const Text(
+            'اختر صوت المؤذن',
+            style: TextStyle(
+              fontSize: 18,
               fontWeight: FontWeight.bold,
             ),
           ),
-          const SizedBox(height: 20),
+
+          const SizedBox(height: 10),
 
           ...List.generate(voices.length, (index) {
             return Card(
@@ -111,37 +184,108 @@ class _AdhanScreenState extends State<AdhanScreen> {
                 groupValue: selectedVoice,
                 title: Text(voices[index]['name']!),
                 activeColor: _adhanGreen,
-                onChanged: (value) async {
-                  if (value == null) return;
-
-                  await stopAdhan();
-
-                  if (!mounted) return;
-
-                  setState(() {
-                    selectedVoice = value;
-                  });
-                },
+                onChanged: (isPlaying || isPaused || isLoading)
+                    ? null
+                    : changeVoice,
               ),
             );
           }),
 
           const SizedBox(height: 20),
 
-          ElevatedButton.icon(
-            onPressed: isPlaying ? stopAdhan : playAdhan,
-            icon: Icon(
-              isPlaying ? Icons.stop : Icons.play_arrow,
-            ),
-            label: Text(
-              isPlaying ? 'إيقاف الأذان' : 'تشغيل الأذان',
-            ),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: _adhanGreen,
-              foregroundColor: Colors.white,
-              minimumSize: const Size(double.infinity, 55),
+          const Text(
+            'مستوى الصوت',
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.bold,
             ),
           ),
+
+          Row(
+            children: [
+              const Icon(Icons.volume_down),
+              Expanded(
+                child: Slider(
+                  value: volume,
+                  min: 0,
+                  max: 1,
+                  activeColor: _adhanGreen,
+                  onChanged: changeVolume,
+                ),
+              ),
+              const Icon(Icons.volume_up),
+            ],
+          ),
+
+          const SizedBox(height: 15),
+
+          Center(
+            child: Text(
+              isLoading
+                  ? 'جاري تحميل الأذان...'
+                  : isPlaying
+                      ? 'الأذان يعمل الآن'
+                      : isPaused
+                          ? 'الأذان متوقف مؤقتًا'
+                          : 'جاهز للتشغيل',
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 20),
+
+          if (isLoading)
+            const Center(
+              child: CircularProgressIndicator(
+                color: _adhanGreen,
+              ),
+            )
+          else
+            Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: isPlaying
+                        ? pauseAdhan
+                        : isPaused
+                            ? resumeAdhan
+                            : playAdhan,
+                    icon: Icon(
+                      isPlaying
+                          ? Icons.pause
+                          : Icons.play_arrow,
+                    ),
+                    label: Text(
+                      isPlaying
+                          ? 'إيقاف مؤقت'
+                          : isPaused
+                              ? 'استكمال'
+                              : 'تشغيل الأذان',
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _adhanGreen,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size(0, 55),
+                    ),
+                  ),
+                ),
+
+                const SizedBox(width: 10),
+
+                IconButton.filled(
+                  onPressed: stopAdhan,
+                  icon: const Icon(Icons.stop),
+                  style: IconButton.styleFrom(
+                    backgroundColor: Colors.red,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(55, 55),
+                  ),
+                ),
+              ],
+            ),
         ],
       ),
     );
