@@ -183,44 +183,46 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Future<void> _updateLocation() async {
-    if (_isUpdatingLocation) return;
+  
+Future<void> _updateLocation() async {
+  if (_isUpdatingLocation) return;
+
+  setState(() {
+    _isUpdatingLocation = true;
+    _locationMessage = 'جارٍ تحديد موقعك...';
+  });
+
+  try {
+    final position =
+        await _locationService.getCurrentPosition();
+
+    final updatedSettings = _settings.copyWith(
+      latitude: position.latitude,
+      longitude: position.longitude,
+      cityName: 'موقعي الحالي',
+    );
+
+    await _settingsService.saveSettings(updatedSettings);
+
+    if (!mounted) return;
 
     setState(() {
-      _isUpdatingLocation = true;
-      _locationMessage = 'جارٍ تحديد موقعك...';
+      _settings = updatedSettings;
+      _updatePrayerTimes();
+      _locationMessage = 'تم تحديث موقعك ومواقيت الصلاة بنجاح.';
+      _isUpdatingLocation = false;
     });
 
-    try {
-      final position =
-          await _locationService.getCurrentPosition();
+    await _schedulePrayerNotifications();
+  } catch (error) {
+    if (!mounted) return;
 
-      final updatedSettings = _settings.copyWith(
-        latitude: position.latitude,
-        longitude: position.longitude,
-      );
-
-      await _settingsService.saveSettings(updatedSettings);
-
-      if (!mounted) return;
-
-      setState(() {
-        _settings = updatedSettings;
-        _updatePrayerTimes();
-        _locationMessage = 'تم تحديث موقعك بنجاح.';
-        _isUpdatingLocation = false;
-      });
-
-      await _schedulePrayerNotifications();
-    } catch (error) {
-      if (!mounted) return;
-
-      setState(() {
-        _locationMessage = 'تعذر تحديد الموقع: $error';
-        _isUpdatingLocation = false;
-      });
-    }
+    setState(() {
+      _locationMessage = 'تعذر تحديد الموقع: $error';
+      _isUpdatingLocation = false;
+    });
   }
+}
 
   String _formatTime(DateTime? time) {
     if (time == null) return '--:--';
