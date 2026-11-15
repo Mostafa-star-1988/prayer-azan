@@ -1,4 +1,6 @@
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:adhan/adhan.dart';
 
@@ -30,26 +32,39 @@ class _HomeScreenState extends State<HomeScreen> {
 
   PrayerSettings _settings = const PrayerSettings();
   Map<String, DateTime> _prayerTimes = {};
+
   String _nextPrayerName = '';
   DateTime? _nextPrayerTime;
 
   bool _isLoading = true;
+  bool _isUpdatingLocation = false;
   String? _locationMessage;
+
+  Timer? _countdownTimer;
+  DateTime? _lastCalculatedDate;
 
   @override
   void initState() {
     super.initState();
     _initializeHome();
+    _startCountdownTimer();
+  }
+
+  @override
+  void dispose() {
+    _countdownTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _initializeHome() async {
     try {
       _settings = await _settingsService.loadSettings();
-
       _updatePrayerTimes();
 
       if (mounted) {
-        setState(() => _isLoading = false);
+        setState(() {
+          _isLoading = false;
+        });
       }
     } catch (_) {
       if (mounted) {
@@ -62,20 +77,64 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _updatePrayerTimes() {
+    final now = DateTime.now();
+
     _prayerTimes = _prayerService.getPrayerSchedule(
       settings: _settings,
+      date: now,
     );
 
     final nextPrayer = _prayerService.getNextPrayer(
       settings: _settings,
+      date: now,
     );
 
     _nextPrayerName = nextPrayer['name'] as String;
     _nextPrayerTime = nextPrayer['time'] as DateTime;
+
+    _lastCalculatedDate = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    );
+  }
+
+  void _startCountdownTimer() {
+    _countdownTimer = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) {
+        if (!mounted || _isLoading) return;
+
+        final now = DateTime.now();
+
+        final currentDate = DateTime(
+          now.year,
+          now.month,
+          now.day,
+        );
+
+        // تحديث المواقيت عند بداية يوم جديد.
+        if (_lastCalculatedDate == null ||
+            currentDate != _lastCalculatedDate) {
+          _updatePrayerTimes();
+        }
+
+        // الانتقال للصلاة التالية عند حلول موعدها.
+        if (_nextPrayerTime != null &&
+            !now.isBefore(_nextPrayerTime!)) {
+          _updatePrayerTimes();
+        }
+
+        setState(() {});
+      },
+    );
   }
 
   Future<void> _updateLocation() async {
+    if (_isUpdatingLocation) return;
+
     setState(() {
+      _isUpdatingLocation = true;
       _locationMessage = 'جارٍ تحديد موقعك...';
     });
 
@@ -83,25 +142,27 @@ class _HomeScreenState extends State<HomeScreen> {
       final position =
           await _locationService.getCurrentPosition();
 
-      _settings = _settings.copyWith(
+      final updatedSettings = _settings.copyWith(
         latitude: position.latitude,
         longitude: position.longitude,
       );
 
-      await _settingsService.saveSettings(_settings);
-
-      _updatePrayerTimes();
+      await _settingsService.saveSettings(updatedSettings);
 
       if (!mounted) return;
 
       setState(() {
+        _settings = updatedSettings;
+        _updatePrayerTimes();
         _locationMessage = 'تم تحديث موقعك بنجاح.';
+        _isUpdatingLocation = false;
       });
     } catch (error) {
       if (!mounted) return;
 
       setState(() {
         _locationMessage = 'تعذر تحديد الموقع: $error';
+        _isUpdatingLocation = false;
       });
     }
   }
@@ -116,6 +177,25 @@ class _HomeScreenState extends State<HomeScreen> {
     return '$hour:$minute $period';
   }
 
+  String _formatCountdown() {
+    if (_nextPrayerTime == null) return '--:--:--';
+
+    final difference =
+        _nextPrayerTime!.difference(DateTime.now());
+
+    final remaining = difference.isNegative
+        ? Duration.zero
+        : difference;
+
+    final hours = remaining.inHours.toString().padLeft(2, '0');
+    final minutes =
+        (remaining.inMinutes % 60).toString().padLeft(2, '0');
+    final seconds =
+        (remaining.inSeconds % 60).toString().padLeft(2, '0');
+
+    return '$hours:$minutes:$seconds';
+  }
+
   void _openScreen(Widget screen) {
     Navigator.push(
       context,
@@ -128,14 +208,22 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _refreshSettings() async {
-    final settings = await _settingsService.loadSettings();
+    try {
+      final settings = await _settingsService.loadSettings();
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    setState(() {
-      _settings = settings;
-      _updatePrayerTimes();
-    });
+      setState(() {
+        _settings = settings;
+        _updatePrayerTimes();
+      });
+    } catch (_) {
+      if (!mounted) return;
+
+      setState(() {
+        _locationMessage = 'تعذر تحديث الإعدادات.';
+      });
+    }
   }
 
   Widget _buildPrayerTile(String name, DateTime? time) {
@@ -261,6 +349,26 @@ class _HomeScreenState extends State<HomeScreen> {
                         fontSize: 23,
                       ),
                     ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'الوقت المتبقي',
+                      style: TextStyle(
+                        color: Colors.white70,
+                        fontSize: 15,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      _formatCountdown(),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 30,
+                        fontWeight: FontWeight.bold,
+                        fontFeatures: [
+                          FontFeature.tabularFigures(),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -280,11 +388,20 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 IconButton(
                   tooltip: 'تحديث الموقع',
-                  onPressed: _updateLocation,
-                  icon: const Icon(
-                    Icons.my_location,
-                    color: mainGreen,
-                  ),
+                  onPressed:
+                      _isUpdatingLocation ? null : _updateLocation,
+                  icon: _isUpdatingLocation
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : const Icon(
+                          Icons.my_location,
+                          color: mainGreen,
+                        ),
                 ),
               ],
             ),
