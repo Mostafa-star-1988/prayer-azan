@@ -1,5 +1,6 @@
 
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:adhan/adhan.dart';
@@ -8,6 +9,7 @@ import '../models/prayer_settings.dart';
 import '../services/prayer_service.dart';
 import '../services/settings_service.dart';
 import '../services/location_service.dart';
+import '../services/notification_service.dart';
 
 import 'adhan_screen.dart';
 import 'adhkar_screen.dart';
@@ -29,6 +31,8 @@ class _HomeScreenState extends State<HomeScreen> {
   final PrayerService _prayerService = PrayerService();
   final SettingsService _settingsService = SettingsService();
   final LocationService _locationService = LocationService();
+  final NotificationService _notificationService =
+      NotificationService();
 
   PrayerSettings _settings = const PrayerSettings();
   Map<String, DateTime> _prayerTimes = {};
@@ -38,6 +42,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   bool _isLoading = true;
   bool _isUpdatingLocation = false;
+  bool _notificationsInitialized = false;
+
   String? _locationMessage;
 
   Timer? _countdownTimer;
@@ -66,6 +72,8 @@ class _HomeScreenState extends State<HomeScreen> {
           _isLoading = false;
         });
       }
+
+      await _initializeNotifications();
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -73,6 +81,49 @@ class _HomeScreenState extends State<HomeScreen> {
           _locationMessage = 'تعذر تحميل الإعدادات.';
         });
       }
+    }
+  }
+
+  Future<void> _initializeNotifications() async {
+    try {
+      await _notificationService.initialize();
+
+      if (!mounted) return;
+
+      _notificationsInitialized = true;
+
+      await _notificationService.requestPermissions();
+
+      await _schedulePrayerNotifications();
+    } catch (error) {
+      debugPrint('Notification initialization error: $error');
+    }
+  }
+
+  Future<void> _schedulePrayerNotifications() async {
+    if (!_notificationsInitialized) return;
+
+    try {
+      final now = DateTime.now();
+
+      final tomorrow = DateTime(
+        now.year,
+        now.month,
+        now.day + 1,
+      );
+
+      final tomorrowPrayers =
+          _prayerService.getPrayerSchedule(
+        settings: _settings,
+        date: tomorrow,
+      );
+
+      await _notificationService.schedulePrayerNotifications(
+        todayPrayers: _prayerTimes,
+        tomorrowPrayers: tomorrowPrayers,
+      );
+    } catch (error) {
+      debugPrint('Prayer notification scheduling error: $error');
     }
   }
 
@@ -117,12 +168,14 @@ class _HomeScreenState extends State<HomeScreen> {
         if (_lastCalculatedDate == null ||
             currentDate != _lastCalculatedDate) {
           _updatePrayerTimes();
+          unawaited(_schedulePrayerNotifications());
         }
 
         // الانتقال للصلاة التالية عند حلول موعدها.
         if (_nextPrayerTime != null &&
             !now.isBefore(_nextPrayerTime!)) {
           _updatePrayerTimes();
+          unawaited(_schedulePrayerNotifications());
         }
 
         setState(() {});
@@ -157,6 +210,8 @@ class _HomeScreenState extends State<HomeScreen> {
         _locationMessage = 'تم تحديث موقعك بنجاح.';
         _isUpdatingLocation = false;
       });
+
+      await _schedulePrayerNotifications();
     } catch (error) {
       if (!mounted) return;
 
@@ -217,6 +272,8 @@ class _HomeScreenState extends State<HomeScreen> {
         _settings = settings;
         _updatePrayerTimes();
       });
+
+      await _schedulePrayerNotifications();
     } catch (_) {
       if (!mounted) return;
 
