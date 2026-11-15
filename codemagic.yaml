@@ -20,20 +20,33 @@ workflows:
             --project-name islamic_app \
             .
 
+      
       - name: Configure iOS permissions
         script: |
           set -e
+
           PLIST="ios/Runner/Info.plist"
 
-          /usr/libexec/PlistBuddy \
-            -c "Set :CFBundleDisplayName PRAYER AZAN" "$PLIST" \
-            || /usr/libexec/PlistBuddy \
-            -c "Add :CFBundleDisplayName string PRAYER AZAN" "$PLIST"
+          test -f "$PLIST"
 
-          /usr/libexec/PlistBuddy \
-            -c "Set :NSLocationWhenInUseUsageDescription يحتاج التطبيق إلى موقعك لحساب مواقيت الصلاة واتجاه القبلة." "$PLIST" \
-            || /usr/libexec/PlistBuddy \
-            -c "Add :NSLocationWhenInUseUsageDescription string يحتاج التطبيق إلى موقعك لحساب مواقيت الصلاة واتجاه القبلة." "$PLIST"
+          python3 - <<'PY'
+          import plistlib
+
+          path = "ios/Runner/Info.plist"
+
+          with open(path, "rb") as f:
+              data = plistlib.load(f)
+
+          data["CFBundleDisplayName"] = "PRAYER AZAN"
+          data["NSLocationWhenInUseUsageDescription"] = (
+              "يحتاج التطبيق إلى موقعك لحساب مواقيت الصلاة واتجاه القبلة."
+          )
+
+          with open(path, "wb") as f:
+              plistlib.dump(data, f)
+
+          print("iOS permissions configured successfully")
+          PY
 
       - name: Get Flutter packages
         script: |
