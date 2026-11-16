@@ -3,13 +3,17 @@ import 'package:geolocator/geolocator.dart';
 
 class LocationService {
   Future<Position> getCurrentPosition() async {
+    // التحقق من تشغيل خدمة الموقع.
     final serviceEnabled =
         await Geolocator.isLocationServiceEnabled();
 
     if (!serviceEnabled) {
-      throw Exception('خدمة الموقع غير مفعّلة على الجهاز.');
+      throw Exception(
+        'خدمة الموقع غير مفعّلة. يرجى تشغيل الموقع من إعدادات الجهاز.',
+      );
     }
 
+    // التحقق من صلاحية الوصول للموقع.
     LocationPermission permission =
         await Geolocator.checkPermission();
 
@@ -18,7 +22,9 @@ class LocationService {
     }
 
     if (permission == LocationPermission.denied) {
-      throw Exception('لم يتم السماح للتطبيق باستخدام الموقع.');
+      throw Exception(
+        'لم يتم السماح للتطبيق باستخدام الموقع.',
+      );
     }
 
     if (permission == LocationPermission.deniedForever) {
@@ -27,8 +33,16 @@ class LocationService {
       );
     }
 
-    return Geolocator.getCurrentPosition(
-      desiredAccuracy: LocationAccuracy.high,
-    );
+    // الحصول على الموقع مع مهلة زمنية.
+    try {
+      return await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.high,
+        timeLimit: const Duration(seconds: 20),
+      );
+    } catch (error) {
+      throw Exception(
+        'تعذر تحديد موقعك حاليًا. حاول مرة أخرى. التفاصيل: $error',
+      );
+    }
   }
 }
