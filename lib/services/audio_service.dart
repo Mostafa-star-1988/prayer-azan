@@ -43,8 +43,6 @@ class AudioService {
 
     await _player.stop();
 
-    await _player.setVolume(1.0);
-
     final file = adhanVoices[voiceIndex]['file']!;
 
     await _player.play(
