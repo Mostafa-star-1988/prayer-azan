@@ -62,14 +62,10 @@ class _AdhanScreenState extends State<AdhanScreen> {
 
     try {
       await audioService.playAdhan(selectedVoice);
-    } catch (e) {
+    } catch (error) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('تعذر تشغيل الأذان: $e'),
-        ),
-      );
+      _showMessage('تعذر تشغيل الأذان: $error');
     } finally {
       if (mounted) {
         setState(() {
@@ -80,25 +76,46 @@ class _AdhanScreenState extends State<AdhanScreen> {
   }
 
   Future<void> pauseAdhan() async {
-    await audioService.pause();
+    try {
+      await audioService.pause();
+    } catch (error) {
+      if (mounted) {
+        _showMessage('تعذر إيقاف الأذان مؤقتًا: $error');
+      }
+    }
   }
 
   Future<void> resumeAdhan() async {
-    await audioService.resume();
+    try {
+      await audioService.resume();
+    } catch (error) {
+      if (mounted) {
+        _showMessage('تعذر استكمال الأذان: $error');
+      }
+    }
   }
 
   Future<void> stopAdhan() async {
-    await audioService.stop();
+    try {
+      await audioService.stop();
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    setState(() {
-      playerState = PlayerState.stopped;
-    });
+      setState(() {
+        playerState = PlayerState.stopped;
+      });
+    } catch (error) {
+      if (mounted) {
+        _showMessage('تعذر إيقاف الأذان: $error');
+      }
+    }
   }
 
   Future<void> changeVoice(int? value) async {
-    if (value == null || isLoading || isPlaying || isPaused) {
+    if (value == null ||
+        isLoading ||
+        isPlaying ||
+        isPaused) {
       return;
     }
 
@@ -112,7 +129,19 @@ class _AdhanScreenState extends State<AdhanScreen> {
       volume = value;
     });
 
-    await audioService.setVolume(value);
+    try {
+      await audioService.setVolume(value);
+    } catch (error) {
+      if (mounted) {
+        _showMessage('تعذر تغيير مستوى الصوت.');
+      }
+    }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
   }
 
   @override
@@ -120,6 +149,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
     completionSubscription?.cancel();
     stateSubscription?.cancel();
     audioService.dispose();
+
     super.dispose();
   }
 
@@ -184,9 +214,10 @@ class _AdhanScreenState extends State<AdhanScreen> {
                 groupValue: selectedVoice,
                 title: Text(voices[index]['name']!),
                 activeColor: _adhanGreen,
-                onChanged: (isPlaying || isPaused || isLoading)
-                    ? null
-                    : changeVoice,
+                onChanged:
+                    (isPlaying || isPaused || isLoading)
+                        ? null
+                        : changeVoice,
               ),
             );
           }),
