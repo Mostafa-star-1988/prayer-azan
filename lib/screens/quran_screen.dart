@@ -4,10 +4,15 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'package:audioplayers/audioplayers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:audio_service/audio_service.dart';
 
-const Color _quranGreen = Color(0xFF10533F);
+import '../services/quran_audio_handler.dart';
+
+const Color _quranPurple = Color(0xFF3A2543);
+const Color _quranGold = Color(0xFFE5C891);
+const Color _quranBackground = Color(0xFFF8F5EF);
+const Color _quranCard = Color(0xFFFFFDFA);
 
 class QuranScreen extends StatefulWidget {
   const QuranScreen({super.key});
@@ -49,8 +54,7 @@ class _QuranScreenState extends State<QuranScreen> {
 
       final decoded = jsonDecode(response.body);
 
-      if (decoded is! Map ||
-          decoded['data'] is! List) {
+      if (decoded is! Map || decoded['data'] is! List) {
         throw Exception('بيانات السور غير صالحة');
       }
 
@@ -76,12 +80,18 @@ class _QuranScreenState extends State<QuranScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: _quranBackground,
       appBar: AppBar(
         title: const Text('القرآن الكريم'),
+        backgroundColor: _quranCard,
+        foregroundColor: _quranPurple,
+        centerTitle: true,
       ),
       body: loading
           ? const Center(
-              child: CircularProgressIndicator(),
+              child: CircularProgressIndicator(
+                color: _quranPurple,
+              ),
             )
           : error != null
               ? Center(
@@ -109,19 +119,21 @@ class _QuranScreenState extends State<QuranScreen> {
                     final surah = surahs[index];
 
                     return Card(
+                      color: _quranCard,
                       margin: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 5,
                       ),
                       child: ListTile(
                         leading: CircleAvatar(
-                          backgroundColor: _quranGreen,
+                          backgroundColor: _quranPurple,
                           foregroundColor: Colors.white,
                           child: Text('${surah['number']}'),
                         ),
                         title: Text(
                           surah['name']?.toString() ?? '',
                           style: const TextStyle(
+                            color: _quranPurple,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -131,6 +143,7 @@ class _QuranScreenState extends State<QuranScreen> {
                         ),
                         trailing: const Icon(
                           Icons.arrow_forward_ios,
+                          color: _quranGold,
                         ),
                         onTap: () {
                           final number = surah['number'];
@@ -174,35 +187,30 @@ class QuranReaderScreen extends StatefulWidget {
 }
 
 class _QuranReaderScreenState extends State<QuranReaderScreen> {
-  final AudioPlayer player = AudioPlayer();
+  late final QuranAudioHandler handler;
 
   List<dynamic> ayahs = [];
 
   bool loading = true;
   bool isLoadingAudio = false;
+  bool isPlaying = false;
+  bool isPaused = false;
+  bool isCompleted = false;
 
   String? error;
 
   int currentAyahIndex = -1;
 
-  PlayerState playerState = PlayerState.stopped;
-
   String edition = 'ar.alafasy';
 
-  StreamSubscription<void>? completionSubscription;
-  StreamSubscription<PlayerState>? stateSubscription;
+  StreamSubscription<MediaItem?>? mediaItemSubscription;
+  StreamSubscription<PlaybackState>? playbackSubscription;
 
   final Map<String, String> reciters = {
     'مشاري العفاسي': 'ar.alafasy',
     'محمود خليل الحصري': 'ar.husary',
     'عبد الباسط عبد الصمد': 'ar.abdulbasitmurattal',
   };
-
-  bool get isPlaying =>
-      playerState == PlayerState.playing;
-
-  bool get isPaused =>
-      playerState == PlayerState.paused;
 
   String get savedPositionKey =>
       'quran_last_ayah_${widget.surahNumber}';
@@ -211,21 +219,52 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   void initState() {
     super.initState();
 
-    completionSubscription =
-        player.onPlayerComplete.listen((_) {
-      unawaited(playNextAyah());
-    });
+    handler = QuranAudioHandler.instance;
 
-    stateSubscription =
-        player.onPlayerStateChanged.listen((state) {
-      if (!mounted) return;
+    mediaItemSubscription = handler.mediaItem.listen(
+      _onMediaItemChanged,
+    );
 
-      setState(() {
-        playerState = state;
-      });
-    });
+    playbackSubscription = handler.playbackState.listen(
+      _onPlaybackStateChanged,
+    );
 
     loadSurah();
+  }
+
+  void _onMediaItemChanged(MediaItem? item) {
+    if (!mounted || item == null) return;
+
+    final index = item.extras?['ayahIndex'];
+
+    if (index is! int ||
+        index < 0 ||
+        index >= ayahs.length) {
+      return;
+    }
+
+    setState(() {
+      currentAyahIndex = index;
+    });
+
+    unawaited(saveReadingPosition(index));
+  }
+
+  void _onPlaybackStateChanged(PlaybackState state) {
+    if (!mounted) return;
+
+    final processing = state.processingState;
+
+    setState(() {
+      isPlaying = state.playing;
+      isPaused = !state.playing &&
+          processing == AudioProcessingState.ready;
+      isCompleted =
+          processing == AudioProcessingState.completed;
+      isLoadingAudio =
+          processing == AudioProcessingState.loading ||
+          processing == AudioProcessingState.buffering;
+    });
   }
 
   // تحميل آيات السورة حسب القارئ المختار.
@@ -263,7 +302,6 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
           decoded['data']['ayahs'] as List<dynamic>;
 
       final prefs = await SharedPreferences.getInstance();
-
       final savedIndex = prefs.getInt(savedPositionKey) ?? 0;
 
       if (!mounted) return;
@@ -297,7 +335,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     await prefs.setInt(savedPositionKey, index);
   }
 
-  // تشغيل آية محددة.
+  // تجهيز قائمة التلاوة وتشغيل الآية المطلوبة.
   Future<void> playAyahAt(int index) async {
     if (!mounted ||
         index < 0 ||
@@ -306,38 +344,53 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       return;
     }
 
-    final ayah = ayahs[index];
-
-    if (ayah is! Map) return;
-
-    final audioUrl = ayah['audio'];
-
-    if (audioUrl is! String || audioUrl.isEmpty) {
-      _showMessage('رابط التلاوة غير متاح لهذه الآية');
-      return;
-    }
-
-    setState(() {
-      isLoadingAudio = true;
-      currentAyahIndex = index;
-    });
-
     try {
-      await player.setReleaseMode(ReleaseMode.stop);
+      final List<MediaItem> items = [];
 
-      await player.stop();
+      for (int i = 0; i < ayahs.length; i++) {
+        final ayah = ayahs[i];
+
+        if (ayah is! Map) {
+          throw Exception('بيانات إحدى الآيات غير صالحة');
+        }
+
+        final audioUrl = ayah['audio'];
+
+        if (audioUrl is! String || audioUrl.isEmpty) {
+          throw Exception('رابط صوت إحدى الآيات غير متاح');
+        }
+
+        final ayahNumber = ayah['numberInSurah'] ?? i + 1;
+
+        items.add(
+          MediaItem(
+            id: audioUrl,
+            title: 'الآية $ayahNumber - ${widget.surahName}',
+            album: 'القرآن الكريم',
+            artist: _reciterName,
+            extras: {
+              'ayahIndex': i,
+              'surahNumber': widget.surahNumber,
+            },
+          ),
+        );
+      }
+
+      setState(() {
+        currentAyahIndex = index;
+        isLoadingAudio = true;
+        isCompleted = false;
+      });
 
       await saveReadingPosition(index);
 
-      await player.play(
-        UrlSource(audioUrl),
+      await handler.loadPlaylist(
+        items: items,
+        initialIndex: index,
+        autoPlay: true,
       );
     } catch (e) {
       if (!mounted) return;
-
-      setState(() {
-        playerState = PlayerState.stopped;
-      });
 
       _showMessage('تعذر تشغيل التلاوة: $e');
     } finally {
@@ -349,27 +402,19 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     }
   }
 
-  // الانتقال تلقائيًا إلى الآية التالية.
-  Future<void> playNextAyah() async {
-    if (!mounted || ayahs.isEmpty || isLoadingAudio) {
-      return;
-    }
-
-    final nextIndex = currentAyahIndex + 1;
-
-    if (nextIndex < ayahs.length) {
-      await playAyahAt(nextIndex);
-    } else {
-      setState(() {
-        playerState = PlayerState.completed;
-      });
-    }
+  String get _reciterName {
+    return reciters.entries
+        .firstWhere(
+          (entry) => entry.value == edition,
+          orElse: () => reciters.entries.first,
+        )
+        .key;
   }
 
   // إيقاف مؤقت.
   Future<void> pauseRecitation() async {
     try {
-      await player.pause();
+      await handler.pause();
     } catch (e) {
       if (mounted) {
         _showMessage('تعذر إيقاف التلاوة مؤقتًا');
@@ -380,7 +425,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   // استكمال التلاوة.
   Future<void> resumeRecitation() async {
     try {
-      await player.resume();
+      await handler.play();
     } catch (e) {
       if (mounted) {
         _showMessage('تعذر استكمال التلاوة');
@@ -391,12 +436,15 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   // إيقاف التلاوة.
   Future<void> stopRecitation() async {
     try {
-      await player.stop();
+      await handler.stop();
 
       if (!mounted) return;
 
       setState(() {
-        playerState = PlayerState.stopped;
+        isPlaying = false;
+        isPaused = false;
+        isCompleted = false;
+        isLoadingAudio = false;
       });
     } catch (e) {
       if (mounted) {
@@ -415,14 +463,15 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     }
 
     try {
-      await player.stop();
+      await handler.stop();
 
       if (!mounted) return;
 
       setState(() {
         edition = value;
-        playerState = PlayerState.stopped;
-        currentAyahIndex = -1;
+        isPlaying = false;
+        isPaused = false;
+        isCompleted = false;
       });
 
       await loadSurah();
@@ -433,7 +482,6 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     }
   }
 
-  // عرض رسالة للمستخدم.
   void _showMessage(String message) {
     if (!mounted) return;
 
@@ -446,10 +494,11 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
   @override
   void dispose() {
-    completionSubscription?.cancel();
-    stateSubscription?.cancel();
+    mediaItemSubscription?.cancel();
+    playbackSubscription?.cancel();
 
-    unawaited(player.dispose());
+    // لا نتخلص من المشغل هنا؛ لأنه مشغل مركزي
+    // ويجب أن يستمر عند الخروج من شاشة القرآن.
 
     super.dispose();
   }
@@ -457,8 +506,12 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: _quranBackground,
       appBar: AppBar(
         title: Text(widget.surahName),
+        backgroundColor: _quranCard,
+        foregroundColor: _quranPurple,
+        centerTitle: true,
       ),
       body: Column(
         children: [
@@ -490,7 +543,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                 horizontal: 12,
               ),
               child: Card(
-                color: const Color(0xFFEAF3EF),
+                color: const Color(0xFFEDE6EF),
                 child: Padding(
                   padding: const EdgeInsets.all(12),
                   child: Column(
@@ -499,18 +552,19 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                         'الآية '
                         '${ayahs[currentAyahIndex]['numberInSurah']}',
                         style: const TextStyle(
-                          color: _quranGreen,
+                          color: _quranPurple,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                       const SizedBox(height: 8),
 
                       if (isLoadingAudio)
-                        const CircularProgressIndicator()
+                        const CircularProgressIndicator(
+                          color: _quranPurple,
+                        )
                       else
                         Row(
-                          mainAxisAlignment:
-                              MainAxisAlignment.center,
+                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             IconButton(
                               onPressed: isPlaying
@@ -525,7 +579,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                                     ? Icons.pause_circle
                                     : Icons.play_circle,
                                 size: 38,
-                                color: _quranGreen,
+                                color: _quranPurple,
                               ),
                             ),
                             IconButton(
@@ -544,8 +598,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                             ? 'التلاوة تعمل'
                             : isPaused
                                 ? 'التلاوة متوقفة مؤقتًا'
-                                : playerState ==
-                                        PlayerState.completed
+                                : isCompleted
                                     ? 'انتهت تلاوة السورة'
                                     : 'يمكنك استكمال القراءة من هذا الموضع',
                         textAlign: TextAlign.center,
@@ -560,7 +613,9 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
           Expanded(
             child: loading
                 ? const Center(
-                    child: CircularProgressIndicator(),
+                    child: CircularProgressIndicator(
+                      color: _quranPurple,
+                    ),
                   )
                 : error != null
                     ? Center(
@@ -602,8 +657,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
                               return Card(
                                 color: isCurrent
-                                    ? const Color(0xFFEAF3EF)
-                                    : null,
+                                    ? const Color(0xFFEDE6EF)
+                                    : _quranCard,
                                 child: Padding(
                                   padding: const EdgeInsets.all(14),
                                   child: Column(
@@ -616,6 +671,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                                         style: const TextStyle(
                                           fontSize: 23,
                                           height: 2,
+                                          color: _quranPurple,
                                         ),
                                       ),
                                       const SizedBox(height: 8),
@@ -635,7 +691,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                                               isCurrent && isPlaying
                                                   ? Icons.graphic_eq
                                                   : Icons.play_circle_fill,
-                                              color: _quranGreen,
+                                              color: _quranPurple,
                                               size: 32,
                                             ),
                                           ),
