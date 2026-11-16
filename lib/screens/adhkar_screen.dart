@@ -34,10 +34,14 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
     _loadCounts();
   }
 
-  // --------------------------------------------------
-  // تحميل العدادات المحفوظة
-  // --------------------------------------------------
+  // التحقق من إكمال الذكر.
+  bool _isCompleted(DhikrItem item) {
+    if (item.repetitions <= 0) return false;
 
+    return (counts[item.id] ?? 0) >= item.repetitions;
+  }
+
+  // تحميل العدادات المحفوظة.
   Future<void> _loadCounts() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -48,11 +52,10 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
           final savedCount =
               prefs.getInt('dhikr_${item.id}') ?? 0;
 
-          // منع القيم السالبة أو تجاوز العدد المطلوب.
-          final safeCount = savedCount.clamp(
-            0,
-            item.repetitions,
-          );
+          // clamp ترجع num، لذلك نحول النتيجة إلى int.
+          final safeCount = savedCount
+              .clamp(0, item.repetitions)
+              .toInt();
 
           loaded[item.id] = safeCount;
         }
@@ -69,19 +72,18 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
         error = null;
       });
     } catch (e) {
+      debugPrint('Adhkar loading error: $e');
+
       if (!mounted) return;
 
       setState(() {
         loading = false;
-        error = 'تعذر تحميل الأذكار: $e';
+        error = 'تعذر تحميل الأذكار. حاول مرة أخرى.';
       });
     }
   }
 
-  // --------------------------------------------------
-  // حفظ مجموعة عدادات بترتيب ثابت
-  // --------------------------------------------------
-
+  // حفظ مجموعة عدادات بترتيب ثابت.
   Future<void> _saveCounts(
     Map<String, int> values,
   ) async {
@@ -96,9 +98,12 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
       }
     });
 
+    // معالجة الخطأ حتى لا تتوقف سلسلة الحفظ التالية.
     _saveQueue = operation.catchError((Object e) {
+      debugPrint('Adhkar saving error: $e');
+
       if (mounted) {
-        _showMessage('تعذر حفظ العدادات: $e');
+        _showMessage('تعذر حفظ العدادات. حاول مرة أخرى.');
       }
     });
 
@@ -111,22 +116,20 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
     });
   }
 
-  // --------------------------------------------------
-  // زيادة العداد
-  // --------------------------------------------------
-
+  // زيادة العداد.
   Future<void> _increment(DhikrItem item) async {
     if (loading || error != null) return;
+    if (item.repetitions <= 0) return;
 
     final oldCount = counts[item.id] ?? 0;
 
-    // لا نسمح بزيادة العداد بعد إكمال الذكر.
+    // منع الزيادة بعد إكمال العدد المطلوب.
     if (oldCount >= item.repetitions) return;
 
-    final newCount = (oldCount + 1).clamp(
-      0,
-      item.repetitions,
-    );
+    // تحويل نتيجة clamp إلى int.
+    final newCount = (oldCount + 1)
+        .clamp(0, item.repetitions)
+        .toInt();
 
     setState(() {
       counts[item.id] = newCount;
@@ -136,16 +139,12 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
 
     if (!mounted) return;
 
-    if (oldCount < item.repetitions &&
-        newCount == item.repetitions) {
+    if (newCount == item.repetitions) {
       _showMessage('أحسنت! أتممت ${item.title}');
     }
   }
 
-  // --------------------------------------------------
-  // تصفير ذكر واحد
-  // --------------------------------------------------
-
+  // تصفير ذكر واحد.
   Future<void> _reset(DhikrItem item) async {
     if (loading || error != null) return;
 
@@ -156,10 +155,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
     await _saveCount(item.id, 0);
   }
 
-  // --------------------------------------------------
-  // تصفير القسم بالكامل
-  // --------------------------------------------------
-
+  // تصفير القسم بالكامل.
   Future<void> _resetCategory() async {
     if (loading || error != null) return;
 
@@ -208,10 +204,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
     await _saveCounts(resetValues);
   }
 
-  // --------------------------------------------------
-  // رسائل التطبيق
-  // --------------------------------------------------
-
+  // رسائل التطبيق.
   void _showMessage(String message) {
     if (!mounted) return;
 
@@ -225,10 +218,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
       );
   }
 
-  // --------------------------------------------------
-  // حساب تقدم الذكر
-  // --------------------------------------------------
-
+  // حساب تقدم الذكر.
   double _progress(DhikrItem item) {
     if (item.repetitions <= 0) return 0;
 
@@ -238,10 +228,6 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
         .clamp(0.0, 1.0)
         .toDouble();
   }
-
-  // --------------------------------------------------
-  // واجهة الشاشة الرئيسية
-  // --------------------------------------------------
 
   @override
   Widget build(BuildContext context) {
@@ -299,10 +285,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
     );
   }
 
-  // --------------------------------------------------
-  // اختيار قسم الأذكار
-  // --------------------------------------------------
-
+  // اختيار قسم الأذكار.
   Widget _buildCategorySelector() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
@@ -335,16 +318,11 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
     );
   }
 
-  // --------------------------------------------------
-  // قائمة الأذكار
-  // --------------------------------------------------
-
+  // قائمة الأذكار.
   Widget _buildDhikrList() {
     final items = currentCategory.items;
 
-    final completed = items.where((item) {
-      return (counts[item.id] ?? 0) >= item.repetitions;
-    }).length;
+    final completed = items.where(_isCompleted).length;
 
     final categoryProgress = items.isEmpty
         ? 0.0
@@ -392,13 +370,10 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
     );
   }
 
-  // --------------------------------------------------
-  // بطاقة الذكر
-  // --------------------------------------------------
-
+  // بطاقة الذكر.
   Widget _buildDhikrCard(DhikrItem item) {
     final count = counts[item.id] ?? 0;
-    final done = count >= item.repetitions;
+    final done = _isCompleted(item);
 
     return Card(
       margin: const EdgeInsets.only(bottom: 14),
