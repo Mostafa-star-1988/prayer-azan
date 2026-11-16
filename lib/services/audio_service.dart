@@ -4,6 +4,10 @@ import 'package:audioplayers/audioplayers.dart';
 class AudioService {
   final AudioPlayer _player = AudioPlayer();
 
+  AudioService() {
+    _player.setReleaseMode(ReleaseMode.stop);
+  }
+
   AudioPlayer get player => _player;
 
   Stream<PlayerState> get onPlayerStateChanged =>
@@ -32,9 +36,7 @@ class AudioService {
 
     final file = adhanVoices[voiceIndex]['file']!;
 
-    await _player.play(
-      AssetSource(file),
-    );
+    await _player.play(AssetSource(file));
   }
 
   Future<void> pause() async {
