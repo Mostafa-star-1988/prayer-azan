@@ -11,6 +11,12 @@ workflows:
       cocoapods: default
 
     scripts:
+      - name: Check Flutter and Dart versions
+        script: |
+          set -e
+          flutter --version
+          dart --version
+
       - name: Generate iOS project
         script: |
           set -e
@@ -20,13 +26,11 @@ workflows:
             --project-name islamic_app \
             .
 
-      
       - name: Configure iOS permissions
         script: |
           set -e
 
           PLIST="ios/Runner/Info.plist"
-
           test -f "$PLIST"
 
           python3 - <<'PY'
@@ -38,6 +42,7 @@ workflows:
               data = plistlib.load(f)
 
           data["CFBundleDisplayName"] = "PRAYER AZAN"
+          data["UIBackgroundModes"] = ["audio"]
           data["NSLocationWhenInUseUsageDescription"] = (
               "يحتاج التطبيق إلى موقعك لحساب مواقيت الصلاة واتجاه القبلة."
           )
@@ -53,11 +58,9 @@ workflows:
           set -e
           flutter pub get
 
-     
       - name: Prepare Flutter iOS files
         script: |
           set -e
-          flutter pub get
           flutter build ios --config-only --release --no-codesign
           cd ios
           pod install
@@ -91,15 +94,18 @@ workflows:
       - name: Package unsigned IPA
         script: |
           set -e
+
           cd build/ios/iphoneos
+
           rm -rf Payload PRAYER-AZAN.ipa
           mkdir Payload
           cp -R Runner.app Payload/
+
           zip -qry PRAYER-AZAN.ipa Payload
+
           test -f PRAYER-AZAN.ipa
           ls -lh PRAYER-AZAN.ipa
-          
+
     artifacts:
       - build/ios/iphoneos/PRAYER-AZAN.ipa
       - build/ios/iphoneos/Runner.app
-
