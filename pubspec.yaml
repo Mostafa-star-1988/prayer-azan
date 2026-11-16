@@ -16,7 +16,7 @@ dependencies:
 
   adhan: ^2.0.0
   audioplayers: ^6.0.0
-
+  audio_session: ^0.2.4
   audio_service: ^0.18.19
   just_audio: ^0.10.6
 
