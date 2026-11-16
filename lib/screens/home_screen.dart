@@ -77,6 +77,7 @@ class _HomeScreenState extends State<HomeScreen>
     super.dispose();
   }
 
+  // تحميل الإعدادات وحساب مواقيت الصلاة.
   Future<void> _initializeHome() async {
     try {
       final settings = await _settingsService.loadSettings();
@@ -92,17 +93,18 @@ class _HomeScreenState extends State<HomeScreen>
 
       await _initializeNotifications();
     } catch (error) {
+      debugPrint('Home initialization error: $error');
+
       if (!mounted) return;
 
       setState(() {
         _isLoading = false;
-        _locationMessage = 'تعذر تحميل الإعدادات.';
+        _locationMessage = 'تعذر تحميل بيانات التطبيق.';
       });
-
-      debugPrint('Home initialization error: $error');
     }
   }
 
+  // تهيئة الإشعارات وطلب الإذن.
   Future<void> _initializeNotifications() async {
     try {
       await _notificationService.initialize();
@@ -121,10 +123,10 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
+  // جدولة إشعارات الصلاة.
   Future<void> _schedulePrayerNotifications() async {
     if (!_notificationsInitialized || !mounted) return;
 
-    // إذا كان هناك تحديث جارٍ، نطلب إعادة الجدولة بعد انتهائه.
     if (_isSchedulingNotifications) {
       _scheduleAgain = true;
       return;
@@ -136,23 +138,8 @@ class _HomeScreenState extends State<HomeScreen>
       do {
         _scheduleAgain = false;
 
-        final now = DateTime.now();
-
-        final tomorrow = DateTime(
-          now.year,
-          now.month,
-          now.day + 1,
-        );
-
-        final tomorrowPrayers =
-            _prayerService.getPrayerSchedule(
-          settings: _settings,
-          date: tomorrow,
-        );
-
         await _notificationService.schedulePrayerNotifications(
-          todayPrayers: _prayerTimes,
-          tomorrowPrayers: tomorrowPrayers,
+          settings: _settings,
         );
       } while (_scheduleAgain && mounted);
     } catch (error) {
@@ -162,6 +149,7 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
+  // تحديث مواقيت الصلاة والصلاة القادمة.
   void _updatePrayerTimes() {
     final now = DateTime.now();
 
@@ -185,6 +173,7 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
+  // تحديث العد التنازلي ومواقيت اليوم الجديد.
   void _startCountdownTimer() {
     _countdownTimer = Timer.periodic(
       const Duration(seconds: 1),
@@ -210,7 +199,7 @@ class _HomeScreenState extends State<HomeScreen>
           }
         }
 
-        // الانتقال إلى الصلاة التالية بعد حلول موعد الصلاة.
+        // الانتقال للصلاة التالية بعد حلول موعد الصلاة.
         if (_nextPrayerTime != null &&
             !now.isBefore(_nextPrayerTime!)) {
           try {
@@ -228,6 +217,7 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
+  // تحديث الموقع الحالي.
   Future<void> _updateLocation() async {
     if (_isUpdatingLocation) return;
 
@@ -269,6 +259,7 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
+  // تحويل الوقت إلى نظام 12 ساعة.
   String _formatTime(DateTime? time) {
     if (time == null) return '--:--';
 
@@ -279,6 +270,7 @@ class _HomeScreenState extends State<HomeScreen>
     return '$hour:$minute $period';
   }
 
+  // حساب الوقت المتبقي للصلاة القادمة.
   String _formatCountdown() {
     if (_nextPrayerTime == null) return '--:--:--';
 
@@ -300,6 +292,7 @@ class _HomeScreenState extends State<HomeScreen>
     return '$hours:$minutes:$seconds';
   }
 
+  // فتح إحدى شاشات التطبيق.
   void _openScreen(Widget screen) {
     Navigator.push(
       context,
@@ -311,6 +304,7 @@ class _HomeScreenState extends State<HomeScreen>
     });
   }
 
+  // إعادة تحميل الإعدادات عند الرجوع للتطبيق.
   Future<void> _refreshSettings() async {
     try {
       final settings = await _settingsService.loadSettings();
@@ -334,6 +328,7 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
+  // تصميم بطاقة وقت الصلاة.
   Widget _buildPrayerTile(String name, DateTime? time) {
     final isNext = name == _nextPrayerName;
 
@@ -364,6 +359,7 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
+  // تصميم بطاقة الخدمات الإسلامية.
   Widget _buildServiceCard({
     required String title,
     required IconData icon,
@@ -427,6 +423,7 @@ class _HomeScreenState extends State<HomeScreen>
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            // بطاقة الصلاة القادمة.
             Card(
               color: mainGreen,
               child: Padding(
@@ -486,6 +483,7 @@ class _HomeScreenState extends State<HomeScreen>
 
             const SizedBox(height: 20),
 
+            // عنوان مواقيت الصلاة وزر تحديث الموقع.
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
