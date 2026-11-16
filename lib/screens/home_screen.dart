@@ -25,7 +25,8 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen>
+    with WidgetsBindingObserver {
   static const Color mainGreen = Color(0xFF10533F);
 
   final PrayerService _prayerService = PrayerService();
@@ -35,6 +36,7 @@ class _HomeScreenState extends State<HomeScreen> {
       NotificationService();
 
   PrayerSettings _settings = const PrayerSettings();
+
   Map<String, DateTime> _prayerTimes = {};
 
   String _nextPrayerName = '';
@@ -43,6 +45,8 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _isLoading = true;
   bool _isUpdatingLocation = false;
   bool _notificationsInitialized = false;
+  bool _isSchedulingNotifications = false;
+  bool _scheduleAgain = false;
 
   String? _locationMessage;
 
@@ -52,35 +56,50 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+
+    WidgetsBinding.instance.addObserver(this);
+
     _initializeHome();
     _startCountdownTimer();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_isLoading) {
+      unawaited(_refreshSettings());
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _countdownTimer?.cancel();
     super.dispose();
   }
 
   Future<void> _initializeHome() async {
     try {
-      _settings = await _settingsService.loadSettings();
+      final settings = await _settingsService.loadSettings();
+
+      if (!mounted) return;
+
+      _settings = settings;
       _updatePrayerTimes();
 
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+      setState(() {
+        _isLoading = false;
+      });
 
       await _initializeNotifications();
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-          _locationMessage = 'تعذر تحميل الإعدادات.';
-        });
-      }
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        _isLoading = false;
+        _locationMessage = 'تعذر تحميل الإعدادات.';
+      });
+
+      debugPrint('Home initialization error: $error');
     }
   }
 
@@ -94,6 +113,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
       await _notificationService.requestPermissions();
 
+      if (!mounted) return;
+
       await _schedulePrayerNotifications();
     } catch (error) {
       debugPrint('Notification initialization error: $error');
@@ -101,29 +122,43 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _schedulePrayerNotifications() async {
-    if (!_notificationsInitialized) return;
+    if (!_notificationsInitialized || !mounted) return;
+
+    // إذا كان هناك تحديث جارٍ، نطلب إعادة الجدولة بعد انتهائه.
+    if (_isSchedulingNotifications) {
+      _scheduleAgain = true;
+      return;
+    }
+
+    _isSchedulingNotifications = true;
 
     try {
-      final now = DateTime.now();
+      do {
+        _scheduleAgain = false;
 
-      final tomorrow = DateTime(
-        now.year,
-        now.month,
-        now.day + 1,
-      );
+        final now = DateTime.now();
 
-      final tomorrowPrayers =
-          _prayerService.getPrayerSchedule(
-        settings: _settings,
-        date: tomorrow,
-      );
+        final tomorrow = DateTime(
+          now.year,
+          now.month,
+          now.day + 1,
+        );
 
-      await _notificationService.schedulePrayerNotifications(
-        todayPrayers: _prayerTimes,
-        tomorrowPrayers: tomorrowPrayers,
-      );
+        final tomorrowPrayers =
+            _prayerService.getPrayerSchedule(
+          settings: _settings,
+          date: tomorrow,
+        );
+
+        await _notificationService.schedulePrayerNotifications(
+          todayPrayers: _prayerTimes,
+          tomorrowPrayers: tomorrowPrayers,
+        );
+      } while (_scheduleAgain && mounted);
     } catch (error) {
       debugPrint('Prayer notification scheduling error: $error');
+    } finally {
+      _isSchedulingNotifications = false;
     }
   }
 
@@ -164,65 +199,75 @@ class _HomeScreenState extends State<HomeScreen> {
           now.day,
         );
 
-        // تحديث المواقيت عند بداية يوم جديد.
+        // إعادة حساب المواقيت عند بداية يوم جديد.
         if (_lastCalculatedDate == null ||
             currentDate != _lastCalculatedDate) {
-          _updatePrayerTimes();
-          unawaited(_schedulePrayerNotifications());
+          try {
+            _updatePrayerTimes();
+            unawaited(_schedulePrayerNotifications());
+          } catch (error) {
+            debugPrint('Prayer time update error: $error');
+          }
         }
 
-        // الانتقال للصلاة التالية عند حلول موعدها.
+        // الانتقال إلى الصلاة التالية بعد حلول موعد الصلاة.
         if (_nextPrayerTime != null &&
             !now.isBefore(_nextPrayerTime!)) {
-          _updatePrayerTimes();
-          unawaited(_schedulePrayerNotifications());
+          try {
+            _updatePrayerTimes();
+            unawaited(_schedulePrayerNotifications());
+          } catch (error) {
+            debugPrint('Next prayer update error: $error');
+          }
         }
 
-        setState(() {});
+        if (mounted) {
+          setState(() {});
+        }
       },
     );
   }
 
-  
-Future<void> _updateLocation() async {
-  if (_isUpdatingLocation) return;
-
-  setState(() {
-    _isUpdatingLocation = true;
-    _locationMessage = 'جارٍ تحديد موقعك...';
-  });
-
-  try {
-    final position =
-        await _locationService.getCurrentPosition();
-
-    final updatedSettings = _settings.copyWith(
-      latitude: position.latitude,
-      longitude: position.longitude,
-      cityName: 'موقعي الحالي',
-    );
-
-    await _settingsService.saveSettings(updatedSettings);
-
-    if (!mounted) return;
+  Future<void> _updateLocation() async {
+    if (_isUpdatingLocation) return;
 
     setState(() {
-      _settings = updatedSettings;
-      _updatePrayerTimes();
-      _locationMessage = 'تم تحديث موقعك ومواقيت الصلاة بنجاح.';
-      _isUpdatingLocation = false;
+      _isUpdatingLocation = true;
+      _locationMessage = 'جارٍ تحديد موقعك...';
     });
 
-    await _schedulePrayerNotifications();
-  } catch (error) {
-    if (!mounted) return;
+    try {
+      final position =
+          await _locationService.getCurrentPosition();
 
-    setState(() {
-      _locationMessage = 'تعذر تحديد الموقع: $error';
-      _isUpdatingLocation = false;
-    });
+      final updatedSettings = _settings.copyWith(
+        latitude: position.latitude,
+        longitude: position.longitude,
+        cityName: 'موقعي الحالي',
+      );
+
+      await _settingsService.saveSettings(updatedSettings);
+
+      if (!mounted) return;
+
+      setState(() {
+        _settings = updatedSettings;
+        _updatePrayerTimes();
+        _locationMessage =
+            'تم تحديث موقعك ومواقيت الصلاة بنجاح.';
+        _isUpdatingLocation = false;
+      });
+
+      await _schedulePrayerNotifications();
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        _locationMessage = 'تعذر تحديد الموقع: $error';
+        _isUpdatingLocation = false;
+      });
+    }
   }
-}
 
   String _formatTime(DateTime? time) {
     if (time == null) return '--:--';
@@ -245,8 +290,10 @@ Future<void> _updateLocation() async {
         : difference;
 
     final hours = remaining.inHours.toString().padLeft(2, '0');
+
     final minutes =
         (remaining.inMinutes % 60).toString().padLeft(2, '0');
+
     final seconds =
         (remaining.inSeconds % 60).toString().padLeft(2, '0');
 
@@ -259,7 +306,7 @@ Future<void> _updateLocation() async {
       MaterialPageRoute(builder: (_) => screen),
     ).then((_) {
       if (mounted) {
-        _refreshSettings();
+        unawaited(_refreshSettings());
       }
     });
   }
@@ -276,12 +323,14 @@ Future<void> _updateLocation() async {
       });
 
       await _schedulePrayerNotifications();
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
 
       setState(() {
         _locationMessage = 'تعذر تحديث الإعدادات.';
       });
+
+      debugPrint('Settings refresh error: $error');
     }
   }
 
@@ -352,7 +401,9 @@ Future<void> _updateLocation() async {
   Widget build(BuildContext context) {
     if (_isLoading) {
       return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
+        body: Center(
+          child: CircularProgressIndicator(),
+        ),
       );
     }
 
