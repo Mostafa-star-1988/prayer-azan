@@ -16,7 +16,7 @@ class QiblaScreen extends StatelessWidget {
     required this.coordinates,
   });
 
-  // حساب اتجاه القبلة من الموقع الجغرافي
+  // حساب زاوية القبلة من الشمال الجغرافي.
   double get qiblaDirection {
     const kaabaLat = 21.4225;
     const kaabaLon = 39.8262;
@@ -56,10 +56,20 @@ class QiblaScreen extends StatelessWidget {
       return Scaffold(
         appBar: AppBar(
           title: const Text('اتجاه القبلة'),
+          backgroundColor: mainGreen,
+          foregroundColor: Colors.white,
         ),
         body: const Center(
           child: Text('إحداثيات الموقع غير صحيحة'),
         ),
+      );
+    }
+
+    final compassStream = FlutterCompass.events;
+
+    if (compassStream == null) {
+      return _buildUnavailableScreen(
+        'لا يمكن الوصول إلى حساس البوصلة على هذا الجهاز.',
       );
     }
 
@@ -70,43 +80,41 @@ class QiblaScreen extends StatelessWidget {
         foregroundColor: Colors.white,
       ),
       body: StreamBuilder<CompassEvent>(
-        stream: FlutterCompass.events,
+        stream: compassStream,
         builder: (context, snapshot) {
-          final heading = snapshot.data?.heading;
-
-          if (snapshot.hasError || heading == null ||
-              !heading.isFinite) {
-            return const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.explore_off,
-                      size: 75,
-                      color: Colors.grey,
-                    ),
-                    SizedBox(height: 20),
-                    Text(
-                      'البوصلة غير متاحة',
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    SizedBox(height: 12),
-                    Text(
-                      'تأكد من دعم جهازك لحساس الاتجاه '
-                      'ومن تفعيل خدمات الموقع.',
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                ),
-              ),
+          if (snapshot.hasError) {
+            return _buildCompassMessage(
+              icon: Icons.explore_off,
+              title: 'حدث خطأ في البوصلة',
+              message: 'تعذر قراءة اتجاه الهاتف. '
+                  'أعد فتح الشاشة وحاول مرة أخرى.',
             );
           }
 
+          final rawHeading = snapshot.data?.heading;
+
+          if (rawHeading == null || !rawHeading.isFinite) {
+            if (snapshot.connectionState ==
+                ConnectionState.waiting) {
+              return _buildCompassMessage(
+                icon: Icons.explore,
+                title: 'جاري تشغيل البوصلة',
+                message: 'انتظر لحظات حتى يتم استقبال قراءة الاتجاه.',
+                showProgress: true,
+              );
+            }
+
+            return _buildCompassMessage(
+              icon: Icons.explore_off,
+              title: 'البوصلة غير متاحة',
+              message: 'تأكد من أن جهازك يحتوي على حساس اتجاه '
+                  'وأن إعدادات النظام تسمح باستخدامه.',
+            );
+          }
+
+          final heading = normalize(rawHeading);
+
+          // السهم يشير إلى اتجاه القبلة بالنسبة للهاتف.
           final relativeDirection =
               normalize(qiblaDirection - heading);
 
@@ -132,7 +140,7 @@ class QiblaScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 30),
 
-                  // بوصلة القبلة
+                  // البوصلة: تدور العلامات مع اتجاه الهاتف.
                   Container(
                     width: 280,
                     height: 280,
@@ -147,60 +155,72 @@ class QiblaScreen extends StatelessWidget {
                     child: Stack(
                       alignment: Alignment.center,
                       children: [
-                        const Positioned(
-                          top: 15,
-                          child: Text(
-                            'شمال',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          bottom: 15,
-                          child: Text(
-                            'جنوب',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
-                              color: Colors.grey.shade700,
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          right: 15,
-                          child: Text(
-                            'شرق',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
-                              color: Colors.grey.shade700,
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          left: 15,
-                          child: Text(
-                            'غرب',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
-                              color: Colors.grey.shade700,
-                            ),
-                          ),
-                        ),
-
-                        // سهم القبلة
                         Transform.rotate(
-                          angle: relativeDirection * pi / 180,
-                          child: const Icon(
-                            Icons.navigation,
-                            size: 125,
-                            color: mainGreen,
+                          angle: -heading * pi / 180,
+                          child: SizedBox.expand(
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                const Positioned(
+                                  top: 15,
+                                  child: Text(
+                                    'شمال',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16,
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  bottom: 15,
+                                  child: Text(
+                                    'جنوب',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16,
+                                      color: Colors.grey.shade700,
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  right: 15,
+                                  child: Text(
+                                    'شرق',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16,
+                                      color: Colors.grey.shade700,
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  left: 15,
+                                  child: Text(
+                                    'غرب',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16,
+                                      color: Colors.grey.shade700,
+                                    ),
+                                  ),
+                                ),
+
+                                // السهم يبدأ من الشمال الجغرافي
+                                // ثم تدور البوصلة بمقدار اتجاه الهاتف.
+                                Transform.rotate(
+                                  angle: qiblaDirection * pi / 180,
+                                  child: const Icon(
+                                    Icons.navigation,
+                                    size: 125,
+                                    color: mainGreen,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
 
+                        // مركز البوصلة لا يدور.
                         Container(
                           width: 15,
                           height: 15,
@@ -216,8 +236,9 @@ class QiblaScreen extends StatelessWidget {
                   const SizedBox(height: 30),
 
                   const Text(
-                    'زاوية القبلة من الشمال',
+                    'زاوية القبلة من الشمال الجغرافي',
                     style: TextStyle(fontSize: 17),
+                    textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 8),
 
@@ -239,6 +260,19 @@ class QiblaScreen extends StatelessWidget {
 
                   const SizedBox(height: 20),
 
+                  Text(
+                    'اتجاه السهم بالنسبة للهاتف: '
+                    '${relativeDirection.toStringAsFixed(1)}°',
+                    style: const TextStyle(
+                      fontSize: 15,
+                      color: accentGreen,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+
+                  const SizedBox(height: 20),
+
                   const Text(
                     'حرّك الهاتف حتى يتجه السهم نحو القبلة.',
                     textAlign: TextAlign.center,
@@ -248,12 +282,24 @@ class QiblaScreen extends StatelessWidget {
                   const SizedBox(height: 15),
 
                   const Text(
-                    'لأفضل دقة، أبعد الهاتف عن المعادن '
-                    'والأجهزة الإلكترونية، وعاير البوصلة '
-                    'إذا كانت القراءة غير مستقرة.',
+                    'لتحسين قراءة البوصلة، أبعد الهاتف عن '
+                    'المعادن والمغناطيس والأجهزة الإلكترونية. '
+                    'قد تحتاج إلى معايرة البوصلة إذا كانت القراءة غير مستقرة.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 13,
+                      color: Colors.grey,
+                    ),
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  const Text(
+                    'ملاحظة: قراءة حساس الهاتف مغناطيسية، '
+                    'وقد تختلف قليلًا عن الشمال الجغرافي.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12,
                       color: Colors.grey,
                     ),
                   ),
@@ -262,6 +308,64 @@ class QiblaScreen extends StatelessWidget {
             ),
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildUnavailableScreen(String message) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('اتجاه القبلة'),
+        backgroundColor: mainGreen,
+        foregroundColor: Colors.white,
+      ),
+      body: _buildCompassMessage(
+        icon: Icons.explore_off,
+        title: 'البوصلة غير متاحة',
+        message: message,
+      ),
+    );
+  }
+
+  Widget _buildCompassMessage({
+    required IconData icon,
+    required String title,
+    required String message,
+    bool showProgress = false,
+  }) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 75,
+              color: Colors.grey,
+            ),
+            const SizedBox(height: 20),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+            ),
+            if (showProgress) ...[
+              const SizedBox(height: 24),
+              const CircularProgressIndicator(
+                color: mainGreen,
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
