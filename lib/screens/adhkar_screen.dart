@@ -22,6 +22,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
 
   final Map<String, int> counts = {};
 
+  // تنظيم عمليات الحفظ لمنع تعارض الكتابة السريعة.
   Future<void> _saveQueue = Future<void>.value();
 
   AdhkarCategory get currentCategory =>
@@ -33,6 +34,10 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
     _loadCounts();
   }
 
+  // --------------------------------------------------
+  // تحميل العدادات المحفوظة
+  // --------------------------------------------------
+
   Future<void> _loadCounts() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -40,7 +45,16 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
 
       for (final category in adhkarCategories) {
         for (final item in category.items) {
-          loaded[item.id] = prefs.getInt('dhikr_${item.id}') ?? 0;
+          final savedCount =
+              prefs.getInt('dhikr_${item.id}') ?? 0;
+
+          // منع القيم السالبة أو تجاوز العدد المطلوب.
+          final safeCount = savedCount.clamp(
+            0,
+            item.repetitions,
+          );
+
+          loaded[item.id] = safeCount;
         }
       }
 
@@ -64,23 +78,55 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
     }
   }
 
-  Future<void> _saveCount(String id, int value) async {
-    _saveQueue = _saveQueue.then((_) async {
+  // --------------------------------------------------
+  // حفظ مجموعة عدادات بترتيب ثابت
+  // --------------------------------------------------
+
+  Future<void> _saveCounts(
+    Map<String, int> values,
+  ) async {
+    final operation = _saveQueue.then((_) async {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setInt('dhikr_$id', value);
-    }).catchError((Object e) {
+
+      for (final entry in values.entries) {
+        await prefs.setInt(
+          'dhikr_${entry.key}',
+          entry.value,
+        );
+      }
+    });
+
+    _saveQueue = operation.catchError((Object e) {
       if (mounted) {
-        _showMessage('تعذر حفظ العداد: $e');
+        _showMessage('تعذر حفظ العدادات: $e');
       }
     });
 
     await _saveQueue;
   }
 
+  Future<void> _saveCount(String id, int value) async {
+    await _saveCounts({
+      id: value,
+    });
+  }
+
+  // --------------------------------------------------
+  // زيادة العداد
+  // --------------------------------------------------
+
   Future<void> _increment(DhikrItem item) async {
     if (loading || error != null) return;
 
-    final newCount = (counts[item.id] ?? 0) + 1;
+    final oldCount = counts[item.id] ?? 0;
+
+    // لا نسمح بزيادة العداد بعد إكمال الذكر.
+    if (oldCount >= item.repetitions) return;
+
+    final newCount = (oldCount + 1).clamp(
+      0,
+      item.repetitions,
+    );
 
     setState(() {
       counts[item.id] = newCount;
@@ -90,10 +136,15 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
 
     if (!mounted) return;
 
-    if (newCount == item.repetitions) {
+    if (oldCount < item.repetitions &&
+        newCount == item.repetitions) {
       _showMessage('أحسنت! أتممت ${item.title}');
     }
   }
+
+  // --------------------------------------------------
+  // تصفير ذكر واحد
+  // --------------------------------------------------
 
   Future<void> _reset(DhikrItem item) async {
     if (loading || error != null) return;
@@ -105,26 +156,34 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
     await _saveCount(item.id, 0);
   }
 
+  // --------------------------------------------------
+  // تصفير القسم بالكامل
+  // --------------------------------------------------
+
   Future<void> _resetCategory() async {
     if (loading || error != null) return;
+
+    final category = currentCategory;
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
           title: const Text('تصفير القسم'),
-          content: const Text(
-            'هل تريد تصفير جميع عدادات هذا القسم؟',
+          content: Text(
+            'هل تريد تصفير جميع عدادات قسم ${category.title}؟',
           ),
           actions: [
             TextButton(
-              onPressed: () =>
-                  Navigator.pop(dialogContext, false),
+              onPressed: () {
+                Navigator.pop(dialogContext, false);
+              },
               child: const Text('إلغاء'),
             ),
             ElevatedButton(
-              onPressed: () =>
-                  Navigator.pop(dialogContext, true),
+              onPressed: () {
+                Navigator.pop(dialogContext, true);
+              },
               child: const Text('تصفير'),
             ),
           ],
@@ -134,37 +193,55 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
 
     if (confirmed != true || !mounted) return;
 
-    final items = currentCategory.items;
+    final resetValues = <String, int>{};
+
+    for (final item in category.items) {
+      resetValues[item.id] = 0;
+    }
 
     setState(() {
-      for (final item in items) {
-        counts[item.id] = 0;
+      for (final entry in resetValues.entries) {
+        counts[entry.key] = 0;
       }
     });
 
-    for (final item in items) {
-      await _saveCount(item.id, 0);
-    }
+    await _saveCounts(resetValues);
   }
+
+  // --------------------------------------------------
+  // رسائل التطبيق
+  // --------------------------------------------------
 
   void _showMessage(String message) {
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        duration: const Duration(seconds: 2),
-      ),
-    );
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          duration: const Duration(seconds: 2),
+        ),
+      );
   }
 
+  // --------------------------------------------------
+  // حساب تقدم الذكر
+  // --------------------------------------------------
+
   double _progress(DhikrItem item) {
+    if (item.repetitions <= 0) return 0;
+
     final count = counts[item.id] ?? 0;
 
     return (count / item.repetitions)
         .clamp(0.0, 1.0)
         .toDouble();
   }
+
+  // --------------------------------------------------
+  // واجهة الشاشة الرئيسية
+  // --------------------------------------------------
 
   @override
   Widget build(BuildContext context) {
@@ -197,7 +274,14 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                         ),
                         const SizedBox(height: 16),
                         ElevatedButton(
-                          onPressed: _loadCounts,
+                          onPressed: () {
+                            setState(() {
+                              loading = true;
+                              error = null;
+                            });
+
+                            _loadCounts();
+                          },
                           child: const Text('إعادة المحاولة'),
                         ),
                       ],
@@ -214,6 +298,10 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                 ),
     );
   }
+
+  // --------------------------------------------------
+  // اختيار قسم الأذكار
+  // --------------------------------------------------
 
   Widget _buildCategorySelector() {
     return Padding(
@@ -247,12 +335,20 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
     );
   }
 
+  // --------------------------------------------------
+  // قائمة الأذكار
+  // --------------------------------------------------
+
   Widget _buildDhikrList() {
     final items = currentCategory.items;
 
     final completed = items.where((item) {
       return (counts[item.id] ?? 0) >= item.repetitions;
     }).length;
+
+    final categoryProgress = items.isEmpty
+        ? 0.0
+        : completed / items.length;
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -274,13 +370,13 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                 const SizedBox(height: 8),
                 Text(
                   'تم إكمال $completed من ${items.length} أذكار',
-                  style: const TextStyle(fontSize: 15),
+                  style: const TextStyle(
+                    fontSize: 15,
+                  ),
                 ),
                 const SizedBox(height: 12),
                 LinearProgressIndicator(
-                  value: items.isEmpty
-                      ? 0
-                      : completed / items.length,
+                  value: categoryProgress,
                   color: _adhkarGreen,
                   backgroundColor: Colors.white,
                   minHeight: 8,
@@ -291,11 +387,14 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
           ),
         ),
         const SizedBox(height: 12),
-
         ...items.map(_buildDhikrCard),
       ],
     );
   }
+
+  // --------------------------------------------------
+  // بطاقة الذكر
+  // --------------------------------------------------
 
   Widget _buildDhikrCard(DhikrItem item) {
     final count = counts[item.id] ?? 0;
@@ -327,9 +426,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                   ),
               ],
             ),
-
             const SizedBox(height: 14),
-
             SelectableText(
               item.text,
               textAlign: TextAlign.center,
@@ -338,9 +435,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                 height: 2,
               ),
             ),
-
             const SizedBox(height: 12),
-
             Text(
               'المصدر: ${item.source}',
               textAlign: TextAlign.start,
@@ -349,9 +444,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                 color: Colors.grey.shade700,
               ),
             ),
-
             const SizedBox(height: 14),
-
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -371,9 +464,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                 ),
               ],
             ),
-
             const SizedBox(height: 8),
-
             LinearProgressIndicator(
               value: _progress(item),
               color: _adhkarGreen,
@@ -381,19 +472,22 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
               minHeight: 7,
               borderRadius: BorderRadius.circular(10),
             ),
-
             const SizedBox(height: 14),
-
             Row(
               children: [
                 Expanded(
                   child: ElevatedButton.icon(
-                    onPressed: () => _increment(item),
+                    onPressed: done
+                        ? null
+                        : () => _increment(item),
                     icon: const Icon(Icons.add),
                     label: const Text('تسبيح'),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: _adhkarGreen,
                       foregroundColor: Colors.white,
+                      disabledBackgroundColor:
+                          _adhkarLightGreen,
+                      disabledForegroundColor: _adhkarGreen,
                       minimumSize: const Size(0, 48),
                     ),
                   ),
