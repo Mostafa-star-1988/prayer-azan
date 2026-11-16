@@ -28,12 +28,16 @@ class _AdhanScreenState extends State<AdhanScreen> {
   StreamSubscription<PlayerState>? stateSubscription;
 
   bool get isPlaying => playerState == PlayerState.playing;
+
   bool get isPaused => playerState == PlayerState.paused;
 
   @override
   void initState() {
     super.initState();
 
+    playerState = audioService.playerState;
+
+    // متابعة انتهاء تشغيل الأذان.
     completionSubscription =
         audioService.player.onPlayerComplete.listen((_) {
       if (!mounted) return;
@@ -43,6 +47,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
       });
     });
 
+    // متابعة حالة مشغل الصوت.
     stateSubscription =
         audioService.onPlayerStateChanged.listen((state) {
       if (!mounted) return;
@@ -53,6 +58,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
     });
   }
 
+  // تشغيل الأذان.
   Future<void> playAdhan() async {
     if (isLoading) return;
 
@@ -62,6 +68,9 @@ class _AdhanScreenState extends State<AdhanScreen> {
 
     try {
       await audioService.playAdhan(selectedVoice);
+
+      // تطبيق مستوى الصوت المختار.
+      await audioService.setVolume(volume);
     } catch (error) {
       if (!mounted) return;
 
@@ -75,6 +84,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
     }
   }
 
+  // إيقاف مؤقت.
   Future<void> pauseAdhan() async {
     try {
       await audioService.pause();
@@ -85,6 +95,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
     }
   }
 
+  // استكمال التشغيل.
   Future<void> resumeAdhan() async {
     try {
       await audioService.resume();
@@ -95,6 +106,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
     }
   }
 
+  // إيقاف الأذان بالكامل.
   Future<void> stopAdhan() async {
     try {
       await audioService.stop();
@@ -111,7 +123,8 @@ class _AdhanScreenState extends State<AdhanScreen> {
     }
   }
 
-  Future<void> changeVoice(int? value) async {
+  // تغيير صوت المؤذن.
+  void changeVoice(int? value) {
     if (value == null ||
         isLoading ||
         isPlaying ||
@@ -124,7 +137,10 @@ class _AdhanScreenState extends State<AdhanScreen> {
     });
   }
 
+  // تغيير مستوى الصوت.
   Future<void> changeVolume(double value) async {
+    if (!mounted) return;
+
     setState(() {
       volume = value;
     });
@@ -138,17 +154,33 @@ class _AdhanScreenState extends State<AdhanScreen> {
     }
   }
 
+  // عرض رسالة للمستخدم.
   void _showMessage(String message) {
+    if (!mounted) return;
+
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
+      SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+      ),
     );
+  }
+
+  // إغلاق مشغل الصوت بأمان.
+  Future<void> _disposeAudioService() async {
+    try {
+      await audioService.dispose();
+    } catch (error) {
+      debugPrint('Audio disposal error: $error');
+    }
   }
 
   @override
   void dispose() {
     completionSubscription?.cancel();
     stateSubscription?.cancel();
-    audioService.dispose();
+
+    unawaited(_disposeAudioService());
 
     super.dispose();
   }
@@ -160,6 +192,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('الأذان'),
+        centerTitle: true,
       ),
       body: ListView(
         padding: const EdgeInsets.all(20),
@@ -248,12 +281,21 @@ class _AdhanScreenState extends State<AdhanScreen> {
             ],
           ),
 
+          Center(
+            child: Text(
+              '${(volume * 100).round()}%',
+              style: const TextStyle(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+
           const SizedBox(height: 15),
 
           Center(
             child: Text(
               isLoading
-                  ? 'جاري تحميل الأذان...'
+                  ? 'جارٍ تحميل الأذان...'
                   : isPlaying
                       ? 'الأذان يعمل الآن'
                       : isPaused
