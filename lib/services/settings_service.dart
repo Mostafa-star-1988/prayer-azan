@@ -13,7 +13,10 @@ class SettingsService {
 
     final settingsJson = jsonEncode(settings.toJson());
 
-    await preferences.setString(_settingsKey, settingsJson);
+    await preferences.setString(
+      _settingsKey,
+      settingsJson,
+    );
   }
 
   Future<PrayerSettings> loadSettings() async {
@@ -28,12 +31,14 @@ class SettingsService {
     try {
       final decoded = jsonDecode(savedSettings);
 
-      if (decoded is Map<String, dynamic>) {
-        return PrayerSettings.fromJson(decoded);
+      if (decoded is Map) {
+        return PrayerSettings.fromJson(
+          Map<String, dynamic>.from(decoded),
+        );
       }
 
       return const PrayerSettings();
-    } catch (_) {
+    } catch (error) {
       return const PrayerSettings();
     }
   }
