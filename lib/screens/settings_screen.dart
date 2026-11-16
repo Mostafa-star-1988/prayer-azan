@@ -24,7 +24,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   static const Color mainGreen = Color(0xFF10533F);
 
-  final List<Map<String, dynamic>> _cities = [
+  static const List<Map<String, dynamic>> _cities = [
     {
       'name': 'القاهرة',
       'latitude': 30.0444,
@@ -93,6 +93,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _loadSettings();
   }
 
+  // تحميل الإعدادات المحفوظة
   Future<void> _loadSettings() async {
     try {
       final settings = await _settingsService.loadSettings();
@@ -107,6 +108,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (!mounted) return;
 
       setState(() {
+        _settings = const PrayerSettings();
         _isLoading = false;
       });
 
@@ -114,8 +116,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  // حفظ الإعدادات
   Future<void> _saveSettings() async {
-    setState(() => _isSaving = true);
+    if (_isSaving) return;
+
+    setState(() {
+      _isSaving = true;
+    });
 
     try {
       await _settingsService.saveSettings(_settings);
@@ -123,23 +130,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (!mounted) return;
 
       _showMessage('تم حفظ الإعدادات بنجاح');
+
+      // إرجاع الإعدادات للشاشة السابقة
+      Navigator.of(context).pop(true);
     } catch (_) {
       if (!mounted) return;
 
-      _showMessage('تعذر حفظ الإعدادات');
+      _showMessage('تعذر حفظ الإعدادات، حاول مرة أخرى');
     } finally {
       if (mounted) {
-        setState(() => _isSaving = false);
+        setState(() {
+          _isSaving = false;
+        });
       }
     }
   }
 
+  // تحديث بيانات الإعدادات داخل الشاشة
   void _updateSettings(PrayerSettings updated) {
+    if (!mounted) return;
+
     setState(() {
       _settings = updated;
     });
   }
 
+  // اختيار مدينة يدويًا
   void _selectCity(String? cityName) {
     if (cityName == null) return;
 
@@ -151,14 +167,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _settings.copyWith(
         cityName: city['name'] as String,
         countryName: 'مصر',
-        latitude: city['latitude'] as double,
-        longitude: city['longitude'] as double,
+        latitude: (city['latitude'] as num).toDouble(),
+        longitude: (city['longitude'] as num).toDouble(),
       ),
     );
   }
 
+  // تحديد الموقع الحالي
   Future<void> _useCurrentLocation() async {
-    setState(() => _isLocating = true);
+    if (_isLocating) return;
+
+    setState(() {
+      _isLocating = true;
+    });
 
     try {
       final position =
@@ -171,7 +192,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           latitude: position.latitude,
           longitude: position.longitude,
           cityName: 'موقعي الحالي',
-          countryName: 'مصر',
+          countryName: 'غير محدد',
         ),
       );
 
@@ -184,14 +205,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
     } finally {
       if (mounted) {
-        setState(() => _isLocating = false);
+        setState(() {
+          _isLocating = false;
+        });
       }
     }
   }
 
+  // عرض رسائل للمستخدم
   void _showMessage(String message) {
+    if (!mounted) return;
+
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
+      SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+      ),
     );
   }
 
@@ -199,7 +228,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     if (_isLoading) {
       return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
+        body: Center(
+          child: CircularProgressIndicator(
+            color: mainGreen,
+          ),
+        ),
       );
     }
 
@@ -212,6 +245,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         title: const Text('الإعدادات'),
         backgroundColor: mainGreen,
         foregroundColor: Colors.white,
+        centerTitle: true,
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -226,6 +260,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
           const SizedBox(height: 16),
 
+          // اختيار المدينة
           DropdownButtonFormField<String>(
             value: cityExists ? _settings.cityName : null,
             decoration: const InputDecoration(
@@ -244,13 +279,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
           const SizedBox(height: 12),
 
+          // بيانات الموقع
           Card(
+            elevation: 1,
             child: ListTile(
               leading: const Icon(
                 Icons.location_on,
                 color: mainGreen,
               ),
-              title: Text(_settings.cityName),
+              title: Text(
+                _settings.cityName,
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
               subtitle: Text(
                 '${_settings.countryName}\n'
                 'خط العرض: ${_settings.latitude.toStringAsFixed(4)}\n'
@@ -260,8 +302,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
 
+          const SizedBox(height: 8),
+
+          // استخدام الموقع الحالي
           OutlinedButton.icon(
-            onPressed: _isLocating ? null : _useCurrentLocation,
+            onPressed:
+                _isLocating ? null : _useCurrentLocation,
             icon: _isLocating
                 ? const SizedBox(
                     width: 18,
@@ -280,9 +326,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
           const Divider(height: 32),
 
+          // طريقة حساب الصلاة
           const Text(
             'طريقة حساب مواقيت الصلاة',
-            style: TextStyle(fontWeight: FontWeight.w600),
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              fontSize: 16,
+            ),
           ),
 
           const SizedBox(height: 8),
@@ -291,6 +341,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             value: _settings.calculationMethod,
             decoration: const InputDecoration(
               border: OutlineInputBorder(),
+              prefixIcon: Icon(Icons.calculate),
             ),
             items: const [
               DropdownMenuItem(
@@ -327,9 +378,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
           const SizedBox(height: 20),
 
+          // المذهب
           const Text(
             'المذهب لحساب صلاة العصر',
-            style: TextStyle(fontWeight: FontWeight.w600),
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              fontSize: 16,
+            ),
           ),
 
           const SizedBox(height: 8),
@@ -338,6 +393,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             value: _settings.madhab,
             decoration: const InputDecoration(
               border: OutlineInputBorder(),
+              prefixIcon: Icon(Icons.menu_book),
             ),
             items: const [
               DropdownMenuItem(
@@ -352,14 +408,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onChanged: (value) {
               if (value != null) {
                 _updateSettings(
-                  _settings.copyWith(madhab: value),
+                  _settings.copyWith(
+                    madhab: value,
+                  ),
                 );
               }
             },
           ),
 
-          const SizedBox(height: 24),
+          const SizedBox(height: 28),
 
+          // زر الحفظ
           SizedBox(
             width: double.infinity,
             child: ElevatedButton.icon(
@@ -370,17 +429,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       height: 18,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
+                        color: Colors.white,
                       ),
                     )
                   : const Icon(Icons.save),
-              label: const Text('حفظ الإعدادات'),
+              label: Text(
+                _isSaving
+                    ? 'جارٍ حفظ الإعدادات...'
+                    : 'حفظ الإعدادات',
+              ),
               style: ElevatedButton.styleFrom(
                 backgroundColor: mainGreen,
                 foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 15),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 15,
+                ),
               ),
             ),
           ),
+
+          const SizedBox(height: 20),
         ],
       ),
     );
