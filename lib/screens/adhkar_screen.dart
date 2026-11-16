@@ -1,11 +1,9 @@
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/adhkar_data.dart';
-
-const Color _adhkarGreen = Color(0xFF10533F);
-const Color _adhkarLightGreen = Color(0xFFE7F1EB);
 
 class AdhkarScreen extends StatefulWidget {
   const AdhkarScreen({super.key});
@@ -15,500 +13,558 @@ class AdhkarScreen extends StatefulWidget {
 }
 
 class _AdhkarScreenState extends State<AdhkarScreen> {
-  int selectedCategoryIndex = 0;
+  static const Color _primaryGreen = Color(0xFF10533F);
+  static const Color _lightGreen = Color(0xFFEAF4EF);
+  static const Color _pageBackground = Color(0xFFF7F9F7);
 
-  bool loading = true;
-  String? error;
+  final Map<String, int> _counts = <String, int>{};
+  String? _selectedCategoryId;
+  bool _isLoading = true;
+  bool _isResettingCategory = false;
+  String? _loadError;
 
-  final Map<String, int> counts = {};
-
-  // تنظيم عمليات الحفظ لمنع تعارض الكتابة السريعة.
+  /// تسلسل عمليات الحفظ حتى لا تتداخل الكتابات على SharedPreferences.
   Future<void> _saveQueue = Future<void>.value();
 
-  AdhkarCategory get currentCategory =>
-      adhkarCategories[selectedCategoryIndex];
-
-  // منع استخدام قيمة تكرار سالبة.
-  int _targetRepetitions(DhikrItem item) {
-    return item.repetitions < 0 ? 0 : item.repetitions;
+  AdhkarCategory? get _selectedCategory {
+    if (adhkarCategories.isEmpty) return null;
+    for (final category in adhkarCategories) {
+      if (category.id == _selectedCategoryId) return category;
+    }
+    return adhkarCategories.first;
   }
 
   @override
   void initState() {
     super.initState();
+    if (adhkarCategories.isNotEmpty) {
+      _selectedCategoryId = adhkarCategories.first.id;
+    }
     _loadCounts();
   }
 
-  bool _isCompleted(DhikrItem item) {
-    final target = _targetRepetitions(item);
-
-    if (target <= 0) return false;
-
-    return (counts[item.id] ?? 0) >= target;
-  }
-
-  // تحميل العدادات المحفوظة.
   Future<void> _loadCounts() async {
+    if (mounted) {
+      setState(() {
+        _isLoading = true;
+        _loadError = null;
+      });
+    }
+
     try {
       final prefs = await SharedPreferences.getInstance();
-      final loaded = <String, int>{};
+      final loadedCounts = <String, int>{};
 
       for (final category in adhkarCategories) {
         for (final item in category.items) {
-          final savedCount =
-              prefs.getInt('dhikr_${item.id}') ?? 0;
-
-          final target = _targetRepetitions(item);
-
-          final safeCount = savedCount
-              .clamp(0, target)
-              .toInt();
-
-          loaded[item.id] = safeCount;
+          final savedValue = prefs.getInt(_storageKey(item.id));
+          loadedCounts[item.id] = savedValue != null && savedValue >= 0
+              ? savedValue
+              : 0;
         }
       }
 
       if (!mounted) return;
-
       setState(() {
-        counts
+        _counts
           ..clear()
-          ..addAll(loaded);
-
-        loading = false;
-        error = null;
+          ..addAll(loadedCounts);
+        _isLoading = false;
       });
-    } catch (e) {
-      debugPrint('Adhkar loading error: $e');
-
+    } catch (error) {
       if (!mounted) return;
-
       setState(() {
-        loading = false;
-        error = 'تعذر تحميل الأذكار. حاول مرة أخرى.';
+        _isLoading = false;
+        _loadError = 'تعذر تحميل العدادات المحفوظة. تحقق من مساحة التخزين ثم أعد المحاولة.';
       });
     }
   }
 
-  // حفظ العدادات بالتتابع مع إرجاع نتيجة الحفظ الحقيقية.
-  Future<bool> _saveCounts(
-    Map<String, int> values,
-  ) async {
-    final operation = _saveQueue.then((_) async {
-      final prefs = await SharedPreferences.getInstance();
+  String _storageKey(String id) => 'dhikr_$id';
 
-      for (final entry in values.entries) {
-        final success = await prefs.setInt(
-          'dhikr_${entry.key}',
-          entry.value,
-        );
+  Future<bool> _persistCount(String id, int value) async {
+    final completer = Completer<bool>();
 
-        if (!success) {
-          throw Exception(
-            'Failed to save dhikr counter: ${entry.key}',
-          );
+    _saveQueue = _saveQueue.catchError((Object _) {}).then((_) async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final saved = await prefs.setInt(_storageKey(id), value);
+        if (!completer.isCompleted) completer.complete(saved);
+      } catch (error, stackTrace) {
+        if (!completer.isCompleted) {
+          completer.completeError(error, stackTrace);
         }
       }
     });
 
-    // لا نسمح لفشل عملية سابقة بإيقاف عمليات الحفظ التالية.
-    _saveQueue = operation.then<void>(
-      (_) {},
-      onError: (Object e, StackTrace stackTrace) {
-        debugPrint('Adhkar saving queue error: $e');
-      },
-    );
-
     try {
-      await operation;
-      return true;
-    } catch (e) {
-      debugPrint('Adhkar saving error: $e');
-
-      if (mounted) {
-        _showMessage('تعذر حفظ العدادات. حاول مرة أخرى.');
-      }
-
+      return await completer.future;
+    } catch (_) {
       return false;
     }
   }
 
-  Future<bool> _saveCount(String id, int value) {
-    return _saveCounts({id: value});
+  int _countFor(DhikrItem item) => _counts[item.id] ?? 0;
+
+  bool _isCompleted(DhikrItem item) {
+    if (!item.hasFixedRepetitions) return false;
+    return _countFor(item) >= item.repetitions;
   }
 
-  // زيادة العداد.
   Future<void> _increment(DhikrItem item) async {
-    if (loading || error != null) return;
-
-    final target = _targetRepetitions(item);
-    if (target <= 0) return;
-
-    final oldCount = counts[item.id] ?? 0;
-
-    if (oldCount >= target) return;
-
-    final newCount = (oldCount + 1)
-        .clamp(0, target)
-        .toInt();
-
-    setState(() {
-      counts[item.id] = newCount;
-    });
-
-    final saved = await _saveCount(item.id, newCount);
-
-    if (!mounted || !saved) return;
-
-    if (newCount == target) {
-      _showMessage('أحسنت! أتممت ${item.title}');
-    }
-  }
-
-  // تصفير ذكر واحد.
-  Future<void> _reset(DhikrItem item) async {
-    if (loading || error != null) return;
-
-    setState(() {
-      counts[item.id] = 0;
-    });
-
-    await _saveCount(item.id, 0);
-  }
-
-  // تصفير القسم بالكامل.
-  Future<void> _resetCategory() async {
-    if (loading || error != null ||
-        adhkarCategories.isEmpty) {
+    final current = _countFor(item);
+    if (item.hasFixedRepetitions && current >= item.repetitions) return;
+    if (current >= 0x7fffffffffffffff) {
+      _showMessage('وصل العداد إلى الحد الأقصى الذي يدعمه الجهاز.');
       return;
     }
 
-    final category = currentCategory;
+    final nextValue = current + 1;
+    setState(() => _counts[item.id] = nextValue);
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('تصفير القسم'),
-          content: Text(
-            'هل تريد تصفير جميع عدادات قسم ${category.title}؟',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext, false);
-              },
-              child: const Text('إلغاء'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.pop(dialogContext, true);
-              },
-              child: const Text('تصفير'),
-            ),
-          ],
-        );
-      },
-    );
+    final saved = await _persistCount(item.id, nextValue);
+    if (!mounted) return;
 
-    if (confirmed != true || !mounted) return;
-
-    final resetValues = <String, int>{};
-
-    for (final item in category.items) {
-      resetValues[item.id] = 0;
+    if (!saved) {
+      setState(() => _counts[item.id] = current);
+      _showMessage('لم يتم حفظ العداد. حاول مرة أخرى.');
+      return;
     }
 
+    if (item.hasFixedRepetitions && nextValue == item.repetitions) {
+      _showMessage('أحسنت، اكتمل العدد المحدد لهذا الذكر.');
+    }
+  }
+
+  Future<void> _resetItem(DhikrItem item) async {
+    final previousValue = _countFor(item);
+    if (previousValue == 0) return;
+
+    setState(() => _counts[item.id] = 0);
+    final saved = await _persistCount(item.id, 0);
+    if (!mounted) return;
+
+    if (!saved) {
+      setState(() => _counts[item.id] = previousValue);
+      _showMessage('تعذر تصفير العداد وحفظ التغيير.');
+      return;
+    }
+    _showMessage('تم تصفير العداد.');
+  }
+
+  Future<void> _resetCategory() async {
+    final category = _selectedCategory;
+    if (category == null || _isResettingCategory) return;
+
+    final shouldReset = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تصفير عدادات القسم'),
+        content: Text('هل تريد تصفير جميع عدادات «${category.title}»؟'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('تصفير'),
+          ),
+        ],
+      ),
+    );
+
+    if (shouldReset != true || !mounted) return;
+
+    final previousValues = <String, int>{
+      for (final item in category.items) item.id: _countFor(item),
+    };
+
     setState(() {
-      for (final entry in resetValues.entries) {
-        counts[entry.key] = 0;
+      _isResettingCategory = true;
+      for (final item in category.items) {
+        _counts[item.id] = 0;
       }
     });
 
-    await _saveCounts(resetValues);
+    var allSaved = true;
+    for (final item in category.items) {
+      final saved = await _persistCount(item.id, 0);
+      if (!saved) allSaved = false;
+    }
+
+    if (!mounted) return;
+    if (!allSaved) {
+      // محاولة إعادة القيم القديمة إلى التخزين حتى لا تختلف الشاشة عن البيانات المحفوظة.
+      for (final item in category.items) {
+        final oldValue = previousValues[item.id] ?? 0;
+        await _persistCount(item.id, oldValue);
+      }
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _isResettingCategory = false;
+      if (!allSaved) _counts.addAll(previousValues);
+    });
+
+    _showMessage(
+      allSaved
+          ? 'تم تصفير عدادات القسم وحفظها.'
+          : 'تعذر حفظ التصفير بالكامل؛ أُعيدت القيم السابقة قدر الإمكان.',
+    );
   }
 
-  // رسائل التطبيق.
+  void _selectCategory(String? categoryId) {
+    if (categoryId == null ||
+        !adhkarCategories.any((category) => category.id == categoryId)) {
+      return;
+    }
+    setState(() => _selectedCategoryId = categoryId);
+  }
+
   void _showMessage(String message) {
     if (!mounted) return;
-
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(message),
+          content: Text(message, textAlign: TextAlign.center),
+          behavior: SnackBarBehavior.floating,
           duration: const Duration(seconds: 2),
         ),
       );
   }
 
-  // حساب تقدم الذكر.
-  double _progress(DhikrItem item) {
-    final target = _targetRepetitions(item);
-
-    if (target <= 0) return 0;
-
-    final count = counts[item.id] ?? 0;
-
-    return (count / target)
-        .clamp(0.0, 1.0)
-        .toDouble();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('الأذكار والسبحة'),
-        actions: [
-          if (!loading &&
-              error == null &&
-              adhkarCategories.isNotEmpty)
-            IconButton(
-              tooltip: 'تصفير القسم',
-              onPressed: _resetCategory,
-              icon: const Icon(Icons.refresh),
-            ),
-        ],
+  Widget _buildHeader(AdhkarCategory category) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: _primaryGreen,
+        borderRadius: BorderRadius.circular(18),
       ),
-      body: loading
-          ? const Center(
-              child: CircularProgressIndicator(),
-            )
-          : error != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          error!,
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 16),
-                        ElevatedButton(
-                          onPressed: () {
-                            setState(() {
-                              loading = true;
-                              error = null;
-                            });
-
-                            _loadCounts();
-                          },
-                          child: const Text('إعادة المحاولة'),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-              : adhkarCategories.isEmpty
-                  ? const Center(
-                      child: Text('لا توجد أذكار متاحة حاليًا'),
-                    )
-                  : Column(
-                      children: [
-                        _buildCategorySelector(),
-                        Expanded(
-                          child: _buildDhikrList(),
-                        ),
-                      ],
-                    ),
-    );
-  }
-
-  // اختيار قسم الأذكار.
-  Widget _buildCategorySelector() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-      child: DropdownButtonFormField<int>(
-        value: selectedCategoryIndex,
-        isExpanded: true,
-        decoration: const InputDecoration(
-          labelText: 'اختر قسم الأذكار',
-          border: OutlineInputBorder(),
-        ),
-        items: List.generate(
-          adhkarCategories.length,
-          (index) {
-            return DropdownMenuItem<int>(
-              value: index,
-              child: Text(
-                adhkarCategories[index].title,
-              ),
-            );
-          },
-        ),
-        onChanged: (value) {
-          if (value == null) return;
-
-          setState(() {
-            selectedCategoryIndex = value;
-          });
-        },
-      ),
-    );
-  }
-
-  // قائمة الأذكار.
-  Widget _buildDhikrList() {
-    final items = currentCategory.items;
-
-    final completed = items.where(_isCompleted).length;
-
-    final categoryProgress = items.isEmpty
-        ? 0.0
-        : completed / items.length;
-
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Card(
-          color: _adhkarLightGreen,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                Text(
-                  currentCategory.title,
-                  style: const TextStyle(
-                    fontSize: 21,
-                    fontWeight: FontWeight.bold,
-                    color: _adhkarGreen,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'تم إكمال $completed من ${items.length} أذكار',
-                  style: const TextStyle(fontSize: 15),
-                ),
-                const SizedBox(height: 12),
-                LinearProgressIndicator(
-                  value: categoryProgress,
-                  color: _adhkarGreen,
-                  backgroundColor: Colors.white,
-                  minHeight: 8,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            category.title,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 21,
+              fontWeight: FontWeight.bold,
             ),
           ),
-        ),
-        const SizedBox(height: 12),
-        ...items.map(_buildDhikrCard),
-      ],
+          const SizedBox(height: 7),
+          Text(
+            'اختر الذكر، واقرأه، ثم اضغط على زر التسبيح لتسجيل العدد.',
+            style: TextStyle(
+              color: Colors.white.withOpacity(0.9),
+              fontSize: 13,
+              height: 1.6,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  // بطاقة الذكر.
-  Widget _buildDhikrCard(DhikrItem item) {
-    final count = counts[item.id] ?? 0;
-    final target = _targetRepetitions(item);
-    final done = _isCompleted(item);
+  Widget _buildCategorySelector() {
+    return DropdownButtonFormField<String>(
+      value: _selectedCategoryId,
+      isExpanded: true,
+      decoration: InputDecoration(
+        labelText: 'قسم الأذكار',
+        prefixIcon: const Icon(Icons.menu_book_rounded),
+        filled: true,
+        fillColor: Colors.white,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide.none,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: Color(0xFFE1E9E3)),
+        ),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      ),
+      items: adhkarCategories
+          .map(
+            (category) => DropdownMenuItem<String>(
+              value: category.id,
+              child: Text(category.title),
+            ),
+          )
+          .toList(growable: false),
+      onChanged: _selectCategory,
+    );
+  }
+
+  Widget _buildDhikrCard(DhikrItem item, int index) {
+    final count = _countFor(item);
+    final completed = _isCompleted(item);
+    final fixed = item.hasFixedRepetitions;
+    final progress = fixed
+        ? (count / item.repetitions).clamp(0.0, 1.0).toDouble()
+        : null;
 
     return Card(
+      elevation: 1.5,
       margin: const EdgeInsets.only(bottom: 14),
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(
+          color: completed ? const Color(0xFFB9D8C5) : const Color(0xFFE8EEE9),
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
+                Container(
+                  width: 34,
+                  height: 34,
+                  alignment: Alignment.center,
+                  decoration: const BoxDecoration(
+                    color: _lightGreen,
+                    shape: BoxShape.circle,
+                  ),
                   child: Text(
-                    item.title,
+                    '${index + 1}',
                     style: const TextStyle(
-                      fontSize: 18,
+                      color: _primaryGreen,
                       fontWeight: FontWeight.bold,
-                      color: _adhkarGreen,
                     ),
                   ),
                 ),
-                if (done)
-                  const Icon(
-                    Icons.check_circle,
-                    color: _adhkarGreen,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 5),
+                    child: Text(
+                      item.title,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                        color: _primaryGreen,
+                      ),
+                    ),
                   ),
+                ),
+                if (completed)
+                  const Icon(Icons.check_circle, color: Colors.green),
+                IconButton(
+                  tooltip: 'تصفير عداد هذا الذكر',
+                  onPressed: count == 0 ? null : () => _resetItem(item),
+                  icon: const Icon(Icons.refresh_rounded),
+                  color: Colors.blueGrey,
+                ),
               ],
-            ),
-            const SizedBox(height: 14),
-            SelectableText(
-              item.text,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 19,
-                height: 2,
-              ),
             ),
             const SizedBox(height: 12),
-            Text(
-              'المصدر: ${item.source}',
-              textAlign: TextAlign.start,
-              style: TextStyle(
-                fontSize: 12,
-                color: Colors.grey.shade700,
+            Directionality(
+              textDirection: TextDirection.rtl,
+              child: SelectableText(
+                item.text,
+                textAlign: TextAlign.justify,
+                style: const TextStyle(
+                  fontSize: 20,
+                  height: 2.0,
+                  color: Color(0xFF26332B),
+                ),
               ),
             ),
-            const SizedBox(height: 14),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'التكرار',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
+            const SizedBox(height: 13),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF5F8F5),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.menu_book_outlined, size: 16, color: Colors.blueGrey),
+                      const SizedBox(width: 6),
+                      const Text(
+                        'المصدر:',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                      ),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          item.source,
+                          textAlign: TextAlign.start,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF53645A),
+                            height: 1.5,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                Text(
-                  '$count / $target',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: _adhkarGreen,
-                    fontSize: 17,
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'العداد',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      Text(
+                        fixed ? '$count / ${item.repetitions}' : '$count • عدد مفتوح',
+                        style: const TextStyle(
+                          color: _primaryGreen,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            LinearProgressIndicator(
-              value: _progress(item),
-              color: _adhkarGreen,
-              backgroundColor: _adhkarLightGreen,
-              minHeight: 7,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: done || target <= 0
-                        ? null
-                        : () => _increment(item),
-                    icon: const Icon(Icons.add),
-                    label: const Text('تسبيح'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _adhkarGreen,
-                      foregroundColor: Colors.white,
-                      disabledBackgroundColor:
-                          _adhkarLightGreen,
-                      disabledForegroundColor: _adhkarGreen,
-                      minimumSize: const Size(0, 48),
+                  if (fixed) ...[
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(20),
+                      child: LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 7,
+                        backgroundColor: const Color(0xFFDCE8DF),
+                        valueColor: const AlwaysStoppedAnimation<Color>(_primaryGreen),
+                      ),
                     ),
+                  ] else ...[
+                    const SizedBox(height: 5),
+                    const Text(
+                      'لا يوجد عدد محدد في هذا العنصر؛ يمكنك الاستمرار دون حد.',
+                      style: TextStyle(fontSize: 11, color: Colors.blueGrey),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 13),
+            SizedBox(
+              height: 48,
+              child: FilledButton.icon(
+                onPressed: completed || _isResettingCategory
+                    ? null
+                    : () => _increment(item),
+                style: FilledButton.styleFrom(
+                  backgroundColor: _primaryGreen,
+                  disabledBackgroundColor: const Color(0xFFDDE8E0),
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(13),
                   ),
                 ),
-                const SizedBox(width: 8),
-                IconButton(
-                  tooltip: 'إعادة العداد',
-                  onPressed: () => _reset(item),
-                  icon: const Icon(Icons.refresh),
+                icon: Icon(completed ? Icons.check_rounded : Icons.touch_app_rounded),
+                label: Text(
+                  completed ? 'اكتمل العدد' : 'تسبيح • اضغط للعد',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
-              ],
+              ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildContent() {
+    if (_isLoading) {
+      return const Center(
+        child: CircularProgressIndicator(color: _primaryGreen),
+      );
+    }
+
+    if (_loadError != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.cloud_off_rounded, size: 42, color: Colors.blueGrey),
+              const SizedBox(height: 12),
+              Text(_loadError!, textAlign: TextAlign.center),
+              const SizedBox(height: 14),
+              FilledButton.icon(
+                onPressed: _loadCounts,
+                icon: const Icon(Icons.refresh),
+                label: const Text('إعادة المحاولة'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final category = _selectedCategory;
+    if (category == null) {
+      return const Center(child: Text('لا توجد أقسام أذكار متاحة حاليًا.'));
+    }
+
+    if (category.items.isEmpty) {
+      return Center(child: Text('لا توجد أذكار في قسم ${category.title} حاليًا.'));
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+      children: [
+        _buildHeader(category),
+        const SizedBox(height: 14),
+        _buildCategorySelector(),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'الأذكار (${category.items.length})',
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: _primaryGreen,
+                ),
+              ),
+            ),
+            TextButton.icon(
+              onPressed: _isResettingCategory ? null : _resetCategory,
+              icon: const Icon(Icons.restart_alt_rounded, size: 19),
+              label: const Text('تصفير القسم'),
+              style: TextButton.styleFrom(foregroundColor: _primaryGreen),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        for (var index = 0; index < category.items.length; index++)
+          _buildDhikrCard(category.items[index], index),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: _pageBackground,
+      appBar: AppBar(
+        title: const Text(
+          'الأذكار',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        centerTitle: true,
+        backgroundColor: _primaryGreen,
+        foregroundColor: Colors.white,
+        elevation: 0,
+      ),
+      body: _buildContent(),
     );
   }
 }
