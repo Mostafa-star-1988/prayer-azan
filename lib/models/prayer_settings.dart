@@ -1,4 +1,3 @@
-
 class PrayerSettings {
   final double latitude;
   final double longitude;
@@ -7,6 +6,11 @@ class PrayerSettings {
   final String calculationMethod;
   final String madhab;
 
+  // إعدادات تنبيه اقتراب الصلاة
+  final bool approachNotificationsEnabled;
+  final int approachMinutes;
+  final String approachSound;
+
   const PrayerSettings({
     this.latitude = 30.0444,
     this.longitude = 31.2357,
@@ -14,6 +18,9 @@ class PrayerSettings {
     this.countryName = 'مصر',
     this.calculationMethod = 'egyptian',
     this.madhab = 'shafi',
+    this.approachNotificationsEnabled = true,
+    this.approachMinutes = 10,
+    this.approachSound = 'system',
   });
 
   PrayerSettings copyWith({
@@ -23,6 +30,9 @@ class PrayerSettings {
     String? countryName,
     String? calculationMethod,
     String? madhab,
+    bool? approachNotificationsEnabled,
+    int? approachMinutes,
+    String? approachSound,
   }) {
     return PrayerSettings(
       latitude: latitude ?? this.latitude,
@@ -32,6 +42,12 @@ class PrayerSettings {
       calculationMethod:
           calculationMethod ?? this.calculationMethod,
       madhab: madhab ?? this.madhab,
+      approachNotificationsEnabled:
+          approachNotificationsEnabled ??
+              this.approachNotificationsEnabled,
+      approachMinutes:
+          approachMinutes ?? this.approachMinutes,
+      approachSound: approachSound ?? this.approachSound,
     );
   }
 
@@ -43,6 +59,10 @@ class PrayerSettings {
       'countryName': countryName,
       'calculationMethod': calculationMethod,
       'madhab': madhab,
+      'approachNotificationsEnabled':
+          approachNotificationsEnabled,
+      'approachMinutes': approachMinutes,
+      'approachSound': approachSound,
     };
   }
 
@@ -68,8 +88,14 @@ class PrayerSettings {
     };
 
     final method = json['calculationMethod'] as String?;
-
     final madhabValue = json['madhab'] as String?;
+
+    final minutesValue = json['approachMinutes'];
+    final minutes = minutesValue is num
+        ? minutesValue.toInt()
+        : 10;
+
+    final soundValue = json['approachSound'] as String?;
 
     return PrayerSettings(
       latitude: validLatitude ? latitude : 30.0444,
@@ -80,6 +106,11 @@ class PrayerSettings {
           validMethods.contains(method) ? method! : 'egyptian',
       madhab:
           madhabValue == 'hanafi' ? 'hanafi' : 'shafi',
+      approachNotificationsEnabled:
+          json['approachNotificationsEnabled'] as bool? ?? true,
+      approachMinutes: minutes.clamp(1, 60),
+      approachSound:
+          soundValue == 'silent' ? 'silent' : 'system',
     );
   }
 }
