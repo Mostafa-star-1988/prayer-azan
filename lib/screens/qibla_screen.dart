@@ -16,7 +16,7 @@ class QiblaScreen extends StatelessWidget {
     required this.coordinates,
   });
 
-  // حساب الاتجاه الجغرافي للكعبة من موقع المستخدم
+  // حساب اتجاه القبلة من الموقع الجغرافي
   double get qiblaDirection {
     const kaabaLat = 21.4225;
     const kaabaLon = 39.8262;
@@ -34,25 +34,29 @@ class QiblaScreen extends StatelessWidget {
 
     final bearing = atan2(y, x) * 180 / pi;
 
-    return (bearing + 360) % 360;
+    return normalize(bearing);
   }
 
-  // تحويل الزاوية إلى النطاق من 0 إلى 360
   double normalize(double angle) {
     return (angle % 360 + 360) % 360;
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final validCoordinates =
+  bool get hasValidCoordinates {
+    return coordinates.latitude.isFinite &&
+        coordinates.longitude.isFinite &&
         coordinates.latitude >= -90 &&
         coordinates.latitude <= 90 &&
         coordinates.longitude >= -180 &&
         coordinates.longitude <= 180;
+  }
 
-    if (!validCoordinates) {
+  @override
+  Widget build(BuildContext context) {
+    if (!hasValidCoordinates) {
       return Scaffold(
-        appBar: AppBar(title: const Text('اتجاه القبلة')),
+        appBar: AppBar(
+          title: const Text('اتجاه القبلة'),
+        ),
         body: const Center(
           child: Text('إحداثيات الموقع غير صحيحة'),
         ),
@@ -70,7 +74,8 @@ class QiblaScreen extends StatelessWidget {
         builder: (context, snapshot) {
           final heading = snapshot.data?.heading;
 
-          if (snapshot.hasError || heading == null) {
+          if (snapshot.hasError || heading == null ||
+              !heading.isFinite) {
             return const Center(
               child: Padding(
                 padding: EdgeInsets.all(24),
@@ -92,8 +97,8 @@ class QiblaScreen extends StatelessWidget {
                     ),
                     SizedBox(height: 12),
                     Text(
-                      'تأكد من أن جهازك يدعم البوصلة '
-                      'وأن حساس الاتجاه يعمل.',
+                      'تأكد من دعم جهازك لحساس الاتجاه '
+                      'ومن تفعيل خدمات الموقع.',
                       textAlign: TextAlign.center,
                     ),
                   ],
@@ -102,7 +107,6 @@ class QiblaScreen extends StatelessWidget {
             );
           }
 
-          // اتجاه القبلة بالنسبة لاتجاه الهاتف
           final relativeDirection =
               normalize(qiblaDirection - heading);
 
@@ -120,15 +124,12 @@ class QiblaScreen extends StatelessWidget {
                       color: mainGreen,
                     ),
                   ),
-
                   const SizedBox(height: 12),
-
                   const Icon(
                     Icons.mosque,
                     size: 45,
                     color: accentGreen,
                   ),
-
                   const SizedBox(height: 30),
 
                   // بوصلة القبلة
@@ -156,14 +157,46 @@ class QiblaScreen extends StatelessWidget {
                             ),
                           ),
                         ),
+                        Positioned(
+                          bottom: 15,
+                          child: Text(
+                            'جنوب',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                              color: Colors.grey.shade700,
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          right: 15,
+                          child: Text(
+                            'شرق',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                              color: Colors.grey.shade700,
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          left: 15,
+                          child: Text(
+                            'غرب',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                              color: Colors.grey.shade700,
+                            ),
+                          ),
+                        ),
 
-                        // سهم القبلة بالنسبة للهاتف
+                        // سهم القبلة
                         Transform.rotate(
-                          angle:
-                              relativeDirection * pi / 180,
+                          angle: relativeDirection * pi / 180,
                           child: const Icon(
                             Icons.navigation,
-                            size: 145,
+                            size: 125,
                             color: mainGreen,
                           ),
                         ),
@@ -186,7 +219,6 @@ class QiblaScreen extends StatelessWidget {
                     'زاوية القبلة من الشمال',
                     style: TextStyle(fontSize: 17),
                   ),
-
                   const SizedBox(height: 8),
 
                   Text(
