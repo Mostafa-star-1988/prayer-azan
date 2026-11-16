@@ -18,6 +18,14 @@ import 'qibla_screen.dart';
 import 'quran_screen.dart';
 import 'settings_screen.dart';
 
+const Color _background = Color(0xFFF8F5EF);
+const Color _purple = Color(0xFF3A2543);
+const Color _purpleLight = Color(0xFF523559);
+const Color _gold = Color(0xFFE5C891);
+const Color _darkText = Color(0xFF34233B);
+const Color _mutedText = Color(0xFF847581);
+const Color _cardWhite = Color(0xFFFFFDFA);
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -27,8 +35,6 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen>
     with WidgetsBindingObserver {
-  static const Color mainGreen = Color(0xFF10533F);
-
   final PrayerService _prayerService = PrayerService();
   final SettingsService _settingsService = SettingsService();
   final LocationService _locationService = LocationService();
@@ -54,6 +60,23 @@ class _HomeScreenState extends State<HomeScreen>
   Timer? _countdownTimer;
   DateTime? _lastCalculatedDate;
 
+  static const List<String> _prayerNames = [
+    'الفجر',
+    'الشروق',
+    'الظهر',
+    'العصر',
+    'المغرب',
+    'العشاء',
+  ];
+
+  static const List<String> _obligatoryPrayerNames = [
+    'الفجر',
+    'الظهر',
+    'العصر',
+    'المغرب',
+    'العشاء',
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -74,11 +97,16 @@ class _HomeScreenState extends State<HomeScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+
     _countdownTimer?.cancel();
+
     super.dispose();
   }
 
-  // تحميل الإعدادات وحساب مواقيت الصلاة.
+  // =========================================================
+  // INITIALIZATION
+  // =========================================================
+
   Future<void> _initializeHome() async {
     try {
       final settings = await _settingsService.loadSettings();
@@ -86,6 +114,7 @@ class _HomeScreenState extends State<HomeScreen>
       if (!mounted) return;
 
       _settings = settings;
+
       _updatePrayerTimes();
 
       setState(() {
@@ -105,8 +134,6 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
-  // تهيئة الإشعارات وطلب الأذونات.
-  // فشل الإشعارات لا يمنع استخدام بقية التطبيق.
   Future<void> _initializeNotifications() async {
     try {
       await _notificationService.initialize();
@@ -125,7 +152,6 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
-  // جدولة إشعارات الصلاة مع منع تداخل عمليات الجدولة.
   Future<void> _schedulePrayerNotifications() async {
     if (!_notificationsInitialized || !mounted) return;
 
@@ -145,13 +171,16 @@ class _HomeScreenState extends State<HomeScreen>
         );
       } while (_scheduleAgain && mounted);
     } catch (error) {
-      debugPrint('Prayer notification scheduling error: $error');
+      debugPrint('Notification scheduling error: $error');
     } finally {
       _isSchedulingNotifications = false;
     }
   }
 
-  // تحديث مواقيت الصلاة والصلاة القادمة.
+  // =========================================================
+  // PRAYER TIMES
+  // =========================================================
+
   void _updatePrayerTimes() {
     final now = DateTime.now();
 
@@ -165,11 +194,9 @@ class _HomeScreenState extends State<HomeScreen>
       date: now,
     );
 
-    _nextPrayerName =
-        nextPrayer['name'] as String? ?? '';
+    _nextPrayerName = nextPrayer['name'] as String? ?? '';
 
-    _nextPrayerTime =
-        nextPrayer['time'] as DateTime?;
+    _nextPrayerTime = nextPrayer['time'] as DateTime?;
 
     _lastCalculatedDate = DateTime(
       now.year,
@@ -178,7 +205,6 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  // مقارنة الإعدادات لمعرفة هل تغيرت فعلًا.
   bool _settingsChanged(
     PrayerSettings oldSettings,
     PrayerSettings newSettings,
@@ -192,7 +218,10 @@ class _HomeScreenState extends State<HomeScreen>
         oldSettings.madhab != newSettings.madhab;
   }
 
-  // تحديث العد التنازلي ومواقيت اليوم الجديد.
+  // =========================================================
+  // COUNTDOWN TIMER
+  // =========================================================
+
   void _startCountdownTimer() {
     _countdownTimer = Timer.periodic(
       const Duration(seconds: 1),
@@ -207,22 +236,21 @@ class _HomeScreenState extends State<HomeScreen>
           now.day,
         );
 
-        // إعادة حساب المواقيت عند بداية يوم جديد.
-        if (_lastCalculatedDate == null ||
-            currentDate != _lastCalculatedDate) {
+        final dateChanged = _lastCalculatedDate == null ||
+            currentDate != _lastCalculatedDate;
+
+        final nextPrayerPassed = _nextPrayerTime != null &&
+            !now.isBefore(_nextPrayerTime!);
+
+        if (dateChanged || nextPrayerPassed) {
           try {
             _updatePrayerTimes();
-            unawaited(_schedulePrayerNotifications());
+
+            if (dateChanged) {
+              unawaited(_schedulePrayerNotifications());
+            }
           } catch (error) {
             debugPrint('Prayer time update error: $error');
-          }
-        } else if (_nextPrayerTime != null &&
-            !now.isBefore(_nextPrayerTime!)) {
-          // الانتقال للصلاة التالية بعد حلول موعد الصلاة.
-          try {
-            _updatePrayerTimes();
-          } catch (error) {
-            debugPrint('Next prayer update error: $error');
           }
         }
 
@@ -233,7 +261,10 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  // تحديث الموقع الحالي.
+  // =========================================================
+  // LOCATION
+  // =========================================================
+
   Future<void> _updateLocation() async {
     if (_isUpdatingLocation) return;
 
@@ -257,11 +288,11 @@ class _HomeScreenState extends State<HomeScreen>
       if (!mounted) return;
 
       _settings = updatedSettings;
+
       _updatePrayerTimes();
 
       setState(() {
-        _locationMessage =
-            'تم تحديث موقعك ومواقيت الصلاة بنجاح.';
+        _locationMessage = 'تم تحديث موقعك ومواقيت الصلاة بنجاح.';
         _isUpdatingLocation = false;
       });
 
@@ -274,32 +305,38 @@ class _HomeScreenState extends State<HomeScreen>
       setState(() {
         _locationMessage =
             'تعذر تحديد الموقع. تحقق من إذن الموقع وحاول مرة أخرى.';
+
         _isUpdatingLocation = false;
       });
     }
   }
 
-  // تحويل الوقت إلى نظام 12 ساعة.
+  // =========================================================
+  // TIME FORMATTING
+  // =========================================================
+
   String _formatTime(DateTime? time) {
     if (time == null) return '--:--';
 
     final hour = time.hour % 12 == 0 ? 12 : time.hour % 12;
+
     final minute = time.minute.toString().padLeft(2, '0');
+
     final period = time.hour >= 12 ? 'م' : 'ص';
 
     return '$hour:$minute $period';
   }
 
-  // حساب الوقت المتبقي للصلاة القادمة.
   String _formatCountdown() {
-    if (_nextPrayerTime == null) return '--:--:--';
+    if (_nextPrayerTime == null) {
+      return '--:--:--';
+    }
 
     final difference =
         _nextPrayerTime!.difference(DateTime.now());
 
-    final remaining = difference.isNegative
-        ? Duration.zero
-        : difference;
+    final remaining =
+        difference.isNegative ? Duration.zero : difference;
 
     final hours = remaining.inHours.toString().padLeft(2, '0');
 
@@ -312,15 +349,135 @@ class _HomeScreenState extends State<HomeScreen>
     return '$hours:$minutes:$seconds';
   }
 
-  // فتح شاشة من شاشات التطبيق.
-  // تحديث الإعدادات يحدث فقط عند الرجوع من شاشة الإعدادات.
+  // =========================================================
+  // PREVIOUS PRAYER
+  // =========================================================
+
+  DateTime? _getPreviousPrayerTime() {
+    final now = DateTime.now();
+
+    final previousTimes = _obligatoryPrayerNames
+        .map((name) => _prayerTimes[name])
+        .whereType<DateTime>()
+        .where((time) => !time.isAfter(now))
+        .toList()
+      ..sort();
+
+    if (previousTimes.isNotEmpty) {
+      return previousTimes.last;
+    }
+
+    // قبل فجر اليوم، الصلاة السابقة هي عشاء الأمس.
+    try {
+      final yesterday = DateTime(
+        now.year,
+        now.month,
+        now.day - 1,
+      );
+
+      final yesterdaySchedule =
+          _prayerService.getPrayerSchedule(
+        settings: _settings,
+        date: yesterday,
+      );
+
+      return yesterdaySchedule['العشاء'];
+    } catch (error) {
+      debugPrint('Previous prayer calculation error: $error');
+
+      return null;
+    }
+  }
+
+  // =========================================================
+  // PRAYER PROGRESS
+  // =========================================================
+
+  double _getPrayerProgress() {
+    if (_nextPrayerTime == null) return 0;
+
+    final now = DateTime.now();
+
+    final previousPrayer = _getPreviousPrayerTime();
+
+    if (previousPrayer == null) return 0;
+
+    final totalSeconds =
+        _nextPrayerTime!.difference(previousPrayer).inSeconds;
+
+    if (totalSeconds <= 0) return 0;
+
+    final elapsedSeconds =
+        now.difference(previousPrayer).inSeconds;
+
+    if (elapsedSeconds <= 0) return 0;
+
+    final progress = elapsedSeconds / totalSeconds;
+
+    return progress.clamp(0.0, 1.0).toDouble();
+  }
+
+  String _previousPrayerLabel() {
+    final previousTime = _getPreviousPrayerTime();
+
+    if (previousTime == null) {
+      return 'بداية اليوم';
+    }
+
+    final now = DateTime.now();
+
+    final today = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    );
+
+    final previousDate = DateTime(
+      previousTime.year,
+      previousTime.month,
+      previousTime.day,
+    );
+
+    final name = previousDate == today
+        ? _getPreviousPrayerName(previousTime)
+        : 'العشاء';
+
+    return '$name ${_formatTime(previousTime)}';
+  }
+
+  String _getPreviousPrayerName(DateTime previousTime) {
+    for (final name in _obligatoryPrayerNames) {
+      final time = _prayerTimes[name];
+
+      if (time != null && time.isAtSameMomentAs(previousTime)) {
+        return name;
+      }
+    }
+
+    return 'الصلاة السابقة';
+  }
+
+  String _nextPrayerLabel() {
+    if (_nextPrayerName.isEmpty) {
+      return 'الصلاة القادمة';
+    }
+
+    return '$_nextPrayerName ${_formatTime(_nextPrayerTime)}';
+  }
+
+  // =========================================================
+  // NAVIGATION
+  // =========================================================
+
   Future<void> _openScreen(
     Widget screen, {
     bool refreshSettingsOnReturn = false,
   }) async {
     final result = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (_) => screen),
+      MaterialPageRoute(
+        builder: (_) => screen,
+      ),
     );
 
     if (!mounted) return;
@@ -330,7 +487,6 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
-  // إعادة تحميل الإعدادات بعد حفظها أو عند العودة للتطبيق.
   Future<void> _refreshSettings() async {
     if (_isRefreshingSettings || !mounted) return;
 
@@ -348,11 +504,11 @@ class _HomeScreenState extends State<HomeScreen>
       );
 
       _settings = updatedSettings;
+
       _updatePrayerTimes();
 
       setState(() {});
 
-      // لا نعيد جدولة الإشعارات إلا إذا تغيرت الإعدادات.
       if (changed) {
         await _schedulePrayerNotifications();
       }
@@ -369,63 +525,690 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
-  // تصميم بطاقة وقت الصلاة.
-  Widget _buildPrayerTile(String name, DateTime? time) {
-    final isNext = name == _nextPrayerName;
-
-    return Card(
-      elevation: 1,
-      child: ListTile(
-        leading: Icon(
-          Icons.access_time,
-          color: isNext ? Colors.orange : mainGreen,
+  Future<void> _openQibla() {
+    return _openScreen(
+      QiblaScreen(
+        coordinates: Coordinates(
+          _settings.latitude,
+          _settings.longitude,
         ),
-        title: Text(
-          name,
-          style: TextStyle(
-            fontWeight:
-                isNext ? FontWeight.bold : FontWeight.normal,
+      ),
+    );
+  }
+
+  // =========================================================
+  // SECTION TITLE
+  // =========================================================
+
+  Widget _sectionTitle(
+    String title, {
+    String? subtitle,
+  }) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(
+            color: _darkText,
+            fontSize: 19,
+            fontWeight: FontWeight.bold,
           ),
         ),
-        trailing: Text(
-          _formatTime(time),
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight:
-                isNext ? FontWeight.bold : FontWeight.w500,
-            color: isNext ? Colors.orange : mainGreen,
+        if (subtitle != null)
+          Text(
+            subtitle,
+            style: const TextStyle(
+              color: _mutedText,
+              fontSize: 11,
+            ),
+          ),
+      ],
+    );
+  }
+
+  // =========================================================
+  // HEADER
+  // =========================================================
+
+  Widget _buildHeader() {
+    final location = [
+      _settings.cityName,
+      _settings.countryName,
+    ].where((value) => value.trim().isNotEmpty).join('، ');
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 18),
+      child: Row(
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'PRAYER AZAN',
+                style: TextStyle(
+                  color: _darkText,
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 2.2,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.location_on_outlined,
+                    size: 15,
+                    color: _mutedText,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    location.isEmpty ? 'حدد موقعك' : location,
+                    style: const TextStyle(
+                      color: _mutedText,
+                      fontSize: 12,
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  InkWell(
+                    onTap: _isUpdatingLocation
+                        ? null
+                        : _updateLocation,
+                    child: Icon(
+                      _isUpdatingLocation
+                          ? Icons.hourglass_top
+                          : Icons.refresh,
+                      size: 15,
+                      color: _purple,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const Spacer(),
+          Container(
+            decoration: BoxDecoration(
+              color: _cardWhite,
+              borderRadius: BorderRadius.circular(15),
+              border: Border.all(
+                color: const Color(0xFFEAE3E7),
+              ),
+            ),
+            child: IconButton(
+              tooltip: 'الإعدادات',
+              onPressed: () {
+                unawaited(
+                  _openScreen(
+                    const SettingsScreen(),
+                    refreshSettingsOnReturn: true,
+                  ),
+                );
+              },
+              icon: const Icon(
+                Icons.tune_rounded,
+                color: _darkText,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // =========================================================
+  // NEXT PRAYER CARD
+  // =========================================================
+
+  Widget _buildNextPrayerCard() {
+    return Container(
+      height: 238,
+      margin: const EdgeInsets.symmetric(horizontal: 24),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            _purpleLight,
+            Color(0xFF2C1C34),
+          ],
+        ),
+      ),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: CustomPaint(
+              painter: _MihrabPainter(),
+            ),
+          ),
+
+          Positioned(
+            top: 19,
+            right: 24,
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.volume_up_rounded,
+                  color: _gold,
+                  size: 19,
+                ),
+                const SizedBox(width: 7),
+                const Text(
+                  'الصلاة القادمة',
+                  style: TextStyle(
+                    color: _gold,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          Positioned(
+            top: 52,
+            right: 24,
+            child: Text(
+              _nextPrayerName.isEmpty
+                  ? 'غير متاح'
+                  : _nextPrayerName,
+              style: const TextStyle(
+                color: Color(0xFFFFF9F0),
+                fontSize: 29,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+
+          Positioned(
+            top: 57,
+            left: 24,
+            child: Text(
+              _formatTime(_nextPrayerTime),
+              style: const TextStyle(
+                color: Color(0xFFFFF9F0),
+                fontSize: 25,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+
+          Positioned(
+            top: 106,
+            left: 0,
+            right: 0,
+            child: Text(
+              _formatCountdown(),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Color(0xFFFFF9F0),
+                fontSize: 43,
+                fontWeight: FontWeight.w500,
+                fontFeatures: [
+                  FontFeature.tabularFigures(),
+                ],
+              ),
+            ),
+          ),
+
+          const Positioned(
+            top: 165,
+            left: 0,
+            right: 0,
+            child: Text(
+              'متبقي حتى الأذان',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Color(0xFFD6C5D7),
+                fontSize: 12,
+              ),
+            ),
+          ),
+
+          Positioned(
+            left: 24,
+            right: 24,
+            top: 204,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: _getPrayerProgress(),
+                minHeight: 3,
+                backgroundColor: const Color(0xFF654D69),
+                valueColor:
+                    const AlwaysStoppedAnimation<Color>(_gold),
+              ),
+            ),
+          ),
+
+          Positioned(
+            left: 24,
+            right: 24,
+            top: 213,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  _previousPrayerLabel(),
+                  style: const TextStyle(
+                    color: Color(0xFFD8CBD8),
+                    fontSize: 10,
+                  ),
+                ),
+                Text(
+                  _nextPrayerLabel(),
+                  style: const TextStyle(
+                    color: Color(0xFFD8CBD8),
+                    fontSize: 10,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // =========================================================
+  // PRAYER TIME CARD
+  // =========================================================
+
+  Widget _buildPrayerCard(String name) {
+    final time = _prayerTimes[name];
+
+    final isNext = name == _nextPrayerName;
+
+    IconData icon;
+
+    switch (name) {
+      case 'الفجر':
+        icon = Icons.nightlight_round;
+        break;
+
+      case 'الشروق':
+        icon = Icons.wb_sunny_outlined;
+        break;
+
+      case 'الظهر':
+        icon = Icons.wb_sunny_rounded;
+        break;
+
+      case 'العصر':
+        icon = Icons.wb_cloudy_outlined;
+        break;
+
+      case 'المغرب':
+        icon = Icons.wb_twilight_rounded;
+        break;
+
+      default:
+        icon = Icons.nights_stay_outlined;
+    }
+
+    return Container(
+      width: 65,
+      height: 112,
+      margin: const EdgeInsets.only(left: 7),
+      decoration: BoxDecoration(
+        color: isNext ? _purple : _cardWhite,
+        borderRadius: BorderRadius.circular(17),
+        border: isNext
+            ? null
+            : Border.all(
+                color: const Color(0xFFE8E0E4),
+              ),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            icon,
+            size: 22,
+            color: isNext ? _gold : _mutedText,
+          ),
+          const SizedBox(height: 10),
+          Text(
+            name,
+            style: TextStyle(
+              color: isNext
+                  ? const Color(0xFFFFF9F0)
+                  : _mutedText,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _formatTime(time)
+                .replaceAll(' ص', '')
+                .replaceAll(' م', ''),
+            style: TextStyle(
+              color: isNext
+                  ? const Color(0xFFFFF9F0)
+                  : _darkText,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          if (isNext) ...[
+            const SizedBox(height: 7),
+            Container(
+              width: 4,
+              height: 4,
+              decoration: const BoxDecoration(
+                color: _gold,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // =========================================================
+  // PRAYER TIMES SECTION
+  // =========================================================
+
+  Widget _buildPrayerTimes() {
+    final now = DateTime.now();
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 25, 24, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _sectionTitle(
+            'مواقيت اليوم',
+            subtitle: '${now.day}/${now.month}/${now.year}',
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            height: 116,
+            child: Directionality(
+              textDirection: TextDirection.rtl,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: _prayerNames
+                    .map(_buildPrayerCard)
+                    .toList(),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // =========================================================
+  // SERVICE CARD
+  // =========================================================
+
+  Widget _buildServiceCard({
+    required String title,
+    required IconData icon,
+    required VoidCallback onTap,
+    String? subtitle,
+  }) {
+    return Material(
+      color: _cardWhite,
+      borderRadius: BorderRadius.circular(19),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(19),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(15),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(19),
+            border: Border.all(
+              color: const Color(0xFFEAE3E7),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 43,
+                height: 43,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF1EAF2),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(
+                  icon,
+                  color: _purple,
+                  size: 23,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                title,
+                style: const TextStyle(
+                  color: _darkText,
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              if (subtitle != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  subtitle,
+                  style: const TextStyle(
+                    color: _mutedText,
+                    fontSize: 10,
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
       ),
     );
   }
 
-  // تصميم بطاقة الخدمات الإسلامية.
-  Widget _buildServiceCard({
-    required String title,
-    required IconData icon,
-    required VoidCallback onTap,
-  }) {
-    return Card(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: onTap,
+  // =========================================================
+  // SERVICES
+  // =========================================================
+
+  Widget _buildServices() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 25, 24, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _sectionTitle('رفيق يومك'),
+          const SizedBox(height: 13),
+
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisSpacing: 11,
+            mainAxisSpacing: 11,
+            childAspectRatio: 1.32,
+            children: [
+              _buildServiceCard(
+                title: 'القرآن الكريم',
+                subtitle: 'اقرأ واستمع للقرآن',
+                icon: Icons.menu_book_rounded,
+                onTap: () => unawaited(
+                  _openScreen(const QuranScreen()),
+                ),
+              ),
+
+              _buildServiceCard(
+                title: 'الأذان',
+                subtitle: 'اختر صوت المؤذن',
+                icon: Icons.volume_up_rounded,
+                onTap: () => unawaited(
+                  _openScreen(const AdhanScreen()),
+                ),
+              ),
+
+              _buildServiceCard(
+                title: 'الأذكار والسبحة',
+                subtitle: 'اجعل لسانك عامراً بالذكر',
+                icon: Icons.auto_awesome_rounded,
+                onTap: () => unawaited(
+                  _openScreen(const AdhkarScreen()),
+                ),
+              ),
+
+              _buildServiceCard(
+                title: 'الأحاديث النبوية',
+                subtitle: 'من هدي النبي ﷺ',
+                icon: Icons.library_books_rounded,
+                onTap: () => unawaited(
+                  _openScreen(const HadithScreen()),
+                ),
+              ),
+
+              _buildServiceCard(
+                title: 'اتجاه القبلة',
+                subtitle: 'اعرف اتجاه الكعبة',
+                icon: Icons.explore_rounded,
+                onTap: _openQibla,
+              ),
+
+              _buildServiceCard(
+                title: 'الإعدادات',
+                subtitle: 'خصص تجربتك',
+                icon: Icons.settings_rounded,
+                onTap: () => unawaited(
+                  _openScreen(
+                    const SettingsScreen(),
+                    refreshSettingsOnReturn: true,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  // =========================================================
+  // AYAH CARD
+  // =========================================================
+
+  Widget _buildAyahCard() {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(24, 25, 24, 25),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF0E9F0),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: const Color(0xFFE4D9E5),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          const Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.auto_awesome,
+                color: _purple,
+                size: 17,
+              ),
+              SizedBox(width: 7),
+              Text(
+                'آية تطمئن بها',
+                style: TextStyle(
+                  color: _purple,
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 15),
+
+          const Text(
+            'فَإِنَّ مَعَ الْعُسْرِ يُسْرًا',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: _darkText,
+              fontSize: 23,
+              fontWeight: FontWeight.w600,
+              height: 1.8,
+            ),
+          ),
+
+          const SizedBox(height: 8),
+
+          const Text(
+            'سورة الشرح - الآية ٥',
+            style: TextStyle(
+              color: _mutedText,
+              fontSize: 11,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // =========================================================
+  // BOTTOM NAVIGATION
+  // =========================================================
+
+  Widget _buildBottomNavigation() {
+    return Container(
+      decoration: const BoxDecoration(
+        color: _cardWhite,
+        border: Border(
+          top: BorderSide(
+            color: Color(0xFFEAE3E7),
+          ),
+        ),
+      ),
+      child: SafeArea(
+        top: false,
         child: Padding(
           padding: const EdgeInsets.symmetric(
-            vertical: 20,
-            horizontal: 8,
+            horizontal: 14,
+            vertical: 9,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              Icon(icon, size: 32, color: mainGreen),
-              const SizedBox(height: 10),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w600,
+              _bottomItem(
+                icon: Icons.home_rounded,
+                title: 'الرئيسية',
+                selected: true,
+                onTap: () {},
+              ),
+
+              _bottomItem(
+                icon: Icons.menu_book_rounded,
+                title: 'القرآن',
+                onTap: () => unawaited(
+                  _openScreen(const QuranScreen()),
                 ),
+              ),
+
+              _bottomItem(
+                icon: Icons.auto_awesome_rounded,
+                title: 'الأذكار',
+                onTap: () => unawaited(
+                  _openScreen(const AdhkarScreen()),
+                ),
+              ),
+
+              _bottomItem(
+                icon: Icons.explore_rounded,
+                title: 'القبلة',
+                onTap: _openQibla,
               ),
             ],
           ),
@@ -434,234 +1217,152 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    if (_isLoading) {
-      return const Scaffold(
-        body: Center(
-          child: CircularProgressIndicator(),
+  Widget _bottomItem({
+    required IconData icon,
+    required String title,
+    required VoidCallback onTap,
+    bool selected = false,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 4,
         ),
-      );
-    }
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('PRAYER AZAN'),
-        backgroundColor: mainGreen,
-        foregroundColor: Colors.white,
-        actions: [
-          IconButton(
-            tooltip: 'الإعدادات',
-            icon: const Icon(Icons.settings),
-            onPressed: () {
-              unawaited(
-                _openScreen(
-                  const SettingsScreen(),
-                  refreshSettingsOnReturn: true,
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-      body: RefreshIndicator(
-        onRefresh: _refreshSettings,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            // بطاقة الصلاة القادمة.
-            Card(
-              color: mainGreen,
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  children: [
-                    const Text(
-                      'الصلاة القادمة',
-                      style: TextStyle(
-                        color: Colors.white70,
-                        fontSize: 16,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      _nextPrayerName.isEmpty
-                          ? 'غير متاح'
-                          : _nextPrayerName,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 28,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      _formatTime(_nextPrayerTime),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 23,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'الوقت المتبقي',
-                      style: TextStyle(
-                        color: Colors.white70,
-                        fontSize: 15,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      _formatCountdown(),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 30,
-                        fontWeight: FontWeight.bold,
-                        fontFeatures: [
-                          FontFeature.tabularFigures(),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            Icon(
+              icon,
+              size: 23,
+              color: selected ? _purple : _mutedText,
             ),
-
-            const SizedBox(height: 20),
-
-            // عنوان مواقيت الصلاة وزر تحديث الموقع.
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'مواقيت الصلاة',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'تحديث الموقع',
-                  onPressed:
-                      _isUpdatingLocation ? null : _updateLocation,
-                  icon: _isUpdatingLocation
-                      ? const SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                          ),
-                        )
-                      : const Icon(
-                          Icons.my_location,
-                          color: mainGreen,
-                        ),
-                ),
-              ],
-            ),
-
-            if (_locationMessage != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(
-                  _locationMessage!,
-                  style: const TextStyle(fontSize: 13),
-                ),
-              ),
-
-            _buildPrayerTile('الفجر', _prayerTimes['الفجر']),
-            _buildPrayerTile('الشروق', _prayerTimes['الشروق']),
-            _buildPrayerTile('الظهر', _prayerTimes['الظهر']),
-            _buildPrayerTile('العصر', _prayerTimes['العصر']),
-            _buildPrayerTile('المغرب', _prayerTimes['المغرب']),
-            _buildPrayerTile('العشاء', _prayerTimes['العشاء']),
-
-            const SizedBox(height: 20),
-
-            const Text(
-              'الخدمات الإسلامية',
+            const SizedBox(height: 4),
+            Text(
+              title,
               style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
+                fontSize: 10,
+                color: selected ? _purple : _mutedText,
+                fontWeight: selected
+                    ? FontWeight.bold
+                    : FontWeight.normal,
               ),
-            ),
-
-            const SizedBox(height: 10),
-
-            GridView.count(
-              crossAxisCount: 2,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              children: [
-                _buildServiceCard(
-                  title: 'القرآن الكريم',
-                  icon: Icons.menu_book,
-                  onTap: () {
-                    unawaited(
-                      _openScreen(const QuranScreen()),
-                    );
-                  },
-                ),
-                _buildServiceCard(
-                  title: 'الأذان',
-                  icon: Icons.volume_up,
-                  onTap: () {
-                    unawaited(
-                      _openScreen(const AdhanScreen()),
-                    );
-                  },
-                ),
-                _buildServiceCard(
-                  title: 'الأذكار والسبحة',
-                  icon: Icons.auto_awesome,
-                  onTap: () {
-                    unawaited(
-                      _openScreen(const AdhkarScreen()),
-                    );
-                  },
-                ),
-                _buildServiceCard(
-                  title: 'الأحاديث النبوية',
-                  icon: Icons.menu_book_outlined,
-                  onTap: () {
-                    unawaited(
-                      _openScreen(const HadithScreen()),
-                    );
-                  },
-                ),
-                _buildServiceCard(
-                  title: 'اتجاه القبلة',
-                  icon: Icons.explore,
-                  onTap: () {
-                    unawaited(
-                      _openScreen(
-                        QiblaScreen(
-                          coordinates: Coordinates(
-                            _settings.latitude,
-                            _settings.longitude,
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-                _buildServiceCard(
-                  title: 'الإعدادات',
-                  icon: Icons.settings,
-                  onTap: () {
-                    unawaited(
-                      _openScreen(
-                        const SettingsScreen(),
-                        refreshSettingsOnReturn: true,
-                      ),
-                    );
-                  },
-                ),
-              ],
             ),
           ],
         ),
       ),
     );
+  }
+
+  // =========================================================
+  // MAIN BUILD
+  // =========================================================
+
+  @override
+  Widget build(BuildContext context) {
+    if (_isLoading) {
+      return const Scaffold(
+        backgroundColor: _background,
+        body: Center(
+          child: CircularProgressIndicator(
+            color: _purple,
+          ),
+        ),
+      );
+    }
+
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: _background,
+
+        body: RefreshIndicator(
+          color: _purple,
+          onRefresh: _refreshSettings,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            children: [
+              _buildHeader(),
+
+              _buildNextPrayerCard(),
+
+              _buildPrayerTimes(),
+
+              _buildServices(),
+
+              _buildAyahCard(),
+
+              if (_locationMessage != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    24,
+                    0,
+                    24,
+                    15,
+                  ),
+                  child: Text(
+                    _locationMessage!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: _mutedText,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+
+        bottomNavigationBar: _buildBottomNavigation(),
+      ),
+    );
+  }
+}
+
+// =============================================================
+// MIHRAB BACKGROUND PAINTER
+// =============================================================
+
+class _MihrabPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = const Color(0xFFFFFFFF).withValues(alpha: 0.055)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.1;
+
+    for (int i = 0; i < 4; i++) {
+      final inset = 18.0 + (i * 17.0);
+
+      final rect = Rect.fromLTWH(
+        inset,
+        -105 + inset * 0.45,
+        size.width - (inset * 2),
+        size.height + 90 - (inset * 0.7),
+      );
+
+      final path = Path()
+        ..moveTo(rect.left, rect.bottom)
+        ..lineTo(
+          rect.left,
+          rect.top + rect.width * 0.48,
+        )
+        ..quadraticBezierTo(
+          rect.center.dx,
+          rect.top - rect.width * 0.15,
+          rect.right,
+          rect.top + rect.width * 0.48,
+        )
+        ..lineTo(rect.right, rect.bottom);
+
+      canvas.drawPath(path, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _MihrabPainter oldDelegate) {
+    return false;
   }
 }
