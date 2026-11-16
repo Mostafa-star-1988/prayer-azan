@@ -47,14 +47,39 @@ class PrayerSettings {
   }
 
   factory PrayerSettings.fromJson(Map<String, dynamic> json) {
+    final latitude =
+        (json['latitude'] as num?)?.toDouble() ?? 30.0444;
+
+    final longitude =
+        (json['longitude'] as num?)?.toDouble() ?? 31.2357;
+
+    final validLatitude =
+        latitude.isFinite && latitude >= -90 && latitude <= 90;
+
+    final validLongitude =
+        longitude.isFinite && longitude >= -180 && longitude <= 180;
+
+    const validMethods = {
+      'egyptian',
+      'muslim_world_league',
+      'karachi',
+      'umm_al_qura',
+      'north_america',
+    };
+
+    final method = json['calculationMethod'] as String?;
+
+    final madhabValue = json['madhab'] as String?;
+
     return PrayerSettings(
-      latitude: (json['latitude'] as num?)?.toDouble() ?? 30.0444,
-      longitude: (json['longitude'] as num?)?.toDouble() ?? 31.2357,
+      latitude: validLatitude ? latitude : 30.0444,
+      longitude: validLongitude ? longitude : 31.2357,
       cityName: json['cityName'] as String? ?? 'القاهرة',
       countryName: json['countryName'] as String? ?? 'مصر',
       calculationMethod:
-          json['calculationMethod'] as String? ?? 'egyptian',
-      madhab: json['madhab'] as String? ?? 'shafi',
+          validMethods.contains(method) ? method! : 'egyptian',
+      madhab:
+          madhabValue == 'hanafi' ? 'hanafi' : 'shafi',
     );
   }
 }
