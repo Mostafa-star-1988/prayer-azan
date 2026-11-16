@@ -8,6 +8,8 @@ class NotificationService {
   final FlutterLocalNotificationsPlugin _notifications =
       FlutterLocalNotificationsPlugin();
 
+  bool _initialized = false;
+
   static const List<String> _prayerNames = [
     'الفجر',
     'الظهر',
@@ -16,7 +18,13 @@ class NotificationService {
     'العشاء',
   ];
 
+  static const int _todayFirstId = 1;
+  static const int _tomorrowFirstId = 6;
+  static const int _lastNotificationId = 10;
+
   Future<void> initialize() async {
+    if (_initialized) return;
+
     tz_data.initializeTimeZones();
 
     final String timeZoneName =
@@ -40,9 +48,19 @@ class NotificationService {
     );
 
     await _notifications.initialize(settings);
+
+    _initialized = true;
+  }
+
+  Future<void> _ensureInitialized() async {
+    if (!_initialized) {
+      await initialize();
+    }
   }
 
   Future<void> requestPermissions() async {
+    await _ensureInitialized();
+
     final ios = _notifications
         .resolvePlatformSpecificImplementation<
             IOSFlutterLocalNotificationsPlugin>();
@@ -64,19 +82,23 @@ class NotificationService {
     required Map<String, DateTime> todayPrayers,
     required Map<String, DateTime> tomorrowPrayers,
   }) async {
-    // إلغاء الإشعارات السابقة.
-    for (int id = 1; id <= 10; id++) {
+    await _ensureInitialized();
+
+    // إلغاء الإشعارات السابقة الخاصة بمواقيت الصلاة.
+    for (int id = _todayFirstId;
+        id <= _lastNotificationId;
+        id++) {
       await _notifications.cancel(id);
     }
 
     await _scheduleDay(
       prayers: todayPrayers,
-      firstId: 1,
+      firstId: _todayFirstId,
     );
 
     await _scheduleDay(
       prayers: tomorrowPrayers,
-      firstId: 6,
+      firstId: _tomorrowFirstId,
     );
   }
 
@@ -116,6 +138,7 @@ class NotificationService {
         tz.local,
       );
 
+      // عدم جدولة أي صلاة انتهى وقتها.
       if (!scheduledTime.isAfter(now)) continue;
 
       await _notifications.zonedSchedule(
@@ -136,6 +159,8 @@ class NotificationService {
     required int id,
     required String prayerName,
   }) async {
+    await _ensureInitialized();
+
     const androidDetails = AndroidNotificationDetails(
       'prayer_notifications',
       'إشعارات الصلاة',
@@ -164,6 +189,7 @@ class NotificationService {
   }
 
   Future<void> cancelAllNotifications() async {
+    await _ensureInitialized();
     await _notifications.cancelAll();
   }
 }
