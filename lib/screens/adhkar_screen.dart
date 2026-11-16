@@ -2,7 +2,10 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/adhkar_data.dart';
+
 const Color _adhkarGreen = Color(0xFF10533F);
+const Color _adhkarLightGreen = Color(0xFFE7F1EB);
 
 class AdhkarScreen extends StatefulWidget {
   const AdhkarScreen({super.key});
@@ -12,83 +15,32 @@ class AdhkarScreen extends StatefulWidget {
 }
 
 class _AdhkarScreenState extends State<AdhkarScreen> {
-  String selectedCategory = 'أذكار الصباح';
-
-  int selectedIndex = 0;
-  int target = 33;
+  int selectedCategoryIndex = 0;
 
   bool loading = true;
   String? error;
 
-  // تنظيم عمليات الحفظ حتى لا تتداخل عند الضغط السريع.
-  Future<void> _saveQueue = Future<void>.value();
-
-  final Map<String, List<String>> adhkar = {
-    'أذكار الصباح': [
-      'أصبحنا وأصبح الملك لله والحمد لله',
-      'اللهم بك أصبحنا وبك أمسينا وبك نحيا وبك نموت وإليك النشور',
-      'سبحان الله وبحمده',
-      'أستغفر الله العظيم وأتوب إليه',
-    ],
-    'أذكار المساء': [
-      'أمسينا وأمسى الملك لله والحمد لله',
-      'اللهم بك أمسينا وبك أصبحنا وبك نحيا وبك نموت وإليك المصير',
-      'سبحان الله وبحمده',
-      'أستغفر الله العظيم وأتوب إليه',
-    ],
-    'أذكار بعد الصلاة': [
-      'أستغفر الله',
-      'اللهم أنت السلام ومنك السلام تباركت يا ذا الجلال والإكرام',
-      'سبحان الله',
-      'الحمد لله',
-      'الله أكبر',
-    ],
-    'أذكار النوم': [
-      'باسمك اللهم أموت وأحيا',
-      'اللهم قني عذابك يوم تبعث عبادك',
-    ],
-  };
-
   final Map<String, int> counts = {};
 
-  int get currentCount {
-    return counts[_currentKey] ?? 0;
-  }
+  Future<void> _saveQueue = Future<void>.value();
 
-  String get _currentKey {
-    return '${selectedCategory}_$selectedIndex';
-  }
-
-  String get _currentDhikr {
-    return adhkar[selectedCategory]![selectedIndex];
-  }
+  AdhkarCategory get currentCategory =>
+      adhkarCategories[selectedCategoryIndex];
 
   @override
   void initState() {
     super.initState();
-    loadCounts();
+    _loadCounts();
   }
 
-  // تحميل العدادات المحفوظة.
-  Future<void> loadCounts() async {
-    if (!mounted) return;
-
-    setState(() {
-      loading = true;
-      error = null;
-    });
-
+  Future<void> _loadCounts() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      final loaded = <String, int>{};
 
-      final loadedCounts = <String, int>{};
-
-      for (final category in adhkar.keys) {
-        for (int i = 0; i < adhkar[category]!.length; i++) {
-          final key = '${category}_$i';
-
-          loadedCounts[key] =
-              prefs.getInt('dhikr_$key') ?? 0;
+      for (final category in adhkarCategories) {
+        for (final item in category.items) {
+          loaded[item.id] = prefs.getInt('dhikr_${item.id}') ?? 0;
         }
       }
 
@@ -97,7 +49,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
       setState(() {
         counts
           ..clear()
-          ..addAll(loadedCounts);
+          ..addAll(loaded);
 
         loading = false;
         error = null;
@@ -107,17 +59,15 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
 
       setState(() {
         loading = false;
-        error = 'تعذر تحميل العدادات: $e';
+        error = 'تعذر تحميل الأذكار: $e';
       });
     }
   }
 
-  // حفظ قيمة العداد مع ترتيب عمليات الحفظ.
-  Future<void> _saveCount(String key, int value) async {
+  Future<void> _saveCount(String id, int value) async {
     _saveQueue = _saveQueue.then((_) async {
       final prefs = await SharedPreferences.getInstance();
-
-      await prefs.setInt('dhikr_$key', value);
+      await prefs.setInt('dhikr_$id', value);
     }).catchError((Object e) {
       if (mounted) {
         _showMessage('تعذر حفظ العداد: $e');
@@ -127,118 +77,108 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
     await _saveQueue;
   }
 
-  // زيادة العداد.
-  Future<void> increment() async {
+  Future<void> _increment(DhikrItem item) async {
     if (loading || error != null) return;
 
-    final key = _currentKey;
-    final newCount = currentCount + 1;
+    final newCount = (counts[item.id] ?? 0) + 1;
 
     setState(() {
-      counts[key] = newCount;
+      counts[item.id] = newCount;
     });
 
-    await _saveCount(key, newCount);
+    await _saveCount(item.id, newCount);
 
-    if (newCount == target && mounted) {
-      _showMessage('أحسنت! وصلت إلى العدد المستهدف');
+    if (!mounted) return;
+
+    if (newCount == item.repetitions) {
+      _showMessage('أحسنت! أتممت ${item.title}');
     }
   }
 
-  // تصفير العداد الحالي.
-  Future<void> reset() async {
+  Future<void> _reset(DhikrItem item) async {
     if (loading || error != null) return;
 
-    final key = _currentKey;
-
     setState(() {
-      counts[key] = 0;
+      counts[item.id] = 0;
     });
 
-    await _saveCount(key, 0);
+    await _saveCount(item.id, 0);
   }
 
-  // تغيير هدف التسبيح.
-  Future<void> changeTarget() async {
-    if (loading) return;
+  Future<void> _resetCategory() async {
+    if (loading || error != null) return;
 
-    final controller = TextEditingController(
-      text: target.toString(),
-    );
-
-    final newTarget = await showDialog<int>(
+    final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          title: const Text('تغيير هدف التسبيح'),
-          content: TextField(
-            controller: controller,
-            autofocus: true,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: 'العدد المطلوب',
-              border: OutlineInputBorder(),
-            ),
+          title: const Text('تصفير القسم'),
+          content: const Text(
+            'هل تريد تصفير جميع عدادات هذا القسم؟',
           ),
           actions: [
             TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext);
-              },
+              onPressed: () =>
+                  Navigator.pop(dialogContext, false),
               child: const Text('إلغاء'),
             ),
             ElevatedButton(
-              onPressed: () {
-                final value = int.tryParse(controller.text);
-
-                if (value != null && value > 0) {
-                  Navigator.pop(dialogContext, value);
-                }
-              },
-              child: const Text('حفظ'),
+              onPressed: () =>
+                  Navigator.pop(dialogContext, true),
+              child: const Text('تصفير'),
             ),
           ],
         );
       },
     );
 
-    controller.dispose();
+    if (confirmed != true || !mounted) return;
 
-    if (newTarget != null && mounted) {
-      setState(() {
-        target = newTarget;
-      });
+    final items = currentCategory.items;
+
+    setState(() {
+      for (final item in items) {
+        counts[item.id] = 0;
+      }
+    });
+
+    for (final item in items) {
+      await _saveCount(item.id, 0);
     }
   }
 
-  // تغيير قسم الأذكار.
-  void changeCategory(String? value) {
-    if (value == null || loading) return;
-
-    setState(() {
-      selectedCategory = value;
-      selectedIndex = 0;
-    });
-  }
-
-  // عرض رسالة للمستخدم.
   void _showMessage(String message) {
     if (!mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
+        duration: const Duration(seconds: 2),
       ),
     );
   }
 
+  double _progress(DhikrItem item) {
+    final count = counts[item.id] ?? 0;
+
+    return (count / item.repetitions)
+        .clamp(0.0, 1.0)
+        .toDouble();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final currentList = adhkar[selectedCategory]!;
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('الأذكار والسبحة'),
+        actions: [
+          if (!loading && error == null)
+            IconButton(
+              tooltip: 'تصفير القسم',
+              onPressed: _resetCategory,
+              icon: const Icon(Icons.refresh),
+            ),
+        ],
       ),
       body: loading
           ? const Center(
@@ -249,7 +189,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                   child: Padding(
                     padding: const EdgeInsets.all(20),
                     child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
                           error!,
@@ -257,181 +197,218 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                         ),
                         const SizedBox(height: 16),
                         ElevatedButton(
-                          onPressed: loadCounts,
+                          onPressed: _loadCounts,
                           child: const Text('إعادة المحاولة'),
                         ),
                       ],
                     ),
                   ),
                 )
-              : ListView(
-                  padding: const EdgeInsets.all(16),
+              : Column(
                   children: [
-                    // اختيار قسم الأذكار.
-                    DropdownButtonFormField<String>(
-                      value: selectedCategory,
-                      decoration: const InputDecoration(
-                        labelText: 'اختر قسم الأذكار',
-                        border: OutlineInputBorder(),
-                      ),
-                      items: adhkar.keys.map((category) {
-                        return DropdownMenuItem<String>(
-                          value: category,
-                          child: Text(category),
-                        );
-                      }).toList(),
-                      onChanged: changeCategory,
-                    ),
-
-                    const SizedBox(height: 20),
-
-                    const Text(
-                      'اختر الذكر',
-                      style: TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-
-                    const SizedBox(height: 10),
-
-                    // قائمة الأذكار.
-                    ...List.generate(currentList.length, (index) {
-                      final isSelected = selectedIndex == index;
-
-                      final key = '${selectedCategory}_$index';
-
-                      return Card(
-                        color: isSelected
-                            ? const Color(0xFFE7F1EB)
-                            : null,
-                        child: ListTile(
-                          title: Text(
-                            currentList[index],
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 17,
-                              height: 1.7,
-                            ),
-                          ),
-                          subtitle: Text(
-                            'عدد التسبيحات: ${counts[key] ?? 0}',
-                            textAlign: TextAlign.center,
-                          ),
-                          trailing: isSelected
-                              ? const Icon(
-                                  Icons.check_circle,
-                                  color: _adhkarGreen,
-                                )
-                              : null,
-                          onTap: () {
-                            setState(() {
-                              selectedIndex = index;
-                            });
-                          },
-                        ),
-                      );
-                    }),
-
-                    const SizedBox(height: 20),
-
-                    // السبحة الإلكترونية.
-                    Card(
-                      color: const Color(0xFFE7F1EB),
-                      child: Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: Column(
-                          children: [
-                            const Text(
-                              'السبحة الإلكترونية',
-                              style: TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.bold,
-                                color: _adhkarGreen,
-                              ),
-                            ),
-
-                            const SizedBox(height: 12),
-
-                            Text(
-                              _currentDhikr,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                fontSize: 19,
-                                height: 1.8,
-                              ),
-                            ),
-
-                            const SizedBox(height: 18),
-
-                            Text(
-                              '$currentCount',
-                              style: const TextStyle(
-                                fontSize: 52,
-                                fontWeight: FontWeight.bold,
-                                color: _adhkarGreen,
-                              ),
-                            ),
-
-                            Text('الهدف: $target'),
-
-                            const SizedBox(height: 12),
-
-                            LinearProgressIndicator(
-                              value: (currentCount / target)
-                                  .clamp(0.0, 1.0)
-                                  .toDouble(),
-                              backgroundColor: Colors.white,
-                              color: _adhkarGreen,
-                              minHeight: 9,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-
-                            const SizedBox(height: 20),
-
-                            // زر التسبيح.
-                            ElevatedButton(
-                              onPressed: increment,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: _adhkarGreen,
-                                foregroundColor: Colors.white,
-                                minimumSize: const Size(
-                                  double.infinity,
-                                  60,
-                                ),
-                              ),
-                              child: const Text(
-                                'تسبيح',
-                                style: TextStyle(
-                                  fontSize: 22,
-                                ),
-                              ),
-                            ),
-
-                            const SizedBox(height: 8),
-
-                            Wrap(
-                              alignment: WrapAlignment.center,
-                              spacing: 12,
-                              children: [
-                                TextButton.icon(
-                                  onPressed: reset,
-                                  icon: const Icon(Icons.refresh),
-                                  label: const Text('تصفير العداد'),
-                                ),
-                                TextButton.icon(
-                                  onPressed: changeTarget,
-                                  icon: const Icon(Icons.flag),
-                                  label: const Text('تغيير الهدف'),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
+                    _buildCategorySelector(),
+                    Expanded(
+                      child: _buildDhikrList(),
                     ),
                   ],
                 ),
+    );
+  }
+
+  Widget _buildCategorySelector() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      child: DropdownButtonFormField<int>(
+        value: selectedCategoryIndex,
+        isExpanded: true,
+        decoration: const InputDecoration(
+          labelText: 'اختر قسم الأذكار',
+          border: OutlineInputBorder(),
+        ),
+        items: List.generate(
+          adhkarCategories.length,
+          (index) {
+            return DropdownMenuItem<int>(
+              value: index,
+              child: Text(
+                adhkarCategories[index].title,
+              ),
+            );
+          },
+        ),
+        onChanged: (value) {
+          if (value == null) return;
+
+          setState(() {
+            selectedCategoryIndex = value;
+          });
+        },
+      ),
+    );
+  }
+
+  Widget _buildDhikrList() {
+    final items = currentCategory.items;
+
+    final completed = items.where((item) {
+      return (counts[item.id] ?? 0) >= item.repetitions;
+    }).length;
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          color: _adhkarLightGreen,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                Text(
+                  currentCategory.title,
+                  style: const TextStyle(
+                    fontSize: 21,
+                    fontWeight: FontWeight.bold,
+                    color: _adhkarGreen,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'تم إكمال $completed من ${items.length} أذكار',
+                  style: const TextStyle(fontSize: 15),
+                ),
+                const SizedBox(height: 12),
+                LinearProgressIndicator(
+                  value: items.isEmpty
+                      ? 0
+                      : completed / items.length,
+                  color: _adhkarGreen,
+                  backgroundColor: Colors.white,
+                  minHeight: 8,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        ...items.map(_buildDhikrCard),
+      ],
+    );
+  }
+
+  Widget _buildDhikrCard(DhikrItem item) {
+    final count = counts[item.id] ?? 0;
+    final done = count >= item.repetitions;
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 14),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    item.title,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: _adhkarGreen,
+                    ),
+                  ),
+                ),
+                if (done)
+                  const Icon(
+                    Icons.check_circle,
+                    color: _adhkarGreen,
+                  ),
+              ],
+            ),
+
+            const SizedBox(height: 14),
+
+            SelectableText(
+              item.text,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 19,
+                height: 2,
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            Text(
+              'المصدر: ${item.source}',
+              textAlign: TextAlign.start,
+              style: TextStyle(
+                fontSize: 12,
+                color: Colors.grey.shade700,
+              ),
+            ),
+
+            const SizedBox(height: 14),
+
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'التكرار',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                Text(
+                  '$count / ${item.repetitions}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: _adhkarGreen,
+                    fontSize: 17,
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 8),
+
+            LinearProgressIndicator(
+              value: _progress(item),
+              color: _adhkarGreen,
+              backgroundColor: _adhkarLightGreen,
+              minHeight: 7,
+              borderRadius: BorderRadius.circular(10),
+            ),
+
+            const SizedBox(height: 14),
+
+            Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: () => _increment(item),
+                    icon: const Icon(Icons.add),
+                    label: const Text('تسبيح'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _adhkarGreen,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size(0, 48),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton(
+                  tooltip: 'إعادة العداد',
+                  onPressed: () => _reset(item),
+                  icon: const Icon(Icons.refresh),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
