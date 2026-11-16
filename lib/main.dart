@@ -1,6 +1,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:audio_service/audio_service.dart';
+import 'package:audio_session/audio_session.dart';
 
 import 'screens/home_screen.dart';
 import 'services/quran_audio_handler.dart';
@@ -8,7 +9,6 @@ import 'services/quran_audio_handler.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // تهيئة مشغل القرآن مرة واحدة عند بدء التطبيق.
   QuranAudioHandler.instance = await AudioService.init(
     builder: () => QuranAudioHandler(),
     config: const AudioServiceConfig(
@@ -17,6 +17,11 @@ Future<void> main() async {
       androidNotificationOngoing: false,
       androidStopForegroundOnPause: true,
     ),
+  );
+
+  final session = await AudioSession.instance;
+  await session.configure(
+    const AudioSessionConfiguration.music(),
   );
 
   runApp(const PrayerAzanApp());
