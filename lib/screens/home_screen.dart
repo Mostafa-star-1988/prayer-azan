@@ -47,6 +47,7 @@ class _HomeScreenState extends State<HomeScreen>
   bool _notificationsInitialized = false;
   bool _isSchedulingNotifications = false;
   bool _scheduleAgain = false;
+  bool _isRefreshingSettings = false;
 
   String? _locationMessage;
 
@@ -104,7 +105,8 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
-  // تهيئة الإشعارات وطلب الإذن.
+  // تهيئة الإشعارات وطلب الأذونات.
+  // فشل الإشعارات لا يمنع استخدام بقية التطبيق.
   Future<void> _initializeNotifications() async {
     try {
       await _notificationService.initialize();
@@ -123,7 +125,7 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
-  // جدولة إشعارات الصلاة.
+  // جدولة إشعارات الصلاة مع منع تداخل عمليات الجدولة.
   Future<void> _schedulePrayerNotifications() async {
     if (!_notificationsInitialized || !mounted) return;
 
@@ -163,14 +165,31 @@ class _HomeScreenState extends State<HomeScreen>
       date: now,
     );
 
-    _nextPrayerName = nextPrayer['name'] as String;
-    _nextPrayerTime = nextPrayer['time'] as DateTime;
+    _nextPrayerName =
+        nextPrayer['name'] as String? ?? '';
+
+    _nextPrayerTime =
+        nextPrayer['time'] as DateTime?;
 
     _lastCalculatedDate = DateTime(
       now.year,
       now.month,
       now.day,
     );
+  }
+
+  // مقارنة الإعدادات لمعرفة هل تغيرت فعلًا.
+  bool _settingsChanged(
+    PrayerSettings oldSettings,
+    PrayerSettings newSettings,
+  ) {
+    return oldSettings.latitude != newSettings.latitude ||
+        oldSettings.longitude != newSettings.longitude ||
+        oldSettings.cityName != newSettings.cityName ||
+        oldSettings.countryName != newSettings.countryName ||
+        oldSettings.calculationMethod !=
+            newSettings.calculationMethod ||
+        oldSettings.madhab != newSettings.madhab;
   }
 
   // تحديث العد التنازلي ومواقيت اليوم الجديد.
@@ -197,14 +216,11 @@ class _HomeScreenState extends State<HomeScreen>
           } catch (error) {
             debugPrint('Prayer time update error: $error');
           }
-        }
-
-        // الانتقال للصلاة التالية بعد حلول موعد الصلاة.
-        if (_nextPrayerTime != null &&
+        } else if (_nextPrayerTime != null &&
             !now.isBefore(_nextPrayerTime!)) {
+          // الانتقال للصلاة التالية بعد حلول موعد الصلاة.
           try {
             _updatePrayerTimes();
-            unawaited(_schedulePrayerNotifications());
           } catch (error) {
             debugPrint('Next prayer update error: $error');
           }
@@ -240,9 +256,10 @@ class _HomeScreenState extends State<HomeScreen>
 
       if (!mounted) return;
 
+      _settings = updatedSettings;
+      _updatePrayerTimes();
+
       setState(() {
-        _settings = updatedSettings;
-        _updatePrayerTimes();
         _locationMessage =
             'تم تحديث موقعك ومواقيت الصلاة بنجاح.';
         _isUpdatingLocation = false;
@@ -250,10 +267,13 @@ class _HomeScreenState extends State<HomeScreen>
 
       await _schedulePrayerNotifications();
     } catch (error) {
+      debugPrint('Location update error: $error');
+
       if (!mounted) return;
 
       setState(() {
-        _locationMessage = 'تعذر تحديد الموقع: $error';
+        _locationMessage =
+            'تعذر تحديد الموقع. تحقق من إذن الموقع وحاول مرة أخرى.';
         _isUpdatingLocation = false;
       });
     }
@@ -292,39 +312,60 @@ class _HomeScreenState extends State<HomeScreen>
     return '$hours:$minutes:$seconds';
   }
 
-  // فتح إحدى شاشات التطبيق.
-  void _openScreen(Widget screen) {
-    Navigator.push(
+  // فتح شاشة من شاشات التطبيق.
+  // تحديث الإعدادات يحدث فقط عند الرجوع من شاشة الإعدادات.
+  Future<void> _openScreen(
+    Widget screen, {
+    bool refreshSettingsOnReturn = false,
+  }) async {
+    final result = await Navigator.push<bool>(
       context,
       MaterialPageRoute(builder: (_) => screen),
-    ).then((_) {
-      if (mounted) {
-        unawaited(_refreshSettings());
-      }
-    });
+    );
+
+    if (!mounted) return;
+
+    if (refreshSettingsOnReturn && result == true) {
+      await _refreshSettings();
+    }
   }
 
-  // إعادة تحميل الإعدادات عند الرجوع للتطبيق.
+  // إعادة تحميل الإعدادات بعد حفظها أو عند العودة للتطبيق.
   Future<void> _refreshSettings() async {
+    if (_isRefreshingSettings || !mounted) return;
+
+    _isRefreshingSettings = true;
+
     try {
-      final settings = await _settingsService.loadSettings();
+      final updatedSettings =
+          await _settingsService.loadSettings();
 
       if (!mounted) return;
 
-      setState(() {
-        _settings = settings;
-        _updatePrayerTimes();
-      });
+      final changed = _settingsChanged(
+        _settings,
+        updatedSettings,
+      );
 
-      await _schedulePrayerNotifications();
+      _settings = updatedSettings;
+      _updatePrayerTimes();
+
+      setState(() {});
+
+      // لا نعيد جدولة الإشعارات إلا إذا تغيرت الإعدادات.
+      if (changed) {
+        await _schedulePrayerNotifications();
+      }
     } catch (error) {
+      debugPrint('Settings refresh error: $error');
+
       if (!mounted) return;
 
       setState(() {
         _locationMessage = 'تعذر تحديث الإعدادات.';
       });
-
-      debugPrint('Settings refresh error: $error');
+    } finally {
+      _isRefreshingSettings = false;
     }
   }
 
@@ -413,7 +454,12 @@ class _HomeScreenState extends State<HomeScreen>
             tooltip: 'الإعدادات',
             icon: const Icon(Icons.settings),
             onPressed: () {
-              _openScreen(const SettingsScreen());
+              unawaited(
+                _openScreen(
+                  const SettingsScreen(),
+                  refreshSettingsOnReturn: true,
+                ),
+              );
             },
           ),
         ],
@@ -550,49 +596,66 @@ class _HomeScreenState extends State<HomeScreen>
                 _buildServiceCard(
                   title: 'القرآن الكريم',
                   icon: Icons.menu_book,
-                  onTap: () => _openScreen(
-                    const QuranScreen(),
-                  ),
+                  onTap: () {
+                    unawaited(
+                      _openScreen(const QuranScreen()),
+                    );
+                  },
                 ),
                 _buildServiceCard(
                   title: 'الأذان',
                   icon: Icons.volume_up,
-                  onTap: () => _openScreen(
-                    const AdhanScreen(),
-                  ),
+                  onTap: () {
+                    unawaited(
+                      _openScreen(const AdhanScreen()),
+                    );
+                  },
                 ),
                 _buildServiceCard(
                   title: 'الأذكار والسبحة',
                   icon: Icons.auto_awesome,
-                  onTap: () => _openScreen(
-                    const AdhkarScreen(),
-                  ),
+                  onTap: () {
+                    unawaited(
+                      _openScreen(const AdhkarScreen()),
+                    );
+                  },
                 ),
                 _buildServiceCard(
                   title: 'الأحاديث النبوية',
                   icon: Icons.menu_book_outlined,
-                  onTap: () => _openScreen(
-                    const HadithScreen(),
-                  ),
+                  onTap: () {
+                    unawaited(
+                      _openScreen(const HadithScreen()),
+                    );
+                  },
                 ),
                 _buildServiceCard(
                   title: 'اتجاه القبلة',
                   icon: Icons.explore,
-                  onTap: () => _openScreen(
-                    QiblaScreen(
-                      coordinates: Coordinates(
-                        _settings.latitude,
-                        _settings.longitude,
+                  onTap: () {
+                    unawaited(
+                      _openScreen(
+                        QiblaScreen(
+                          coordinates: Coordinates(
+                            _settings.latitude,
+                            _settings.longitude,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
+                    );
+                  },
                 ),
                 _buildServiceCard(
                   title: 'الإعدادات',
                   icon: Icons.settings,
-                  onTap: () => _openScreen(
-                    const SettingsScreen(),
-                  ),
+                  onTap: () {
+                    unawaited(
+                      _openScreen(
+                        const SettingsScreen(),
+                        refreshSettingsOnReturn: true,
+                      ),
+                    );
+                  },
                 ),
               ],
             ),
