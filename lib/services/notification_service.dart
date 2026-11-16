@@ -4,9 +4,14 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../models/prayer_settings.dart';
+import 'prayer_service.dart';
+
 class NotificationService {
   final FlutterLocalNotificationsPlugin _notifications =
       FlutterLocalNotificationsPlugin();
+
+  final PrayerService _prayerService = PrayerService();
 
   bool _initialized = false;
   Future<void>? _initializing;
@@ -97,34 +102,25 @@ class NotificationService {
   }
 
   Future<void> schedulePrayerNotifications({
-    required Map<String, DateTime> todayPrayers,
-    required Map<String, DateTime> tomorrowPrayers,
+    required PrayerSettings settings,
   }) async {
     await _ensureInitialized();
 
-    // إلغاء إشعارات الصلاة السابقة فقط.
     await _cancelPrayerNotifications();
 
-    final today = DateTime.now();
+    final now = DateTime.now();
 
     for (int day = 0; day < _daysToSchedule; day++) {
       final date = DateTime(
-        today.year,
-        today.month,
-        today.day + day,
+        now.year,
+        now.month,
+        now.day + day,
       );
 
-      final Map<String, DateTime> prayers;
-
-      if (day == 0) {
-        prayers = todayPrayers;
-      } else if (day == 1) {
-        prayers = tomorrowPrayers;
-      } else {
-        // الواجهة الحالية تمرر مواقيت اليوم وغدًا فقط.
-        // لا يمكن حساب الأيام التالية دون تمرير إعدادات الصلاة.
-        break;
-      }
+      final prayers = _prayerService.getPrayerSchedule(
+        settings: settings,
+        date: date,
+      );
 
       await _scheduleDay(
         prayers: prayers,
@@ -134,13 +130,19 @@ class NotificationService {
   }
 
   Future<void> _cancelPrayerNotifications() async {
-    final pending = await _notifications.pendingNotificationRequests();
+    final pending =
+        await _notifications.pendingNotificationRequests();
 
+    // إلغاء إشعارات الصلاة الجديدة باستخدام payload.
     for (final notification in pending) {
-      if (notification.id >= _notificationIdBase &&
-          notification.id < _notificationIdBase + 1000) {
+      if (notification.payload?.startsWith('prayer:') == true) {
         await _notifications.cancel(notification.id);
       }
+    }
+
+    // إلغاء الإشعارات القديمة التي كانت تستخدم IDs من 1 إلى 10.
+    for (int id = 1; id <= 10; id++) {
+      await _notifications.cancel(id);
     }
   }
 
@@ -169,6 +171,11 @@ class NotificationService {
 
     final now = tz.TZDateTime.now(tz.local);
 
+    final dateKey =
+        '${date.year.toString().padLeft(4, '0')}'
+        '${date.month.toString().padLeft(2, '0')}'
+        '${date.day.toString().padLeft(2, '0')}';
+
     for (int i = 0; i < _prayerNames.length; i++) {
       final prayerName = _prayerNames[i];
       final prayerTime = prayers[prayerName];
@@ -183,9 +190,7 @@ class NotificationService {
       if (!scheduledTime.isAfter(now)) continue;
 
       final id = _notificationIdBase +
-          (date.year * 10000) +
-          (date.month * 100) +
-          (date.day * 10) +
+          (int.parse(dateKey) % 100000) * 10 +
           i;
 
       await _notifications.zonedSchedule(
@@ -198,6 +203,7 @@ class NotificationService {
             AndroidScheduleMode.inexactAllowWhileIdle,
         uiLocalNotificationDateInterpretation:
             UILocalNotificationDateInterpretation.absoluteTime,
+        payload: 'prayer:$dateKey:$prayerName',
       );
     }
   }
