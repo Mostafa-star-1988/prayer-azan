@@ -94,7 +94,7 @@ class PrayerService {
 
     final tomorrow = getPrayerSchedule(
       settings: settings,
-      date: now.add(const Duration(days: 1)),
+      date: DateTime(now.year, now.month, now.day + 1),
     );
 
     return {
