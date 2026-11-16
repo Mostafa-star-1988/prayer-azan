@@ -28,17 +28,23 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
   AdhkarCategory get currentCategory =>
       adhkarCategories[selectedCategoryIndex];
 
+  // منع استخدام قيمة تكرار سالبة.
+  int _targetRepetitions(DhikrItem item) {
+    return item.repetitions < 0 ? 0 : item.repetitions;
+  }
+
   @override
   void initState() {
     super.initState();
     _loadCounts();
   }
 
-  // التحقق من إكمال الذكر.
   bool _isCompleted(DhikrItem item) {
-    if (item.repetitions <= 0) return false;
+    final target = _targetRepetitions(item);
 
-    return (counts[item.id] ?? 0) >= item.repetitions;
+    if (target <= 0) return false;
+
+    return (counts[item.id] ?? 0) >= target;
   }
 
   // تحميل العدادات المحفوظة.
@@ -52,9 +58,10 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
           final savedCount =
               prefs.getInt('dhikr_${item.id}') ?? 0;
 
-          // clamp ترجع num، لذلك نحول النتيجة إلى int.
+          final target = _targetRepetitions(item);
+
           final safeCount = savedCount
-              .clamp(0, item.repetitions)
+              .clamp(0, target)
               .toInt();
 
           loaded[item.id] = safeCount;
@@ -83,63 +90,77 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
     }
   }
 
-  // حفظ مجموعة عدادات بترتيب ثابت.
-  Future<void> _saveCounts(
+  // حفظ العدادات بالتتابع مع إرجاع نتيجة الحفظ الحقيقية.
+  Future<bool> _saveCounts(
     Map<String, int> values,
   ) async {
     final operation = _saveQueue.then((_) async {
       final prefs = await SharedPreferences.getInstance();
 
       for (final entry in values.entries) {
-        await prefs.setInt(
+        final success = await prefs.setInt(
           'dhikr_${entry.key}',
           entry.value,
         );
+
+        if (!success) {
+          throw Exception(
+            'Failed to save dhikr counter: ${entry.key}',
+          );
+        }
       }
     });
 
-    // معالجة الخطأ حتى لا تتوقف سلسلة الحفظ التالية.
-    _saveQueue = operation.catchError((Object e) {
+    // لا نسمح لفشل عملية سابقة بإيقاف عمليات الحفظ التالية.
+    _saveQueue = operation.then<void>(
+      (_) {},
+      onError: (Object e, StackTrace stackTrace) {
+        debugPrint('Adhkar saving queue error: $e');
+      },
+    );
+
+    try {
+      await operation;
+      return true;
+    } catch (e) {
       debugPrint('Adhkar saving error: $e');
 
       if (mounted) {
         _showMessage('تعذر حفظ العدادات. حاول مرة أخرى.');
       }
-    });
 
-    await _saveQueue;
+      return false;
+    }
   }
 
-  Future<void> _saveCount(String id, int value) async {
-    await _saveCounts({
-      id: value,
-    });
+  Future<bool> _saveCount(String id, int value) {
+    return _saveCounts({id: value});
   }
 
   // زيادة العداد.
   Future<void> _increment(DhikrItem item) async {
     if (loading || error != null) return;
-    if (item.repetitions <= 0) return;
+
+    final target = _targetRepetitions(item);
+    if (target <= 0) return;
 
     final oldCount = counts[item.id] ?? 0;
 
-    // منع الزيادة بعد إكمال العدد المطلوب.
-    if (oldCount >= item.repetitions) return;
+    if (oldCount >= target) return;
 
-    // تحويل نتيجة clamp إلى int.
     final newCount = (oldCount + 1)
-        .clamp(0, item.repetitions)
+        .clamp(0, target)
         .toInt();
 
     setState(() {
       counts[item.id] = newCount;
     });
 
-    await _saveCount(item.id, newCount);
+    final saved = await _saveCount(item.id, newCount);
 
-    if (!mounted) return;
+    if (!mounted || !saved) return;
 
-    if (newCount == item.repetitions) {
+    if (newCount == target) {
       _showMessage('أحسنت! أتممت ${item.title}');
     }
   }
@@ -157,7 +178,10 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
 
   // تصفير القسم بالكامل.
   Future<void> _resetCategory() async {
-    if (loading || error != null) return;
+    if (loading || error != null ||
+        adhkarCategories.isEmpty) {
+      return;
+    }
 
     final category = currentCategory;
 
@@ -220,11 +244,13 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
 
   // حساب تقدم الذكر.
   double _progress(DhikrItem item) {
-    if (item.repetitions <= 0) return 0;
+    final target = _targetRepetitions(item);
+
+    if (target <= 0) return 0;
 
     final count = counts[item.id] ?? 0;
 
-    return (count / item.repetitions)
+    return (count / target)
         .clamp(0.0, 1.0)
         .toDouble();
   }
@@ -235,7 +261,9 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
       appBar: AppBar(
         title: const Text('الأذكار والسبحة'),
         actions: [
-          if (!loading && error == null)
+          if (!loading &&
+              error == null &&
+              adhkarCategories.isNotEmpty)
             IconButton(
               tooltip: 'تصفير القسم',
               onPressed: _resetCategory,
@@ -274,14 +302,18 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                     ),
                   ),
                 )
-              : Column(
-                  children: [
-                    _buildCategorySelector(),
-                    Expanded(
-                      child: _buildDhikrList(),
+              : adhkarCategories.isEmpty
+                  ? const Center(
+                      child: Text('لا توجد أذكار متاحة حاليًا'),
+                    )
+                  : Column(
+                      children: [
+                        _buildCategorySelector(),
+                        Expanded(
+                          child: _buildDhikrList(),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
     );
   }
 
@@ -348,9 +380,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                 const SizedBox(height: 8),
                 Text(
                   'تم إكمال $completed من ${items.length} أذكار',
-                  style: const TextStyle(
-                    fontSize: 15,
-                  ),
+                  style: const TextStyle(fontSize: 15),
                 ),
                 const SizedBox(height: 12),
                 LinearProgressIndicator(
@@ -373,6 +403,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
   // بطاقة الذكر.
   Widget _buildDhikrCard(DhikrItem item) {
     final count = counts[item.id] ?? 0;
+    final target = _targetRepetitions(item);
     final done = _isCompleted(item);
 
     return Card(
@@ -430,7 +461,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                   ),
                 ),
                 Text(
-                  '$count / ${item.repetitions}',
+                  '$count / $target',
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     color: _adhkarGreen,
@@ -452,7 +483,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
               children: [
                 Expanded(
                   child: ElevatedButton.icon(
-                    onPressed: done
+                    onPressed: done || target <= 0
                         ? null
                         : () => _increment(item),
                     icon: const Icon(Icons.add),
