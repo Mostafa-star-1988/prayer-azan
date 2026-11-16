@@ -108,7 +108,7 @@ class PrayerSettings {
           madhabValue == 'hanafi' ? 'hanafi' : 'shafi',
       approachNotificationsEnabled:
           json['approachNotificationsEnabled'] as bool? ?? true,
-      approachMinutes: minutes.clamp(1, 60),
+      approachMinutes: minutes.clamp(1, 60).toInt(),
       approachSound:
           soundValue == 'silent' ? 'silent' : 'system',
     );
