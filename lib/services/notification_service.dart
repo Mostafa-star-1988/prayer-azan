@@ -9,6 +9,7 @@ class NotificationService {
       FlutterLocalNotificationsPlugin();
 
   bool _initialized = false;
+  Future<void>? _initializing;
 
   static const List<String> _prayerNames = [
     'الفجر',
@@ -18,13 +19,30 @@ class NotificationService {
     'العشاء',
   ];
 
-  static const int _todayFirstId = 1;
-  static const int _tomorrowFirstId = 6;
-  static const int _lastNotificationId = 10;
+  static const int _notificationIdBase = 1000;
+  static const int _daysToSchedule = 7;
+
+  static const String _channelId = 'prayer_notifications';
+  static const String _channelName = 'إشعارات الصلاة';
 
   Future<void> initialize() async {
     if (_initialized) return;
 
+    if (_initializing != null) {
+      await _initializing;
+      return;
+    }
+
+    _initializing = _initializeInternal();
+
+    try {
+      await _initializing;
+    } finally {
+      _initializing = null;
+    }
+  }
+
+  Future<void> _initializeInternal() async {
     tz_data.initializeTimeZones();
 
     final String timeZoneName =
@@ -84,31 +102,55 @@ class NotificationService {
   }) async {
     await _ensureInitialized();
 
-    // إلغاء الإشعارات السابقة الخاصة بمواقيت الصلاة.
-    for (int id = _todayFirstId;
-        id <= _lastNotificationId;
-        id++) {
-      await _notifications.cancel(id);
+    // إلغاء إشعارات الصلاة السابقة فقط.
+    await _cancelPrayerNotifications();
+
+    final today = DateTime.now();
+
+    for (int day = 0; day < _daysToSchedule; day++) {
+      final date = DateTime(
+        today.year,
+        today.month,
+        today.day + day,
+      );
+
+      final Map<String, DateTime> prayers;
+
+      if (day == 0) {
+        prayers = todayPrayers;
+      } else if (day == 1) {
+        prayers = tomorrowPrayers;
+      } else {
+        // الواجهة الحالية تمرر مواقيت اليوم وغدًا فقط.
+        // لا يمكن حساب الأيام التالية دون تمرير إعدادات الصلاة.
+        break;
+      }
+
+      await _scheduleDay(
+        prayers: prayers,
+        date: date,
+      );
     }
+  }
 
-    await _scheduleDay(
-      prayers: todayPrayers,
-      firstId: _todayFirstId,
-    );
+  Future<void> _cancelPrayerNotifications() async {
+    final pending = await _notifications.pendingNotificationRequests();
 
-    await _scheduleDay(
-      prayers: tomorrowPrayers,
-      firstId: _tomorrowFirstId,
-    );
+    for (final notification in pending) {
+      if (notification.id >= _notificationIdBase &&
+          notification.id < _notificationIdBase + 1000) {
+        await _notifications.cancel(notification.id);
+      }
+    }
   }
 
   Future<void> _scheduleDay({
     required Map<String, DateTime> prayers,
-    required int firstId,
+    required DateTime date,
   }) async {
     const androidDetails = AndroidNotificationDetails(
-      'prayer_notifications',
-      'إشعارات الصلاة',
+      _channelId,
+      _channelName,
       channelDescription: 'تنبيهات مواقيت الصلاة',
       importance: Importance.max,
       priority: Priority.high,
@@ -138,11 +180,16 @@ class NotificationService {
         tz.local,
       );
 
-      // عدم جدولة أي صلاة انتهى وقتها.
       if (!scheduledTime.isAfter(now)) continue;
 
+      final id = _notificationIdBase +
+          (date.year * 10000) +
+          (date.month * 100) +
+          (date.day * 10) +
+          i;
+
       await _notifications.zonedSchedule(
-        firstId + i,
+        id,
         'حان موعد صلاة $prayerName',
         'حافظ على صلاتك',
         scheduledTime,
@@ -162,8 +209,8 @@ class NotificationService {
     await _ensureInitialized();
 
     const androidDetails = AndroidNotificationDetails(
-      'prayer_notifications',
-      'إشعارات الصلاة',
+      _channelId,
+      _channelName,
       channelDescription: 'تنبيهات مواقيت الصلاة',
       importance: Importance.max,
       priority: Priority.high,
