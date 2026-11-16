@@ -1,4 +1,3 @@
-
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
@@ -25,7 +24,10 @@ class NotificationService {
   ];
 
   static const int _notificationIdBase = 1000;
-  static const int _daysToSchedule = 7;
+  static const int _approachNotificationIdBase = 2000000;
+
+  // 6 أيام × 5 صلوات × إشعارين = 60 إشعارًا.
+  static const int _daysToSchedule = 6;
 
   static const String _channelId = 'prayer_notifications';
   static const String _channelName = 'إشعارات الصلاة';
@@ -125,6 +127,7 @@ class NotificationService {
       await _scheduleDay(
         prayers: prayers,
         date: date,
+        settings: settings,
       );
     }
   }
@@ -133,42 +136,63 @@ class NotificationService {
     final pending =
         await _notifications.pendingNotificationRequests();
 
-    // إلغاء إشعارات الصلاة الجديدة باستخدام payload.
     for (final notification in pending) {
-      if (notification.payload?.startsWith('prayer:') == true) {
+      final payload = notification.payload ?? '';
+
+      if (payload.startsWith('prayer:') ||
+          payload.startsWith('approach:')) {
         await _notifications.cancel(notification.id);
       }
     }
 
-    // إلغاء الإشعارات القديمة التي كانت تستخدم IDs من 1 إلى 10.
+    // إلغاء الإشعارات القديمة.
     for (int id = 1; id <= 10; id++) {
       await _notifications.cancel(id);
     }
   }
 
-  Future<void> _scheduleDay({
-    required Map<String, DateTime> prayers,
-    required DateTime date,
-  }) async {
-    const androidDetails = AndroidNotificationDetails(
-      _channelId,
-      _channelName,
-      channelDescription: 'تنبيهات مواقيت الصلاة',
+  NotificationDetails _notificationDetails({
+    bool approach = false,
+    bool playSound = true,
+  }) {
+    final androidChannelId = approach
+        ? (playSound
+            ? 'prayer_approach_sound'
+            : 'prayer_approach_silent')
+        : _channelId;
+
+    final androidChannelName = approach
+        ? 'تنبيهات اقتراب الصلاة'
+        : _channelName;
+
+    final androidDetails = AndroidNotificationDetails(
+      androidChannelId,
+      androidChannelName,
+      channelDescription: approach
+          ? 'تنبيه قبل موعد الصلاة'
+          : 'تنبيهات مواقيت الصلاة',
       importance: Importance.max,
       priority: Priority.high,
+      playSound: playSound,
     );
 
-    const iosDetails = DarwinNotificationDetails(
+    final iosDetails = DarwinNotificationDetails(
       presentAlert: true,
       presentBadge: true,
-      presentSound: true,
+      presentSound: playSound,
     );
 
-    const details = NotificationDetails(
+    return NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
     );
+  }
 
+  Future<void> _scheduleDay({
+    required Map<String, DateTime> prayers,
+    required DateTime date,
+    required PrayerSettings settings,
+  }) async {
     final now = tz.TZDateTime.now(tz.local);
 
     final dateKey =
@@ -176,34 +200,82 @@ class NotificationService {
         '${date.month.toString().padLeft(2, '0')}'
         '${date.day.toString().padLeft(2, '0')}';
 
+    final dateNumber = int.parse(dateKey) % 100000;
+
+    final isFriday = date.weekday == DateTime.friday;
+
     for (int i = 0; i < _prayerNames.length; i++) {
-      final prayerName = _prayerNames[i];
-      final prayerTime = prayers[prayerName];
+      final originalPrayerName = _prayerNames[i];
+      final prayerTime = prayers[originalPrayerName];
 
       if (prayerTime == null) continue;
+
+      final prayerName =
+          isFriday && originalPrayerName == 'الظهر'
+              ? 'الجمعة'
+              : originalPrayerName;
 
       final scheduledTime = tz.TZDateTime.from(
         prayerTime,
         tz.local,
       );
 
-      if (!scheduledTime.isAfter(now)) continue;
+      // إشعار موعد الصلاة الفعلي.
+      if (scheduledTime.isAfter(now)) {
+        final prayerId =
+            _notificationIdBase + dateNumber * 10 + i;
 
-      final id = _notificationIdBase +
-          (int.parse(dateKey) % 100000) * 10 +
-          i;
+        await _notifications.zonedSchedule(
+          prayerId,
+          'حان موعد صلاة $prayerName',
+          'حافظ على صلاتك',
+          scheduledTime,
+          _notificationDetails(),
+          androidScheduleMode:
+              AndroidScheduleMode.inexactAllowWhileIdle,
+          uiLocalNotificationDateInterpretation:
+              UILocalNotificationDateInterpretation.absoluteTime,
+          payload: 'prayer:$dateKey:$prayerName',
+        );
+      }
+
+      // إشعار اقتراب الصلاة.
+      if (!settings.approachNotificationsEnabled) {
+        continue;
+      }
+
+      final approachTime = scheduledTime.subtract(
+        Duration(minutes: settings.approachMinutes),
+      );
+
+      if (!approachTime.isAfter(now)) {
+        continue;
+      }
+
+      final approachId =
+          _approachNotificationIdBase + dateNumber * 10 + i;
+
+      final approachTitle =
+          isFriday && originalPrayerName == 'الظهر'
+              ? 'اقتربت صلاة الجمعة'
+              : 'اقتربت صلاة $originalPrayerName';
+
+      final playSound = settings.approachSound != 'silent';
 
       await _notifications.zonedSchedule(
-        id,
-        'حان موعد صلاة $prayerName',
-        'حافظ على صلاتك',
-        scheduledTime,
-        details,
+        approachId,
+        approachTitle,
+        'باقي ${settings.approachMinutes} دقائق على الصلاة',
+        tz.TZDateTime.from(approachTime, tz.local),
+        _notificationDetails(
+          approach: true,
+          playSound: playSound,
+        ),
         androidScheduleMode:
             AndroidScheduleMode.inexactAllowWhileIdle,
         uiLocalNotificationDateInterpretation:
             UILocalNotificationDateInterpretation.absoluteTime,
-        payload: 'prayer:$dateKey:$prayerName',
+        payload: 'approach:$dateKey:$originalPrayerName',
       );
     }
   }
@@ -214,30 +286,11 @@ class NotificationService {
   }) async {
     await _ensureInitialized();
 
-    const androidDetails = AndroidNotificationDetails(
-      _channelId,
-      _channelName,
-      channelDescription: 'تنبيهات مواقيت الصلاة',
-      importance: Importance.max,
-      priority: Priority.high,
-    );
-
-    const iosDetails = DarwinNotificationDetails(
-      presentAlert: true,
-      presentBadge: true,
-      presentSound: true,
-    );
-
-    const details = NotificationDetails(
-      android: androidDetails,
-      iOS: iosDetails,
-    );
-
     await _notifications.show(
       id,
       'حان موعد صلاة $prayerName',
       'حافظ على صلاتك',
-      details,
+      _notificationDetails(),
     );
   }
 
