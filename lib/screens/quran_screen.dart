@@ -2,10 +2,10 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:audio_service/audio_service.dart';
 
 import '../services/quran_audio_handler.dart';
 
@@ -36,6 +36,7 @@ class _QuranScreenState extends State<QuranScreen> {
   @override
   void initState() {
     super.initState();
+
     loadBookmark();
     loadLastReadingPosition();
     loadSurahs();
@@ -60,7 +61,9 @@ class _QuranScreenState extends State<QuranScreen> {
             ? Map<String, dynamic>.from(decoded)
             : null;
       });
-    } catch (_) {
+    } catch (e) {
+      debugPrint('Bookmark loading error: $e');
+
       if (mounted) {
         setState(() => bookmark = null);
       }
@@ -86,15 +89,17 @@ class _QuranScreenState extends State<QuranScreen> {
             ? Map<String, dynamic>.from(decoded)
             : null;
       });
-    } catch (_) {
+    } catch (e) {
+      debugPrint('Reading position loading error: $e');
+
       if (mounted) {
         setState(() => lastReadingPosition = null);
       }
     }
   }
 
-  Future<void> loadSurahs() async {
-    if (!mounted) return;
+  Future<bool> loadSurahs() async {
+    if (!mounted) return false;
 
     setState(() {
       loading = true;
@@ -118,20 +123,26 @@ class _QuranScreenState extends State<QuranScreen> {
         throw Exception('بيانات السور غير صالحة');
       }
 
-      if (!mounted) return;
+      if (!mounted) return false;
 
       setState(() {
         surahs = decoded['data'] as List<dynamic>;
         loading = false;
         error = null;
       });
+
+      return true;
     } catch (e) {
-      if (!mounted) return;
+      debugPrint('Surah list error: $e');
+
+      if (!mounted) return false;
 
       setState(() {
         loading = false;
         error = 'تعذر تحميل السور: $e';
       });
+
+      return false;
     }
   }
 
@@ -140,6 +151,8 @@ class _QuranScreenState extends State<QuranScreen> {
     String name, {
     int? initialAyahNumber,
   }) {
+    if (number < 1 || number > 114) return;
+
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -151,6 +164,7 @@ class _QuranScreenState extends State<QuranScreen> {
       ),
     ).then((_) {
       if (!mounted) return;
+
       loadBookmark();
       loadLastReadingPosition();
     });
@@ -168,7 +182,8 @@ class _QuranScreenState extends State<QuranScreen> {
       openSurah(
         number,
         name,
-        initialAyahNumber: ayahNumber is int ? ayahNumber : 1,
+        initialAyahNumber:
+            ayahNumber is int ? ayahNumber : 1,
       );
     }
   }
@@ -185,7 +200,8 @@ class _QuranScreenState extends State<QuranScreen> {
       openSurah(
         number,
         name,
-        initialAyahNumber: ayahNumber is int ? ayahNumber : 1,
+        initialAyahNumber:
+            ayahNumber is int ? ayahNumber : 1,
       );
     }
   }
@@ -421,7 +437,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   }
 
   // --------------------------------------------------
-  // تحديد ما إذا كان الصوت الحالي يخص هذه السورة
+  // التحقق من أن المقطع الحالي تابع لهذه السورة
   // --------------------------------------------------
 
   void _onMediaItemChanged(MediaItem? item) {
@@ -430,11 +446,15 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     final extras = item?.extras;
 
     final belongsToThisSurah =
+        extras?['audio_type'] == 'quran' &&
         extras?['surahNumber'] == widget.surahNumber &&
         extras?['ayahIndex'] is int;
 
     if (!belongsToThisSurah) {
-      if (_ownsCurrentAudio) {
+      if (_ownsCurrentAudio ||
+          isPlaying ||
+          isPaused ||
+          isLoadingAudio) {
         setState(() {
           _ownsCurrentAudio = false;
           isPlaying = false;
@@ -443,10 +463,11 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
           isCompleted = false;
         });
       }
+
       return;
     }
 
-    final index = extras?['ayahIndex'] as int;
+    final index = extras!['ayahIndex'] as int;
 
     if (index < 0 || index >= ayahs.length) return;
 
@@ -459,7 +480,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   }
 
   // --------------------------------------------------
-  // استقبال حالة المشغل الخاص بهذه السورة فقط
+  // استقبال حالة تشغيل السورة الحالية فقط
   // --------------------------------------------------
 
   void _onPlaybackStateChanged(PlaybackState state) {
@@ -486,8 +507,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   // تحميل السورة
   // --------------------------------------------------
 
-  Future<void> loadSurah() async {
-    if (!mounted) return;
+  Future<bool> loadSurah() async {
+    if (!mounted) return false;
 
     setState(() {
       loading = true;
@@ -520,20 +541,25 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
           decoded['data']['ayahs'] as List<dynamic>;
 
       final prefs = await SharedPreferences.getInstance();
-      final savedIndex = prefs.getInt(savedPositionKey) ?? 0;
+
+      final savedIndex =
+          prefs.getInt(savedPositionKey) ?? 0;
 
       int? savedBookmarkIndex;
       int? savedPage;
 
-      final bookmarkValue = prefs.getString(_bookmarkKey);
+      final bookmarkValue =
+          prefs.getString(_bookmarkKey);
 
       if (bookmarkValue != null) {
         try {
           final savedBookmark = jsonDecode(bookmarkValue);
 
           if (savedBookmark is Map &&
-              savedBookmark['surahNumber'] == widget.surahNumber) {
-            final ayahNumber = savedBookmark['ayahNumber'];
+              savedBookmark['surahNumber'] ==
+                  widget.surahNumber) {
+            final ayahNumber =
+                savedBookmark['ayahNumber'];
 
             savedPage = savedBookmark['page'] is int
                 ? savedBookmark['page'] as int
@@ -551,8 +577,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
               }
             }
           }
-        } catch (_) {
-          // تجاهل العلامة المرجعية غير الصالحة.
+        } catch (e) {
+          debugPrint('Invalid bookmark data: $e');
         }
       }
 
@@ -562,7 +588,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
         final requestedIndex = loadedAyahs.indexWhere(
           (ayah) =>
               ayah is Map &&
-              ayah['numberInSurah'] == widget.initialAyahNumber,
+              ayah['numberInSurah'] ==
+                  widget.initialAyahNumber,
         );
 
         if (requestedIndex >= 0) {
@@ -574,7 +601,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
             .toInt();
       }
 
-      if (!mounted) return;
+      if (!mounted) return false;
 
       setState(() {
         ayahs = loadedAyahs;
@@ -600,13 +627,19 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       if (loadedAyahs.isNotEmpty) {
         _restoreReadingPosition(initialIndex);
       }
+
+      return true;
     } catch (e) {
-      if (!mounted) return;
+      debugPrint('Surah loading error: $e');
+
+      if (!mounted) return false;
 
       setState(() {
         loading = false;
         error = 'تعذر تحميل السورة: $e';
       });
+
+      return false;
     }
   }
 
@@ -634,6 +667,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       }
 
       if (!mounted) return;
+
       _restoringScroll = false;
     });
   }
@@ -646,6 +680,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     if (index < 0 || index >= ayahs.length) return;
 
     final ayah = ayahs[index];
+
     if (ayah is! Map) return;
 
     final ayahNumber = ayah['numberInSurah'];
@@ -660,20 +695,26 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       'page': page is int ? page : null,
     };
 
-    final prefs = await SharedPreferences.getInstance();
+    try {
+      final prefs = await SharedPreferences.getInstance();
 
-    await prefs.setInt(savedPositionKey, index);
+      await prefs.setInt(savedPositionKey, index);
 
-    await prefs.setString(
-      _lastReadingKey,
-      jsonEncode(positionData),
-    );
+      await prefs.setString(
+        _lastReadingKey,
+        jsonEncode(positionData),
+      );
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    setState(() {
-      currentAyahIndex = index;
-    });
+      if (currentAyahIndex != index) {
+        setState(() {
+          currentAyahIndex = index;
+        });
+      }
+    } catch (e) {
+      debugPrint('Reading position save error: $e');
+    }
   }
 
   void _scheduleVisiblePositionSave() {
@@ -699,6 +740,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
     for (int i = 0; i < _ayahKeys.length; i++) {
       final itemContext = _ayahKeys[i].currentContext;
+
       if (itemContext == null) continue;
 
       final renderObject = itemContext.findRenderObject();
@@ -708,7 +750,10 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
         continue;
       }
 
-      final position = renderObject.localToGlobal(Offset.zero);
+      final position = renderObject.localToGlobal(
+        Offset.zero,
+      );
+
       final top = position.dy;
       final bottom = top + renderObject.size.height;
 
@@ -729,13 +774,14 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   }
 
   // --------------------------------------------------
-  // العلامة المرجعية
+  // حفظ العلامة المرجعية
   // --------------------------------------------------
 
   Future<void> saveBookmark(int index) async {
     if (index < 0 || index >= ayahs.length) return;
 
     final ayah = ayahs[index];
+
     if (ayah is! Map) return;
 
     final ayahNumber = ayah['numberInSurah'];
@@ -750,41 +796,52 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       'page': page is int ? page : null,
     };
 
-    final prefs = await SharedPreferences.getInstance();
+    try {
+      final prefs = await SharedPreferences.getInstance();
 
-    await prefs.setString(
-      _bookmarkKey,
-      jsonEncode(bookmarkData),
-    );
+      await prefs.setString(
+        _bookmarkKey,
+        jsonEncode(bookmarkData),
+      );
 
-    await saveReadingPosition(index);
+      await saveReadingPosition(index);
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    setState(() {
-      bookmarkedAyahIndex = index;
-      bookmarkedPage = page is int ? page : null;
-      currentAyahIndex = index;
-    });
+      setState(() {
+        bookmarkedAyahIndex = index;
+        bookmarkedPage = page is int ? page : null;
+        currentAyahIndex = index;
+      });
 
-    _showMessage(
-      'تم حفظ العلامة المرجعية عند الآية '
-      '${ayahNumber ?? index + 1}',
-    );
+      _showMessage(
+        'تم حفظ العلامة المرجعية عند الآية '
+        '${ayahNumber ?? index + 1}',
+      );
+    } catch (e) {
+      debugPrint('Bookmark save error: $e');
+      _showMessage('تعذر حفظ العلامة المرجعية');
+    }
   }
 
   Future<void> removeBookmark() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_bookmarkKey);
+    try {
+      final prefs = await SharedPreferences.getInstance();
 
-    if (!mounted) return;
+      await prefs.remove(_bookmarkKey);
 
-    setState(() {
-      bookmarkedAyahIndex = null;
-      bookmarkedPage = null;
-    });
+      if (!mounted) return;
 
-    _showMessage('تم حذف العلامة المرجعية');
+      setState(() {
+        bookmarkedAyahIndex = null;
+        bookmarkedPage = null;
+      });
+
+      _showMessage('تم حذف العلامة المرجعية');
+    } catch (e) {
+      debugPrint('Bookmark removal error: $e');
+      _showMessage('تعذر حذف العلامة المرجعية');
+    }
   }
 
   // --------------------------------------------------
@@ -793,6 +850,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
   Future<void> playAyahAt(int index) async {
     if (!mounted ||
+        loading ||
         index < 0 ||
         index >= ayahs.length ||
         isLoadingAudio) {
@@ -822,7 +880,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
           throw Exception('رابط صوت إحدى الآيات غير متاح');
         }
 
-        final ayahNumber = ayah['numberInSurah'] ?? i + 1;
+        final ayahNumber =
+            ayah['numberInSurah'] ?? i + 1;
 
         items.add(
           MediaItem(
@@ -851,11 +910,22 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
       if (!mounted) return;
 
+      // تأكيد ملكية الشاشة للصوت بعد تحميل قائمة القرآن.
       setState(() {
         _ownsCurrentAudio = true;
       });
     } catch (e) {
+      debugPrint('Quran playback error: $e');
+
       if (!mounted) return;
+
+      setState(() {
+        _ownsCurrentAudio = false;
+        isPlaying = false;
+        isPaused = false;
+        isCompleted = false;
+      });
+
       _showMessage('تعذر تشغيل التلاوة: $e');
     } finally {
       if (mounted) {
@@ -875,7 +945,9 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
     try {
       await handler.pause();
-    } catch (_) {
+    } catch (e) {
+      debugPrint('Quran pause error: $e');
+
       if (mounted) {
         _showMessage('تعذر إيقاف التلاوة مؤقتًا');
       }
@@ -887,7 +959,9 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
     try {
       await handler.play();
-    } catch (_) {
+    } catch (e) {
+      debugPrint('Quran resume error: $e');
+
       if (mounted) {
         _showMessage('تعذر استكمال التلاوة');
       }
@@ -898,7 +972,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     if (!_ownsCurrentAudio) return;
 
     try {
-      await handler.stop();
+      await handler.stopAllAudio();
 
       if (!mounted) return;
 
@@ -909,7 +983,9 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
         isCompleted = false;
         isLoadingAudio = false;
       });
-    } catch (_) {
+    } catch (e) {
+      debugPrint('Quran stop error: $e');
+
       if (mounted) {
         _showMessage('تعذر إيقاف التلاوة');
       }
@@ -928,12 +1004,13 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       return;
     }
 
+    final previousEdition = edition;
     final previousIndex = currentAyahIndex;
     final wasPlaying = _ownsCurrentAudio && isPlaying;
 
     try {
       if (_ownsCurrentAudio) {
-        await handler.stop();
+        await handler.stopAllAudio();
       }
 
       if (!mounted) return;
@@ -944,24 +1021,46 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
         isPlaying = false;
         isPaused = false;
         isCompleted = false;
+        isLoadingAudio = false;
       });
 
-      await loadSurah();
+      final loaded = await loadSurah();
 
       if (!mounted) return;
 
+      if (!loaded) {
+        setState(() {
+          edition = previousEdition;
+        });
+
+        // إعادة تحميل القارئ السابق حتى تبقى البيانات متوافقة.
+        await loadSurah();
+
+        _showMessage('تعذر تحميل القارئ المختار');
+        return;
+      }
+
       if (previousIndex >= 0 && previousIndex < ayahs.length) {
         await saveReadingPosition(previousIndex);
+
         _restoreReadingPosition(previousIndex);
 
         if (wasPlaying) {
           await playAyahAt(previousIndex);
         }
       }
-    } catch (_) {
-      if (mounted) {
-        _showMessage('تعذر تغيير القارئ');
-      }
+    } catch (e) {
+      debugPrint('Reciter change error: $e');
+
+      if (!mounted) return;
+
+      setState(() {
+        edition = previousEdition;
+      });
+
+      await loadSurah();
+
+      _showMessage('تعذر تغيير القارئ');
     }
   }
 
@@ -969,7 +1068,9 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     if (!mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
+      SnackBar(
+        content: Text(message),
+      ),
     );
   }
 
@@ -982,6 +1083,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
     _scrollController.dispose();
 
+    // لا نوقف المشغل عند مغادرة الشاشة.
+    // قد يكون الصوت مستمراً في الخلفية.
     super.dispose();
   }
 
@@ -1152,10 +1255,13 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                           )
                         : NotificationListener<ScrollNotification>(
                             onNotification: (notification) {
-                              if (notification is ScrollUpdateNotification ||
-                                  notification is ScrollEndNotification) {
+                              if (notification
+                                      is ScrollUpdateNotification ||
+                                  notification
+                                      is ScrollEndNotification) {
                                 _scheduleVisiblePositionSave();
                               }
+
                               return false;
                             },
                             child: ListView.builder(
