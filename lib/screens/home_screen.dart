@@ -53,6 +53,7 @@ class _HomeScreenState extends State<HomeScreen>
   bool _isLoading = true;
   bool _isUpdatingLocation = false;
   bool _notificationsInitialized = false;
+  bool _isInitializingNotifications = false;
   bool _isSchedulingNotifications = false;
   bool _scheduleAgain = false;
   bool _isRefreshingSettings = false;
@@ -129,9 +130,7 @@ class _HomeScreenState extends State<HomeScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-
     _countdownTimer?.cancel();
-
     super.dispose();
   }
 
@@ -146,7 +145,6 @@ class _HomeScreenState extends State<HomeScreen>
       if (!mounted) return;
 
       _settings = settings;
-
       _updatePrayerTimes();
 
       setState(() {
@@ -154,8 +152,7 @@ class _HomeScreenState extends State<HomeScreen>
       });
 
       unawaited(_loadHijriDate());
-
-      await _initializeNotifications();
+      unawaited(_initializeNotifications());
     } catch (error) {
       debugPrint('Home initialization error: $error');
 
@@ -169,6 +166,12 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Future<void> _initializeNotifications() async {
+    if (_notificationsInitialized || _isInitializingNotifications) {
+      return;
+    }
+
+    _isInitializingNotifications = true;
+
     try {
       await _notificationService.initialize();
 
@@ -176,18 +179,23 @@ class _HomeScreenState extends State<HomeScreen>
 
       _notificationsInitialized = true;
 
-      await _notificationService.requestPermissions();
-
-      if (!mounted) return;
-
+      // لا نطلب إذن الإشعارات تلقائياً عند كل تشغيل.
+      // طلب الإذن يتم من مسار الإعدادات المخصص لذلك.
       await _schedulePrayerNotifications();
     } catch (error) {
       debugPrint('Notification initialization error: $error');
+    } finally {
+      _isInitializingNotifications = false;
     }
   }
 
   Future<void> _schedulePrayerNotifications() async {
-    if (!_notificationsInitialized || !mounted) return;
+    if (!mounted) return;
+
+    if (!_notificationsInitialized) {
+      await _initializeNotifications();
+      return;
+    }
 
     if (_isSchedulingNotifications) {
       _scheduleAgain = true;
@@ -216,7 +224,7 @@ class _HomeScreenState extends State<HomeScreen>
   // =========================================================
 
   Future<void> _loadHijriDate() async {
-    if (_isLoadingHijriDate) return;
+    if (_isLoadingHijriDate || !mounted) return;
 
     final now = DateTime.now();
 
@@ -234,11 +242,9 @@ class _HomeScreenState extends State<HomeScreen>
 
     _isLoadingHijriDate = true;
 
-    if (mounted) {
-      setState(() {
-        _hijriDateText = 'جارٍ تحميل التاريخ الهجري...';
-      });
-    }
+    setState(() {
+      _hijriDateText = 'جارٍ تحميل التاريخ الهجري...';
+    });
 
     try {
       final dateString =
@@ -270,7 +276,6 @@ class _HomeScreenState extends State<HomeScreen>
 
       final day = hijri['day']?.toString();
       final year = hijri['year']?.toString();
-
       final monthData = hijri['month'];
 
       if (monthData is! Map) {
@@ -321,7 +326,6 @@ class _HomeScreenState extends State<HomeScreen>
     );
 
     _nextPrayerName = nextPrayer['name'] as String? ?? '';
-
     _nextPrayerTime = nextPrayer['time'] as DateTime?;
 
     _lastCalculatedDate = DateTime(
@@ -341,7 +345,12 @@ class _HomeScreenState extends State<HomeScreen>
         oldSettings.countryName != newSettings.countryName ||
         oldSettings.calculationMethod !=
             newSettings.calculationMethod ||
-        oldSettings.madhab != newSettings.madhab;
+        oldSettings.madhab != newSettings.madhab ||
+        oldSettings.approachNotificationsEnabled !=
+            newSettings.approachNotificationsEnabled ||
+        oldSettings.approachMinutes !=
+            newSettings.approachMinutes ||
+        oldSettings.approachSound != newSettings.approachSound;
   }
 
   // =========================================================
@@ -349,6 +358,8 @@ class _HomeScreenState extends State<HomeScreen>
   // =========================================================
 
   void _startCountdownTimer() {
+    _countdownTimer?.cancel();
+
     _countdownTimer = Timer.periodic(
       const Duration(seconds: 1),
       (_) {
@@ -399,7 +410,7 @@ class _HomeScreenState extends State<HomeScreen>
   // =========================================================
 
   Future<void> _updateLocation() async {
-    if (_isUpdatingLocation) return;
+    if (_isUpdatingLocation || !mounted) return;
 
     setState(() {
       _isUpdatingLocation = true;
@@ -421,7 +432,6 @@ class _HomeScreenState extends State<HomeScreen>
       if (!mounted) return;
 
       _settings = updatedSettings;
-
       _updatePrayerTimes();
 
       setState(() {
@@ -438,7 +448,6 @@ class _HomeScreenState extends State<HomeScreen>
       setState(() {
         _locationMessage =
             'تعذر تحديد الموقع. تحقق من إذن الموقع وحاول مرة أخرى.';
-
         _isUpdatingLocation = false;
       });
     }
@@ -452,9 +461,7 @@ class _HomeScreenState extends State<HomeScreen>
     if (time == null) return '--:--';
 
     final hour = time.hour % 12 == 0 ? 12 : time.hour % 12;
-
     final minute = time.minute.toString().padLeft(2, '0');
-
     final period = time.hour >= 12 ? 'م' : 'ص';
 
     return '$hour:$minute $period';
@@ -529,7 +536,6 @@ class _HomeScreenState extends State<HomeScreen>
       return yesterdaySchedule['العشاء'];
     } catch (error) {
       debugPrint('Previous prayer calculation error: $error');
-
       return null;
     }
   }
@@ -542,7 +548,6 @@ class _HomeScreenState extends State<HomeScreen>
     if (_nextPrayerTime == null) return 0;
 
     final now = DateTime.now();
-
     final previousPrayer = _getPreviousPrayerTime();
 
     if (previousPrayer == null) return 0;
@@ -618,7 +623,7 @@ class _HomeScreenState extends State<HomeScreen>
     Widget screen, {
     bool refreshSettingsOnReturn = false,
   }) async {
-    final result = await Navigator.push<bool>(
+    await Navigator.push<bool>(
       context,
       MaterialPageRoute(
         builder: (_) => screen,
@@ -627,7 +632,7 @@ class _HomeScreenState extends State<HomeScreen>
 
     if (!mounted) return;
 
-    if (refreshSettingsOnReturn && result == true) {
+    if (refreshSettingsOnReturn) {
       await _refreshSettings();
     }
   }
@@ -649,10 +654,13 @@ class _HomeScreenState extends State<HomeScreen>
       );
 
       _settings = updatedSettings;
-
       _updatePrayerTimes();
 
-      setState(() {});
+      setState(() {
+        if (changed) {
+          _locationMessage = 'تم تحديث الإعدادات ومواقيت الصلاة.';
+        }
+      });
 
       if (changed) {
         await _schedulePrayerNotifications();
@@ -741,9 +749,7 @@ class _HomeScreenState extends State<HomeScreen>
                     letterSpacing: 2.2,
                   ),
                 ),
-
                 const SizedBox(height: 5),
-
                 Row(
                   children: [
                     const Icon(
@@ -777,10 +783,7 @@ class _HomeScreenState extends State<HomeScreen>
                     ),
                   ],
                 ),
-
                 const SizedBox(height: 10),
-
-                // الساعة الحالية
                 Row(
                   children: [
                     const Icon(
@@ -802,10 +805,7 @@ class _HomeScreenState extends State<HomeScreen>
                     ),
                   ],
                 ),
-
                 const SizedBox(height: 5),
-
-                // التاريخ الميلادي
                 Row(
                   children: [
                     const Icon(
@@ -826,10 +826,7 @@ class _HomeScreenState extends State<HomeScreen>
                     ),
                   ],
                 ),
-
                 const SizedBox(height: 4),
-
-                // التاريخ الهجري
                 Row(
                   children: [
                     const Icon(
@@ -854,9 +851,7 @@ class _HomeScreenState extends State<HomeScreen>
               ],
             ),
           ),
-
           const SizedBox(width: 10),
-
           Container(
             decoration: BoxDecoration(
               color: _cardWhite,
@@ -913,7 +908,6 @@ class _HomeScreenState extends State<HomeScreen>
               painter: _MihrabPainter(),
             ),
           ),
-
           Positioned(
             top: 19,
             right: 24,
@@ -936,14 +930,11 @@ class _HomeScreenState extends State<HomeScreen>
               ],
             ),
           ),
-
           Positioned(
             top: 52,
             right: 24,
             child: Text(
-              _nextPrayerName.isEmpty
-                  ? 'غير متاح'
-                  : _nextPrayerName,
+              _nextPrayerName.isEmpty ? 'غير متاح' : _nextPrayerName,
               style: const TextStyle(
                 color: Color(0xFFFFF9F0),
                 fontSize: 29,
@@ -951,7 +942,6 @@ class _HomeScreenState extends State<HomeScreen>
               ),
             ),
           ),
-
           Positioned(
             top: 57,
             left: 24,
@@ -964,7 +954,6 @@ class _HomeScreenState extends State<HomeScreen>
               ),
             ),
           ),
-
           Positioned(
             top: 106,
             left: 0,
@@ -982,7 +971,6 @@ class _HomeScreenState extends State<HomeScreen>
               ),
             ),
           ),
-
           const Positioned(
             top: 165,
             left: 0,
@@ -996,7 +984,6 @@ class _HomeScreenState extends State<HomeScreen>
               ),
             ),
           ),
-
           Positioned(
             left: 24,
             right: 24,
@@ -1012,7 +999,6 @@ class _HomeScreenState extends State<HomeScreen>
               ),
             ),
           ),
-
           Positioned(
             left: 24,
             right: 24,
@@ -1048,7 +1034,6 @@ class _HomeScreenState extends State<HomeScreen>
 
   Widget _buildPrayerCard(String name) {
     final time = _prayerTimes[name];
-
     final isNext = name == _nextPrayerName;
 
     IconData icon;
@@ -1057,23 +1042,18 @@ class _HomeScreenState extends State<HomeScreen>
       case 'الفجر':
         icon = Icons.nightlight_round;
         break;
-
       case 'الشروق':
         icon = Icons.wb_sunny_outlined;
         break;
-
       case 'الظهر':
         icon = Icons.wb_sunny_rounded;
         break;
-
       case 'العصر':
         icon = Icons.wb_cloudy_outlined;
         break;
-
       case 'المغرب':
         icon = Icons.wb_twilight_rounded;
         break;
-
       default:
         icon = Icons.nights_stay_outlined;
     }
@@ -1162,9 +1142,7 @@ class _HomeScreenState extends State<HomeScreen>
               textDirection: TextDirection.rtl,
               child: ListView(
                 scrollDirection: Axis.horizontal,
-                children: _prayerNames
-                    .map(_buildPrayerCard)
-                    .toList(),
+                children: _prayerNames.map(_buildPrayerCard).toList(),
               ),
             ),
           ),
@@ -1252,7 +1230,6 @@ class _HomeScreenState extends State<HomeScreen>
         children: [
           _sectionTitle('رفيق يومك'),
           const SizedBox(height: 13),
-
           GridView.count(
             crossAxisCount: 2,
             shrinkWrap: true,
@@ -1269,7 +1246,6 @@ class _HomeScreenState extends State<HomeScreen>
                   _openScreen(const QuranScreen()),
                 ),
               ),
-
               _buildServiceCard(
                 title: 'الأذان',
                 subtitle: 'اختر صوت المؤذن',
@@ -1278,7 +1254,6 @@ class _HomeScreenState extends State<HomeScreen>
                   _openScreen(const AdhanScreen()),
                 ),
               ),
-
               _buildServiceCard(
                 title: 'الأذكار والسبحة',
                 subtitle: 'اجعل لسانك عامراً بالذكر',
@@ -1287,7 +1262,6 @@ class _HomeScreenState extends State<HomeScreen>
                   _openScreen(const AdhkarScreen()),
                 ),
               ),
-
               _buildServiceCard(
                 title: 'الأحاديث النبوية',
                 subtitle: 'من هدي النبي ﷺ',
@@ -1296,14 +1270,12 @@ class _HomeScreenState extends State<HomeScreen>
                   _openScreen(const HadithScreen()),
                 ),
               ),
-
               _buildServiceCard(
                 title: 'اتجاه القبلة',
                 subtitle: 'اعرف اتجاه الكعبة',
                 icon: Icons.explore_rounded,
                 onTap: _openQibla,
               ),
-
               _buildServiceCard(
                 title: 'الإعدادات',
                 subtitle: 'خصص تجربتك',
@@ -1359,9 +1331,7 @@ class _HomeScreenState extends State<HomeScreen>
               ),
             ],
           ),
-
           const SizedBox(height: 15),
-
           const Text(
             'فَإِنَّ مَعَ الْعُسْرِ يُسْرًا',
             textAlign: TextAlign.center,
@@ -1372,9 +1342,7 @@ class _HomeScreenState extends State<HomeScreen>
               height: 1.8,
             ),
           ),
-
           const SizedBox(height: 8),
-
           const Text(
             'سورة الشرح - الآية ٥',
             style: TextStyle(
@@ -1417,7 +1385,6 @@ class _HomeScreenState extends State<HomeScreen>
                 selected: true,
                 onTap: () {},
               ),
-
               _bottomItem(
                 icon: Icons.menu_book_rounded,
                 title: 'القرآن',
@@ -1425,7 +1392,6 @@ class _HomeScreenState extends State<HomeScreen>
                   _openScreen(const QuranScreen()),
                 ),
               ),
-
               _bottomItem(
                 icon: Icons.auto_awesome_rounded,
                 title: 'الأذكار',
@@ -1433,7 +1399,6 @@ class _HomeScreenState extends State<HomeScreen>
                   _openScreen(const AdhkarScreen()),
                 ),
               ),
-
               _bottomItem(
                 icon: Icons.explore_rounded,
                 title: 'القبلة',
@@ -1474,9 +1439,8 @@ class _HomeScreenState extends State<HomeScreen>
               style: TextStyle(
                 fontSize: 10,
                 color: selected ? _purple : _mutedText,
-                fontWeight: selected
-                    ? FontWeight.bold
-                    : FontWeight.normal,
+                fontWeight:
+                    selected ? FontWeight.bold : FontWeight.normal,
               ),
             ),
           ],
@@ -1506,7 +1470,6 @@ class _HomeScreenState extends State<HomeScreen>
       textDirection: TextDirection.rtl,
       child: Scaffold(
         backgroundColor: _background,
-
         body: RefreshIndicator(
           color: _purple,
           onRefresh: _refreshSettings,
@@ -1514,15 +1477,10 @@ class _HomeScreenState extends State<HomeScreen>
             physics: const AlwaysScrollableScrollPhysics(),
             children: [
               _buildHeader(),
-
               _buildNextPrayerCard(),
-
               _buildPrayerTimes(),
-
               _buildServices(),
-
               _buildAyahCard(),
-
               if (_locationMessage != null)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(
@@ -1543,7 +1501,6 @@ class _HomeScreenState extends State<HomeScreen>
             ],
           ),
         ),
-
         bottomNavigationBar: _buildBottomNavigation(),
       ),
     );
