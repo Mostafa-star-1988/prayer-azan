@@ -6,12 +6,14 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:adhan/adhan.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/prayer_settings.dart';
 import '../services/prayer_service.dart';
 import '../services/settings_service.dart';
 import '../services/location_service.dart';
 import '../services/notification_service.dart';
+import '../services/prayer_audio_scheduler.dart';
 
 import 'adhan_screen.dart';
 import 'adhkar_screen.dart';
@@ -59,6 +61,15 @@ class _HomeScreenState extends State<HomeScreen>
   bool _isRefreshingSettings = false;
   bool _isLoadingHijriDate = false;
 
+  // منع تكرار فحص الصوت أثناء وجود عملية تشغيل سابقة.
+  bool _isCheckingPrayerAudio = false;
+
+  // رقم صوت المؤذن المحفوظ.
+  int _selectedAdhanVoiceIndex = 0;
+
+  // تسجيل الصلوات التي بدأ تشغيل أذانها خلال جلسة التطبيق.
+  final Set<String> _audioTriggeredEvents = <String>{};
+
   String? _locationMessage;
 
   String _hijriDateText = 'جارٍ تحميل التاريخ الهجري...';
@@ -82,6 +93,25 @@ class _HomeScreenState extends State<HomeScreen>
     'العصر',
     'المغرب',
     'العشاء',
+  ];
+
+  static const Map<String, String> _prayerIds = {
+    'الفجر': 'fajr',
+    'الظهر': 'dhuhr',
+    'العصر': 'asr',
+    'المغرب': 'maghrib',
+    'العشاء': 'isha',
+  };
+
+  static const List<Map<String, String>> _adhanVoices = [
+    {
+      'name': 'محمد رفعت - الأول',
+      'file': 'audio/adhan_mohamed_refaat1.mp3',
+    },
+    {
+      'name': 'محمد رفعت - الثاني',
+      'file': 'audio/adhan_mohamed_refaat2.mp3',
+    },
   ];
 
   static const List<String> _arabicWeekdays = [
@@ -124,6 +154,10 @@ class _HomeScreenState extends State<HomeScreen>
     if (state == AppLifecycleState.resumed && !_isLoading) {
       unawaited(_refreshSettings());
       unawaited(_loadHijriDate());
+      unawaited(_loadAudioPreferences());
+
+      // إعادة فحص موعد الصلاة عند العودة للتطبيق.
+      unawaited(_checkAndPlayDuePrayerAudio());
     }
   }
 
@@ -145,6 +179,11 @@ class _HomeScreenState extends State<HomeScreen>
       if (!mounted) return;
 
       _settings = settings;
+
+      await _loadAudioPreferences();
+
+      if (!mounted) return;
+
       _updatePrayerTimes();
 
       setState(() {
@@ -153,6 +192,9 @@ class _HomeScreenState extends State<HomeScreen>
 
       unawaited(_loadHijriDate());
       unawaited(_initializeNotifications());
+
+      // فحص الصلاة الحالية بعد تحميل المواقيت.
+      unawaited(_checkAndPlayDuePrayerAudio());
     } catch (error) {
       debugPrint('Home initialization error: $error');
 
@@ -164,6 +206,111 @@ class _HomeScreenState extends State<HomeScreen>
       });
     }
   }
+
+  Future<void> _loadAudioPreferences() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+
+      if (!mounted) return;
+
+      final savedIndex =
+          preferences.getInt('adhan_voice_index') ?? 0;
+
+      setState(() {
+        _selectedAdhanVoiceIndex = savedIndex.clamp(
+          0,
+          _adhanVoices.length - 1,
+        );
+      });
+    } catch (error) {
+      debugPrint('Audio preferences error: $error');
+    }
+  }
+
+  // =========================================================
+  // AUTOMATIC PRAYER AUDIO
+  // =========================================================
+
+  Future<void> _checkAndPlayDuePrayerAudio() async {
+    if (!mounted ||
+        _isLoading ||
+        _isCheckingPrayerAudio ||
+        _prayerTimes.isEmpty) {
+      return;
+    }
+
+    _isCheckingPrayerAudio = true;
+
+    try {
+      final now = DateTime.now();
+
+      final voiceIndex = _selectedAdhanVoiceIndex.clamp(
+        0,
+        _adhanVoices.length - 1,
+      );
+
+      final selectedVoice = _adhanVoices[voiceIndex];
+      final adhanPath = selectedVoice['file']!;
+
+      for (final prayerName in _obligatoryPrayerNames) {
+        if (!mounted) return;
+
+        final prayerTime = _prayerTimes[prayerName];
+        final prayerId = _prayerIds[prayerName];
+
+        if (prayerTime == null || prayerId == null) {
+          continue;
+        }
+
+        final difference = now.difference(prayerTime);
+
+        // لا نشغل صلاة لم يحن موعدها بعد.
+        if (difference.isNegative) {
+          continue;
+        }
+
+        // لا نشغل أذاناً قديماً بعد مرور أكثر من دقيقتين.
+        if (difference > const Duration(minutes: 2)) {
+          continue;
+        }
+
+        final dateKey =
+            '${prayerTime.year.toString().padLeft(4, '0')}'
+            '${prayerTime.month.toString().padLeft(2, '0')}'
+            '${prayerTime.day.toString().padLeft(2, '0')}';
+
+        final eventKey = '${prayerId}_$dateKey';
+
+        if (_audioTriggeredEvents.contains(eventKey)) {
+          continue;
+        }
+
+        final played =
+            await PrayerAudioScheduler.instance.checkAndPlay(
+          prayerId: prayerId,
+          prayerTime: prayerTime,
+          adhanAssetPath: adhanPath,
+        );
+
+        if (played) {
+          _audioTriggeredEvents.add(eventKey);
+
+          debugPrint(
+            'PRAYER AZAN: Adhan started for $prayerName',
+          );
+        }
+      }
+    } catch (error, stackTrace) {
+      debugPrint('Prayer audio check error: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    } finally {
+      _isCheckingPrayerAudio = false;
+    }
+  }
+
+  // =========================================================
+  // NOTIFICATIONS
+  // =========================================================
 
   Future<void> _initializeNotifications() async {
     if (_notificationsInitialized || _isInitializingNotifications) {
@@ -180,7 +327,6 @@ class _HomeScreenState extends State<HomeScreen>
       _notificationsInitialized = true;
 
       // لا نطلب إذن الإشعارات تلقائياً عند كل تشغيل.
-      // طلب الإذن يتم من مسار الإعدادات المخصص لذلك.
       await _schedulePrayerNotifications();
     } catch (error) {
       debugPrint('Notification initialization error: $error');
@@ -365,6 +511,10 @@ class _HomeScreenState extends State<HomeScreen>
       (_) {
         if (!mounted || _isLoading) return;
 
+        // مهم: نفحص مواعيد الصلوات قبل تحديث الصلاة القادمة.
+        // لأن تحديثها أولاً قد يجعلنا نفقد لحظة دخول وقت الصلاة.
+        unawaited(_checkAndPlayDuePrayerAudio());
+
         final now = DateTime.now();
 
         final currentDate = DateTime(
@@ -387,6 +537,7 @@ class _HomeScreenState extends State<HomeScreen>
             _updatePrayerTimes();
 
             if (dateChanged) {
+              _audioTriggeredEvents.clear();
               unawaited(_schedulePrayerNotifications());
             }
           } catch (error) {
@@ -635,6 +786,9 @@ class _HomeScreenState extends State<HomeScreen>
     if (refreshSettingsOnReturn) {
       await _refreshSettings();
     }
+
+    // تحديث اختيار صوت المؤذن عند الرجوع من شاشة الأذان.
+    await _loadAudioPreferences();
   }
 
   Future<void> _refreshSettings() async {
@@ -662,9 +816,13 @@ class _HomeScreenState extends State<HomeScreen>
         }
       });
 
-      if (changed) {
+      // نجدد الإشعارات عند العودة للتطبيق حتى لو لم تتغير الإعدادات.
+      if (_notificationsInitialized) {
         await _schedulePrayerNotifications();
       }
+
+      // إعادة فحص الصوت بعد تحديث المواقيت.
+      await _checkAndPlayDuePrayerAudio();
     } catch (error) {
       debugPrint('Settings refresh error: $error');
 
