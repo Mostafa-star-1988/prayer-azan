@@ -5,6 +5,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/adhan_voices.dart';
 import '../services/quran_audio_handler.dart';
 
 class AdhanScreen extends StatefulWidget {
@@ -20,18 +21,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
   static const Color accentGold = Color(0xFFE5C891);
   static const Color backgroundIvory = Color(0xFFF8F5EF);
 
-  static const String _voicePreferenceKey = 'adhan_voice_index';
-
-  static const List<Map<String, String>> _voices = [
-    {
-      'name': 'محمد رفعت - الأول',
-      'file': 'assets/audio/adhan_mohamed_refaat1.mp3',
-    },
-    {
-      'name': 'محمد رفعت - الثاني',
-      'file': 'assets/audio/adhan_mohamed_refaat2.mp3',
-    },
-  ];
+  static const String _voicePreferenceKey = AdhanVoices.preferenceKey;
 
   int _selectedVoice = 0;
 
@@ -63,7 +53,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
 
       setState(() {
         _selectedVoice =
-            savedIndex >= 0 && savedIndex < _voices.length
+            savedIndex >= 0 && savedIndex < AdhanVoices.all.length
                 ? savedIndex
                 : 0;
         _isLoading = false;
@@ -114,7 +104,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
   }
 
   Future<void> _saveSelectedVoice(int index) async {
-    if (index < 0 || index >= _voices.length) return;
+    if (index < 0 || index >= AdhanVoices.all.length) return;
 
     setState(() {
       _selectedVoice = index;
@@ -145,11 +135,11 @@ class _AdhanScreenState extends State<AdhanScreen> {
     });
 
     try {
-      final voice = _voices[_selectedVoice];
+      final voice = AdhanVoices.atIndex(_selectedVoice);
 
       final item = MediaItem(
-        id: 'asset:${voice['file']}',
-        title: 'أذان ${voice['name']}',
+        id: 'asset:${voice.assetPath}',
+        title: 'أذان ${voice.name}',
         artist: 'PRAYER AZAN',
         album: 'معاينة الأذان',
         extras: const {
@@ -329,7 +319,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          ...List.generate(_voices.length, (index) {
+          ...List.generate(AdhanVoices.all.length, (index) {
             final selected = _selectedVoice == index;
 
             return RadioListTile<int>(
@@ -338,7 +328,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
               activeColor: primaryPurple,
               contentPadding: EdgeInsets.zero,
               title: Text(
-                _voices[index]['name']!,
+                AdhanVoices.all[index].name,
                 style: TextStyle(
                   color: primaryPurple,
                   fontWeight:
