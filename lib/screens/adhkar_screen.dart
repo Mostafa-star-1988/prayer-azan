@@ -14,9 +14,9 @@ class AdhkarScreen extends StatefulWidget {
 }
 
 class _AdhkarScreenState extends State<AdhkarScreen> {
-  static const Color _primaryGreen = Color(0xFF10533F);
-  static const Color _lightGreen = Color(0xFFEAF4EF);
-  static const Color _pageBackground = Color(0xFFF7F9F7);
+  static const Color _primaryGreen = Color(0xFF3A2543);
+  static const Color _lightGreen = Color(0xFFF0EAF2);
+  static const Color _pageBackground = Color(0xFFF8F5EF);
 
   final Map<String, int> _counts = <String, int>{};
 
