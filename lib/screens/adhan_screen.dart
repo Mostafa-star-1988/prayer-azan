@@ -1,12 +1,10 @@
-
 import 'dart:async';
 
+import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
-import 'package:audioplayers/audioplayers.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-import '../services/audio_service.dart';
-
-const Color _adhanGreen = Color(0xFF10533F);
+import '../services/quran_audio_handler.dart';
 
 class AdhanScreen extends StatefulWidget {
   const AdhanScreen({super.key});
@@ -16,372 +14,373 @@ class AdhanScreen extends StatefulWidget {
 }
 
 class _AdhanScreenState extends State<AdhanScreen> {
-  final AudioService audioService = AudioService();
+  static const Color primaryPurple = Color(0xFF3A2543);
+  static const Color lightPurple = Color(0xFF523559);
+  static const Color accentGold = Color(0xFFE5C891);
+  static const Color backgroundIvory = Color(0xFFF8F5EF);
 
-  int selectedVoice = 0;
-  bool isLoading = false;
-  bool isChangingVolume = false;
+  static const String _voicePreferenceKey = 'adhan_voice_index';
 
-  double volume = 1.0;
+  static const List<Map<String, String>> _voices = [
+    {
+      'name': 'محمد رفعت - الأول',
+      'file': 'assets/audio/adhan_mohamed_refaat1.mp3',
+    },
+    {
+      'name': 'محمد رفعت - الثاني',
+      'file': 'assets/audio/adhan_mohamed_refaat2.mp3',
+    },
+  ];
 
-  PlayerState playerState = PlayerState.stopped;
+  int _selectedVoice = 0;
+  bool _isPlaying = false;
+  bool _isLoading = true;
 
-  StreamSubscription<void>? completionSubscription;
-  StreamSubscription<PlayerState>? stateSubscription;
-
-  bool get isPlaying => playerState == PlayerState.playing;
-
-  bool get isPaused => playerState == PlayerState.paused;
+  StreamSubscription<PlaybackState>? _playbackSubscription;
 
   @override
   void initState() {
     super.initState();
 
-    playerState = audioService.playerState;
-
-    completionSubscription =
-        audioService.onPlayerComplete.listen((_) {
-      if (!mounted) return;
-
-      setState(() {
-        playerState = PlayerState.stopped;
-      });
-    });
-
-    stateSubscription =
-        audioService.onPlayerStateChanged.listen((state) {
-      if (!mounted) return;
-
-      setState(() {
-        playerState = state;
-      });
-    });
+    _loadPreferences();
+    _listenToPlayback();
   }
 
-  // تشغيل الأذان.
-  Future<void> playAdhan() async {
-    if (isLoading || isChangingVolume) return;
-
-    setState(() {
-      isLoading = true;
-    });
-
+  Future<void> _loadPreferences() async {
     try {
-      // تطبيق مستوى الصوت قبل بدء التشغيل.
-      await audioService.setVolume(volume);
+      final preferences = await SharedPreferences.getInstance();
 
-      await audioService.playAdhan(selectedVoice);
+      final savedIndex =
+          preferences.getInt(_voicePreferenceKey) ?? 0;
+
+      if (!mounted) return;
+
+      setState(() {
+        _selectedVoice =
+            savedIndex >= 0 && savedIndex < _voices.length
+                ? savedIndex
+                : 0;
+        _isLoading = false;
+      });
     } catch (error) {
-      if (mounted) {
-        _showMessage('تعذر تشغيل الأذان: $error');
-      }
-    } finally {
+      debugPrint('Adhan preferences error: $error');
+
       if (mounted) {
         setState(() {
-          isLoading = false;
+          _isLoading = false;
         });
       }
     }
   }
 
-  // إيقاف مؤقت.
-  Future<void> pauseAdhan() async {
-    if (isLoading) return;
+  void _listenToPlayback() {
+    _playbackSubscription =
+        QuranAudioHandler.instance.playbackState.listen((state) {
+      if (!mounted) return;
 
-    try {
-      await audioService.pause();
-    } catch (error) {
-      if (mounted) {
-        _showMessage('تعذر إيقاف الأذان مؤقتًا: $error');
-      }
-    }
+      final completed =
+          state.processingState == AudioProcessingState.completed;
+
+      setState(() {
+        _isPlaying = state.playing && !completed;
+      });
+    });
   }
 
-  // استكمال التشغيل.
-  Future<void> resumeAdhan() async {
-    if (isLoading) return;
+  Future<void> _saveSelectedVoice(int index) async {
+    if (index < 0 || index >= _voices.length) return;
 
-    try {
-      await audioService.resume();
-    } catch (error) {
-      if (mounted) {
-        _showMessage('تعذر استكمال الأذان: $error');
-      }
-    }
+    setState(() {
+      _selectedVoice = index;
+    });
+
+    final preferences = await SharedPreferences.getInstance();
+
+    await preferences.setInt(
+      _voicePreferenceKey,
+      index,
+    );
   }
 
-  // إيقاف الأذان بالكامل.
-  Future<void> stopAdhan() async {
-    if (isLoading) return;
+  Future<void> _playAdhanPreview() async {
+    if (_isLoading) return;
 
     try {
-      await audioService.stop();
+      final voice = _voices[_selectedVoice];
+
+      setState(() {
+        _isPlaying = true;
+      });
+
+      final item = MediaItem(
+        id: 'asset:${voice['file']}',
+        title: 'أذان ${voice['name']}',
+        artist: 'PRAYER AZAN',
+        album: 'معاينة الأذان',
+        extras: const {
+          'audio_type': 'adhan_preview',
+        },
+      );
+
+      // استخدام المشغل الموحد يوقف صوت القرآن السابق
+      // قبل بدء معاينة الأذان.
+      await QuranAudioHandler.instance.loadPlaylist(
+        items: [item],
+        initialIndex: 0,
+        autoPlay: true,
+      );
+    } catch (error) {
+      debugPrint('Adhan playback error: $error');
 
       if (!mounted) return;
 
       setState(() {
-        playerState = PlayerState.stopped;
+        _isPlaying = false;
       });
-    } catch (error) {
-      if (mounted) {
-        _showMessage('تعذر إيقاف الأذان: $error');
-      }
-    }
-  }
 
-  // تغيير صوت المؤذن.
-  void changeVoice(int? value) {
-    if (value == null ||
-        isLoading ||
-        isPlaying ||
-        isPaused) {
-      return;
-    }
-
-    if (value < 0 ||
-        value >= AudioService.adhanVoices.length) {
-      return;
-    }
-
-    setState(() {
-      selectedVoice = value;
-    });
-  }
-
-  // تغيير مستوى الصوت.
-  Future<void> changeVolume(double value) async {
-    if (!mounted || isChangingVolume) return;
-
-    setState(() {
-      volume = value;
-      isChangingVolume = true;
-    });
-
-    try {
-      await audioService.setVolume(value);
-    } catch (error) {
-      if (mounted) {
-        _showMessage('تعذر تغيير مستوى الصوت.');
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          isChangingVolume = false;
-        });
-      }
-    }
-  }
-
-  // عرض رسالة للمستخدم.
-  void _showMessage(String message) {
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          behavior: SnackBarBehavior.floating,
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تعذر تشغيل الأذان. تحقق من ملف الصوت.'),
         ),
       );
+    }
   }
 
-  // إغلاق مشغل الصوت بأمان.
-  Future<void> _disposeAudioService() async {
+  Future<void> _stopAudio() async {
     try {
-      await audioService.dispose();
+      await QuranAudioHandler.instance.stopAllAudio();
+
+      if (!mounted) return;
+
+      setState(() {
+        _isPlaying = false;
+      });
     } catch (error) {
-      debugPrint('Audio disposal error: $error');
+      debugPrint('Stop audio error: $error');
     }
   }
 
   @override
   void dispose() {
-    completionSubscription?.cancel();
-    stateSubscription?.cancel();
+    _playbackSubscription?.cancel();
 
-    // هذه الشاشة تملك نسخة مستقلة من AudioService.
-    // عند تحويل الخدمة إلى خدمة مشتركة للتشغيل التلقائي،
-    // يجب نقل مسؤولية التخلص منها إلى مستوى التطبيق.
-    unawaited(_disposeAudioService());
-
+    // لا نوقف المشغل هنا حتى لا يتوقف صوت مستمر
+    // لمجرد مغادرة الشاشة.
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final voices = AudioService.adhanVoices;
-
     return Scaffold(
+      backgroundColor: backgroundIvory,
       appBar: AppBar(
-        title: const Text('الأذان'),
+        title: const Text(
+          'إعدادات الأذان',
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        backgroundColor: primaryPurple,
+        foregroundColor: Colors.white,
         centerTitle: true,
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
+      body: _isLoading
+          ? const Center(
+              child: CircularProgressIndicator(
+                color: primaryPurple,
+              ),
+            )
+          : SafeArea(
+              child: ListView(
+                padding: const EdgeInsets.all(20),
+                children: [
+                  _buildHeader(),
+                  const SizedBox(height: 24),
+                  _buildVoiceSelection(),
+                  const SizedBox(height: 24),
+                  _buildPlaybackControls(),
+                  const SizedBox(height: 20),
+                  _buildInformation(),
+                ],
+              ),
+            ),
+    );
+  }
+
+  Widget _buildHeader() {
+    return Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [
+            primaryPurple,
+            lightPurple,
+          ],
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+        ),
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: const Column(
         children: [
-          const SizedBox(height: 15),
-
-          const Icon(
-            Icons.mosque,
-            size: 95,
-            color: _adhanGreen,
+          Icon(
+            Icons.mosque_rounded,
+            color: accentGold,
+            size: 48,
           ),
-
-          const SizedBox(height: 20),
-
-          const Text(
-            'الأذان بأصوات المؤذنين',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              color: _adhanGreen,
-            ),
-          ),
-
-          const SizedBox(height: 8),
-
+          SizedBox(height: 12),
           Text(
-            voices[selectedVoice]['name']!,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 17,
-              color: Colors.black54,
+            'الأذان',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 23,
+              fontWeight: FontWeight.bold,
             ),
           ),
-
-          const SizedBox(height: 25),
-
-          const Text(
-            'اختر صوت المؤذن',
+          SizedBox(height: 8),
+          Text(
+            'اختر صوت المؤذن المفضل لديك',
+            textAlign: TextAlign.center,
             style: TextStyle(
+              color: Colors.white70,
+              fontSize: 14,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVoiceSelection() {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: accentGold.withValues(alpha: 0.65),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'أصوات المؤذنين',
+            style: TextStyle(
+              color: primaryPurple,
               fontSize: 18,
               fontWeight: FontWeight.bold,
             ),
           ),
+          const SizedBox(height: 12),
+          ...List.generate(_voices.length, (index) {
+            final selected = _selectedVoice == index;
 
-          const SizedBox(height: 10),
-
-          ...List.generate(voices.length, (index) {
-            return Card(
-              child: RadioListTile<int>(
-                value: index,
-                groupValue: selectedVoice,
-                title: Text(voices[index]['name']!),
-                activeColor: _adhanGreen,
-                onChanged:
-                    (isPlaying || isPaused || isLoading)
-                        ? null
-                        : changeVoice,
+            return RadioListTile<int>(
+              value: index,
+              groupValue: _selectedVoice,
+              activeColor: primaryPurple,
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                _voices[index]['name']!,
+                style: TextStyle(
+                  color: primaryPurple,
+                  fontWeight:
+                      selected ? FontWeight.bold : FontWeight.normal,
+                ),
               ),
+              secondary: Icon(
+                Icons.volume_up_rounded,
+                color: selected ? accentGold : Colors.grey,
+              ),
+              onChanged: (value) {
+                if (value != null) {
+                  _saveSelectedVoice(value);
+                }
+              },
             );
           }),
+        ],
+      ),
+    );
+  }
 
-          const SizedBox(height: 20),
-
+  Widget _buildPlaybackControls() {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        children: [
           const Text(
-            'مستوى الصوت',
+            'معاينة صوت الأذان',
             style: TextStyle(
+              color: primaryPurple,
               fontSize: 17,
               fontWeight: FontWeight.bold,
             ),
           ),
-
+          const SizedBox(height: 18),
           Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.volume_down),
-              Expanded(
-                child: Slider(
-                  value: volume,
-                  min: 0,
-                  max: 1,
-                  activeColor: _adhanGreen,
-                  onChanged: changeVolume,
+              ElevatedButton.icon(
+                onPressed:
+                    _isPlaying ? _stopAudio : _playAdhanPreview,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: primaryPurple,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 25,
+                    vertical: 14,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                icon: Icon(
+                  _isPlaying
+                      ? Icons.stop_rounded
+                      : Icons.play_arrow_rounded,
+                ),
+                label: Text(
+                  _isPlaying ? 'إيقاف' : 'تشغيل الأذان',
                 ),
               ),
-              const Icon(Icons.volume_up),
             ],
           ),
+        ],
+      ),
+    );
+  }
 
-          Center(
+  Widget _buildInformation() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: accentGold.withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: const Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.info_outline_rounded,
+            color: primaryPurple,
+          ),
+          SizedBox(width: 10),
+          Expanded(
             child: Text(
-              '${(volume * 100).round()}%',
-              style: const TextStyle(
-                fontWeight: FontWeight.w600,
+              'يتم حفظ صوت المؤذن المختار لاستخدامه '
+              'في إعدادات الأذان القادمة.',
+              style: TextStyle(
+                color: primaryPurple,
+                height: 1.6,
               ),
             ),
           ),
-
-          const SizedBox(height: 15),
-
-          Center(
-            child: Text(
-              isLoading
-                  ? 'جارٍ تحميل الأذان...'
-                  : isPlaying
-                      ? 'الأذان يعمل الآن'
-                      : isPaused
-                          ? 'الأذان متوقف مؤقتًا'
-                          : 'جاهز للتشغيل',
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 20),
-
-          if (isLoading)
-            const Center(
-              child: CircularProgressIndicator(
-                color: _adhanGreen,
-              ),
-            )
-          else
-            Row(
-              children: [
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: isPlaying
-                        ? pauseAdhan
-                        : isPaused
-                            ? resumeAdhan
-                            : playAdhan,
-                    icon: Icon(
-                      isPlaying
-                          ? Icons.pause
-                          : Icons.play_arrow,
-                    ),
-                    label: Text(
-                      isPlaying
-                          ? 'إيقاف مؤقت'
-                          : isPaused
-                              ? 'استكمال'
-                              : 'تشغيل الأذان',
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _adhanGreen,
-                      foregroundColor: Colors.white,
-                      minimumSize: const Size(0, 55),
-                    ),
-                  ),
-                ),
-
-                const SizedBox(width: 10),
-
-                IconButton.filled(
-                  onPressed: stopAdhan,
-                  icon: const Icon(Icons.stop),
-                  style: IconButton.styleFrom(
-                    backgroundColor: Colors.red,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size(55, 55),
-                  ),
-                ),
-              ],
-            ),
         ],
       ),
     );
