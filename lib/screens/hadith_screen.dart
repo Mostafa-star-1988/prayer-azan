@@ -12,8 +12,8 @@ class HadithScreen extends StatefulWidget {
 }
 
 class _HadithScreenState extends State<HadithScreen> {
-  static const Color mainGreen = Color(0xFF10533F);
-  static const Color lightGreen = Color(0xFFE7F1EB);
+  static const Color mainGreen = Color(0xFF3A2543);
+  static const Color lightGreen = Color(0xFFF0EAF2);
 
   static const String _favoritesKey = 'hadith_favorites';
   static const String _favoritesV2Key = 'hadith_favorites_v2';
@@ -104,6 +104,78 @@ class _HadithScreenState extends State<HadithScreen> {
       'text': 'خيركم من تعلم القرآن وعلمه.',
       'source': 'صحيح البخاري 5027',
       'category': 'القرآن',
+    },
+    {
+      'id': 'hadith_013',
+      'text': 'لا ضرر ولا ضرار.',
+      'source': 'سنن ابن ماجه 2340؛ وله شواهد، وصححه عدد من أهل العلم',
+      'category': 'الأخلاق',
+    },
+    {
+      'id': 'hadith_014',
+      'text': 'الراحمون يرحمهم الرحمن، ارحموا من في الأرض يرحمكم من في السماء.',
+      'source': 'سنن الترمذي 1924؛ قال الترمذي: حسن صحيح',
+      'category': 'الأخلاق',
+    },
+    {
+      'id': 'hadith_015',
+      'text': 'اتق الله حيثما كنت، وأتبع السيئة الحسنة تمحها، وخالق الناس بخلق حسن.',
+      'source': 'سنن الترمذي 1987؛ قال الترمذي: حسن',
+      'category': 'الأخلاق',
+    },
+    {
+      'id': 'hadith_016',
+      'text': 'من كان في حاجة أخيه كان الله في حاجته.',
+      'source': 'صحيح البخاري 2442، وصحيح مسلم 2580 بلفظ الحديث المطوّل',
+      'category': 'التعاون',
+    },
+    {
+      'id': 'hadith_017',
+      'text': 'من غشنا فليس منا.',
+      'source': 'صحيح مسلم 102',
+      'category': 'الأخلاق',
+    },
+    {
+      'id': 'hadith_018',
+      'text': 'تبسمك في وجه أخيك لك صدقة.',
+      'source': 'سنن الترمذي 1956؛ قال الترمذي: حسن غريب',
+      'category': 'الأخلاق',
+    },
+    {
+      'id': 'hadith_019',
+      'text': 'إن الله كتب الإحسان على كل شيء.',
+      'source': 'صحيح مسلم 1955',
+      'category': 'الأخلاق',
+    },
+    {
+      'id': 'hadith_020',
+      'text': 'من يرد الله به خيرًا يفقهه في الدين.',
+      'source': 'صحيح البخاري 71، وصحيح مسلم 1037',
+      'category': 'العلم',
+    },
+    {
+      'id': 'hadith_021',
+      'text': 'خيركم خيركم لأهله، وأنا خيركم لأهلي.',
+      'source': 'سنن الترمذي 3895؛ قال الترمذي: حسن غريب صحيح',
+      'category': 'الأسرة',
+    },
+    {
+      'id': 'hadith_022',
+      'text': 'أحب الأعمال إلى الله أدومها وإن قل.',
+      'source': 'صحيح البخاري 6464، وصحيح مسلم 783',
+      'category': 'العبادات',
+    },
+    {
+      'id': 'hadith_024',
+      'text': 'من صلى علي صلاة صلى الله عليه بها عشرًا.',
+      'source': 'صحيح مسلم 408',
+      'category': 'الذكر',
+    },
+    {
+      'id': 'hadith_025',
+      'text': 'الدعاء هو العبادة.',
+      'source': 'سنن الترمذي 2969، وأبو داود 1479؛ حديث حسن صحيح',
+      'category': 'العبادات',
     },
     {
       'id': 'hadith_012',
