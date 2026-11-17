@@ -28,6 +28,8 @@ class _QuranScreenState extends State<QuranScreen> {
   final QuranDataService _quranDataService = QuranDataService.instance;
 
   List<dynamic> surahs = [];
+  final Set<int> _cachedSurahNumbers = {};
+  final Set<int> _downloadingSurahNumbers = {};
 
   bool loading = true;
   String? error;
@@ -118,6 +120,7 @@ class _QuranScreenState extends State<QuranScreen> {
         loading = false;
         error = null;
       });
+      await _refreshCachedSurahs();
 
       return true;
     } catch (e) {
@@ -131,6 +134,55 @@ class _QuranScreenState extends State<QuranScreen> {
       });
 
       return false;
+    }
+  }
+
+  Future<void> _refreshCachedSurahs() async {
+    try {
+      final cached = await _quranDataService.getCachedSurahNumbers();
+      if (!mounted) return;
+      setState(() {
+        _cachedSurahNumbers
+          ..clear()
+          ..addAll(cached);
+      });
+    } catch (e) {
+      debugPrint('Cached Quran list error: $e');
+    }
+  }
+
+  Future<void> _downloadSurahText(int number) async {
+    if (_cachedSurahNumbers.contains(number) ||
+        _downloadingSurahNumbers.contains(number)) {
+      return;
+    }
+
+    setState(() => _downloadingSurahNumbers.add(number));
+
+    try {
+      await _quranDataService.getSurahAyahs(number, 'ar.alafasy');
+      if (!mounted) return;
+
+      setState(() => _cachedSurahNumbers.add(number));
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تم حفظ نص السورة للقراءة دون إنترنت'),
+        ),
+      );
+    } catch (e) {
+      debugPrint('Quran text download error: $e');
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تعذر حفظ السورة. تحقق من اتصال الإنترنت وحاول مجددًا.'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _downloadingSurahNumbers.remove(number));
+      }
     }
   }
 
@@ -319,9 +371,51 @@ class _QuranScreenState extends State<QuranScreen> {
                                 '${surah['englishName']} • '
                                 '${surah['numberOfAyahs']} آية',
                               ),
-                              trailing: const Icon(
-                                Icons.arrow_forward_ios,
-                                color: _quranGold,
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (surah['number'] is int)
+                                    _downloadingSurahNumbers.contains(
+                                      surah['number'] as int,
+                                    )
+                                        ? const SizedBox(
+                                            width: 40,
+                                            height: 40,
+                                            child: Padding(
+                                              padding: EdgeInsets.all(10),
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                                color: _quranPurple,
+                                              ),
+                                            ),
+                                          )
+                                        : IconButton(
+                                            tooltip: _cachedSurahNumbers.contains(
+                                              surah['number'] as int,
+                                            )
+                                                ? 'نص السورة محفوظ دون إنترنت'
+                                                : 'حفظ نص السورة دون إنترنت',
+                                            onPressed: _cachedSurahNumbers.contains(
+                                              surah['number'] as int,
+                                            )
+                                                ? null
+                                                : () => _downloadSurahText(
+                                                      surah['number'] as int,
+                                                    ),
+                                            icon: Icon(
+                                              _cachedSurahNumbers.contains(
+                                                surah['number'] as int,
+                                              )
+                                                  ? Icons.cloud_done
+                                                  : Icons.download_for_offline_outlined,
+                                              color: _quranPurple,
+                                            ),
+                                          ),
+                                  const Icon(
+                                    Icons.arrow_forward_ios,
+                                    color: _quranGold,
+                                  ),
+                                ],
                               ),
                               onTap: () {
                                 final number = surah['number'];
