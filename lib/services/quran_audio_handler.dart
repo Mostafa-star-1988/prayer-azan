@@ -370,8 +370,19 @@ class QuranAudioHandler extends BaseAudioHandler
 
   @override
   Future<void> play() {
+    // just_audio's play() future completes when playback ends, not when
+    // playback starts. Never await it inside the serialized command queue:
+    // doing so can block stopAllAudio() behind a track that is still playing.
     return _serialize(() async {
-      await _player.play();
+      unawaited(
+        _player.play().catchError(
+          (Object error, StackTrace stackTrace) {
+            debugPrint('Audio playback command error: $error');
+            debugPrintStack(stackTrace: stackTrace);
+            _broadcastState();
+          },
+        ),
+      );
     });
   }
 
