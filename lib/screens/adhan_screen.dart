@@ -385,7 +385,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
               ElevatedButton.icon(
                 onPressed: busy
                     ? null
-                    : _isPlaying && _isAdhanPreview
+                    : _isAdhanPreview
                         ? _stopAudio
                         : _playAdhanPreview,
                 style: ElevatedButton.styleFrom(
@@ -411,14 +411,14 @@ class _AdhanScreenState extends State<AdhanScreen> {
                         ),
                       )
                     : Icon(
-                        _isPlaying && _isAdhanPreview
+                        _isAdhanPreview
                             ? Icons.stop_rounded
                             : Icons.play_arrow_rounded,
                       ),
                 label: Text(
                   busy
                       ? 'جارٍ التحميل'
-                      : _isPlaying && _isAdhanPreview
+                      : _isAdhanPreview
                           ? 'إيقاف'
                           : 'تشغيل الأذان',
                 ),
