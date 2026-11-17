@@ -10,18 +10,46 @@ class QuranAudioHandler extends BaseAudioHandler
 
   final AudioPlayer _player = AudioPlayer();
 
+  StreamSubscription<PlaybackEvent>? _playbackSubscription;
+  StreamSubscription<int?>? _indexSubscription;
+  StreamSubscription<PlayerState>? _playerStateSubscription;
+
+  bool _disposed = false;
+
   QuranAudioHandler() {
-    _player.playbackEventStream.listen(
+    _playbackSubscription =
+        _player.playbackEventStream.listen(
       (_) => _broadcastState(),
       onError: (Object error, StackTrace stackTrace) {
         _broadcastState();
       },
     );
 
-    _player.currentIndexStream.listen(_updateCurrentMediaItem);
+    _indexSubscription =
+        _player.currentIndexStream.listen(
+      _updateCurrentMediaItem,
+    );
+
+    _playerStateSubscription =
+        _player.playerStateStream.listen(
+      (_) => _broadcastState(),
+      onError: (Object error, StackTrace stackTrace) {
+        _broadcastState();
+      },
+    );
   }
 
   AudioPlayer get player => _player;
+
+  bool get isDisposed => _disposed;
+
+  void _checkNotDisposed() {
+    if (_disposed) {
+      throw StateError(
+        'QuranAudioHandler has already been disposed',
+      );
+    }
+  }
 
   Future<void> loadPlaylist({
     required List<MediaItem> items,
@@ -29,6 +57,8 @@ class QuranAudioHandler extends BaseAudioHandler
     Duration initialPosition = Duration.zero,
     bool autoPlay = true,
   }) async {
+    _checkNotDisposed();
+
     if (items.isEmpty) {
       throw ArgumentError('قائمة الآيات فارغة');
     }
@@ -37,15 +67,34 @@ class QuranAudioHandler extends BaseAudioHandler
       throw RangeError.index(initialIndex, items);
     }
 
-    final sources = items.map((item) {
-      final url = item.id;
+    if (initialPosition.isNegative) {
+      throw ArgumentError('موضع التشغيل غير صحيح');
+    }
+
+    final playlist = List<MediaItem>.unmodifiable(items);
+
+    final sources = playlist.map((item) {
+      final uri = Uri.tryParse(item.id);
+
+      if (uri == null ||
+          !uri.hasScheme ||
+          (uri.scheme != 'https' && uri.scheme != 'http')) {
+        throw FormatException(
+          'رابط الملف الصوتي غير صالح: ${item.id}',
+        );
+      }
+
       return AudioSource.uri(
-        Uri.parse(url),
+        uri,
         tag: item,
       );
     }).toList();
 
-    queue.add(items);
+    // استبدال القائمة القديمة بالقائمة الجديدة.
+    queue.add(playlist);
+
+    // إيقاف القائمة السابقة وتحميل القائمة الجديدة.
+    await _player.stop();
 
     await _player.setAudioSources(
       sources,
@@ -55,39 +104,70 @@ class QuranAudioHandler extends BaseAudioHandler
 
     await _updateCurrentMediaItem(initialIndex);
 
+    _broadcastState();
+
     if (autoPlay) {
-      unawaited(_player.play());
+      unawaited(_playSafely());
+    }
+  }
+
+  Future<void> _playSafely() async {
+    if (_disposed) return;
+
+    try {
+      await _player.play();
+    } catch (error) {
+      _broadcastState();
     }
   }
 
   Future<void> _updateCurrentMediaItem(int? index) async {
+    if (_disposed) return;
+
     final items = queue.value;
 
-    if (index == null || index < 0 || index >= items.length) {
+    if (index == null ||
+        index < 0 ||
+        index >= items.length) {
       return;
     }
 
     mediaItem.add(items[index]);
+
     _broadcastState();
   }
 
   void _broadcastState() {
+    if (_disposed) return;
+
     final processingState = switch (_player.processingState) {
-      ProcessingState.idle => AudioProcessingState.idle,
-      ProcessingState.loading => AudioProcessingState.loading,
-      ProcessingState.buffering => AudioProcessingState.buffering,
-      ProcessingState.ready => AudioProcessingState.ready,
-      ProcessingState.completed => AudioProcessingState.completed,
+      ProcessingState.idle =>
+        AudioProcessingState.idle,
+      ProcessingState.loading =>
+        AudioProcessingState.loading,
+      ProcessingState.buffering =>
+        AudioProcessingState.buffering,
+      ProcessingState.ready =>
+        AudioProcessingState.ready,
+      ProcessingState.completed =>
+        AudioProcessingState.completed,
     };
+
+    final controls = <MediaControl>[
+      if (_player.hasPrevious)
+        MediaControl.skipToPrevious,
+      if (_player.playing)
+        MediaControl.pause
+      else
+        MediaControl.play,
+      if (_player.hasNext)
+        MediaControl.skipToNext,
+      MediaControl.stop,
+    ];
 
     playbackState.add(
       PlaybackState(
-        controls: [
-          MediaControl.skipToPrevious,
-          if (_player.playing) MediaControl.pause else MediaControl.play,
-          MediaControl.skipToNext,
-          MediaControl.stop,
-        ],
+        controls: controls,
         systemActions: const {
           MediaAction.seek,
         },
@@ -103,24 +183,41 @@ class QuranAudioHandler extends BaseAudioHandler
   }
 
   @override
-  Future<void> play() => _player.play();
-
-  @override
-  Future<void> pause() => _player.pause();
-
-  @override
-  Future<void> stop() async {
-    await _player.stop();
-    await super.stop();
+  Future<void> play() async {
+    _checkNotDisposed();
+    await _player.play();
   }
 
   @override
-  Future<void> seek(Duration position) {
-    return _player.seek(position);
+  Future<void> pause() async {
+    _checkNotDisposed();
+    await _player.pause();
+  }
+
+  @override
+  Future<void> stop() async {
+    if (_disposed) return;
+
+    await _player.stop();
+
+    await super.stop();
+
+    _broadcastState();
+  }
+
+  @override
+  Future<void> seek(Duration position) async {
+    _checkNotDisposed();
+
+    if (position.isNegative) return;
+
+    await _player.seek(position);
   }
 
   @override
   Future<void> skipToNext() async {
+    _checkNotDisposed();
+
     if (_player.hasNext) {
       await _player.seekToNext();
     }
@@ -128,6 +225,8 @@ class QuranAudioHandler extends BaseAudioHandler
 
   @override
   Future<void> skipToPrevious() async {
+    _checkNotDisposed();
+
     if (_player.hasPrevious) {
       await _player.seekToPrevious();
     }
@@ -135,12 +234,27 @@ class QuranAudioHandler extends BaseAudioHandler
 
   @override
   Future<void> skipToQueueItem(int index) async {
-    if (index >= 0 && index < queue.value.length) {
-      await _player.seek(Duration.zero, index: index);
+    _checkNotDisposed();
+
+    if (index < 0 || index >= queue.value.length) {
+      return;
     }
+
+    await _player.seek(
+      Duration.zero,
+      index: index,
+    );
   }
 
   Future<void> disposePlayer() async {
+    if (_disposed) return;
+
+    _disposed = true;
+
+    await _playbackSubscription?.cancel();
+    await _indexSubscription?.cancel();
+    await _playerStateSubscription?.cancel();
+
     await _player.dispose();
   }
 }
