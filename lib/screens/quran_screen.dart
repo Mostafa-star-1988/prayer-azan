@@ -1251,8 +1251,16 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
           edition = previousEdition;
         });
 
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString(_savedReciterKey, previousEdition);
+        } catch (preferenceError) {
+          debugPrint('Quran reciter preference rollback error: $preferenceError');
+        }
+
         // إعادة تحميل القارئ السابق حتى تبقى البيانات متوافقة.
         await loadSurah();
+        await _refreshDownloadedSurahAudio();
 
         _showMessage('تعذر تحميل القارئ المختار');
         return;
