@@ -1,9 +1,11 @@
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:adhan/adhan.dart';
+import 'package:http/http.dart' as http;
 
 import '../models/prayer_settings.dart';
 import '../services/prayer_service.dart';
@@ -54,11 +56,15 @@ class _HomeScreenState extends State<HomeScreen>
   bool _isSchedulingNotifications = false;
   bool _scheduleAgain = false;
   bool _isRefreshingSettings = false;
+  bool _isLoadingHijriDate = false;
 
   String? _locationMessage;
 
+  String _hijriDateText = 'جارٍ تحميل التاريخ الهجري...';
+
   Timer? _countdownTimer;
   DateTime? _lastCalculatedDate;
+  DateTime? _lastHijriDateLoaded;
 
   static const List<String> _prayerNames = [
     'الفجر',
@@ -77,6 +83,31 @@ class _HomeScreenState extends State<HomeScreen>
     'العشاء',
   ];
 
+  static const List<String> _arabicWeekdays = [
+    'الاثنين',
+    'الثلاثاء',
+    'الأربعاء',
+    'الخميس',
+    'الجمعة',
+    'السبت',
+    'الأحد',
+  ];
+
+  static const List<String> _arabicMonths = [
+    'يناير',
+    'فبراير',
+    'مارس',
+    'أبريل',
+    'مايو',
+    'يونيو',
+    'يوليو',
+    'أغسطس',
+    'سبتمبر',
+    'أكتوبر',
+    'نوفمبر',
+    'ديسمبر',
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -91,6 +122,7 @@ class _HomeScreenState extends State<HomeScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && !_isLoading) {
       unawaited(_refreshSettings());
+      unawaited(_loadHijriDate());
     }
   }
 
@@ -120,6 +152,8 @@ class _HomeScreenState extends State<HomeScreen>
       setState(() {
         _isLoading = false;
       });
+
+      unawaited(_loadHijriDate());
 
       await _initializeNotifications();
     } catch (error) {
@@ -174,6 +208,97 @@ class _HomeScreenState extends State<HomeScreen>
       debugPrint('Notification scheduling error: $error');
     } finally {
       _isSchedulingNotifications = false;
+    }
+  }
+
+  // =========================================================
+  // HIJRI DATE
+  // =========================================================
+
+  Future<void> _loadHijriDate() async {
+    if (_isLoadingHijriDate) return;
+
+    final now = DateTime.now();
+
+    final today = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    );
+
+    if (_lastHijriDateLoaded == today &&
+        _hijriDateText != 'جارٍ تحميل التاريخ الهجري...' &&
+        _hijriDateText != 'التاريخ الهجري غير متاح') {
+      return;
+    }
+
+    _isLoadingHijriDate = true;
+
+    if (mounted) {
+      setState(() {
+        _hijriDateText = 'جارٍ تحميل التاريخ الهجري...';
+      });
+    }
+
+    try {
+      final dateString =
+          '${now.day.toString().padLeft(2, '0')}-'
+          '${now.month.toString().padLeft(2, '0')}-'
+          '${now.year}';
+
+      final uri = Uri.parse(
+        'https://api.aladhan.com/v1/gToH/$dateString',
+      );
+
+      final response = await http
+          .get(uri)
+          .timeout(const Duration(seconds: 15));
+
+      if (response.statusCode != 200) {
+        throw Exception('تعذر الحصول على التاريخ الهجري');
+      }
+
+      final decoded = jsonDecode(response.body);
+
+      if (decoded is! Map ||
+          decoded['data'] is! Map ||
+          decoded['data']['hijri'] is! Map) {
+        throw Exception('بيانات التاريخ الهجري غير صالحة');
+      }
+
+      final hijri = decoded['data']['hijri'] as Map;
+
+      final day = hijri['day']?.toString();
+      final year = hijri['year']?.toString();
+
+      final monthData = hijri['month'];
+
+      if (monthData is! Map) {
+        throw Exception('اسم الشهر الهجري غير متاح');
+      }
+
+      final monthName = monthData['ar']?.toString();
+
+      if (day == null || year == null || monthName == null) {
+        throw Exception('بيانات التاريخ الهجري ناقصة');
+      }
+
+      if (!mounted) return;
+
+      setState(() {
+        _hijriDateText = '$day $monthName $year هـ';
+        _lastHijriDateLoaded = today;
+      });
+    } catch (error) {
+      debugPrint('Hijri date error: $error');
+
+      if (!mounted) return;
+
+      setState(() {
+        _hijriDateText = 'التاريخ الهجري غير متاح';
+      });
+    } finally {
+      _isLoadingHijriDate = false;
     }
   }
 
@@ -239,6 +364,9 @@ class _HomeScreenState extends State<HomeScreen>
         final dateChanged = _lastCalculatedDate == null ||
             currentDate != _lastCalculatedDate;
 
+        final hijriDateChanged = _lastHijriDateLoaded == null ||
+            currentDate != _lastHijriDateLoaded;
+
         final nextPrayerPassed = _nextPrayerTime != null &&
             !now.isBefore(_nextPrayerTime!);
 
@@ -252,6 +380,10 @@ class _HomeScreenState extends State<HomeScreen>
           } catch (error) {
             debugPrint('Prayer time update error: $error');
           }
+        }
+
+        if (hijriDateChanged && !_isLoadingHijriDate) {
+          unawaited(_loadHijriDate());
         }
 
         if (mounted) {
@@ -312,7 +444,7 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   // =========================================================
-  // TIME FORMATTING
+  // DATE AND TIME FORMATTING
   // =========================================================
 
   String _formatTime(DateTime? time) {
@@ -325,6 +457,19 @@ class _HomeScreenState extends State<HomeScreen>
     final period = time.hour >= 12 ? 'م' : 'ص';
 
     return '$hour:$minute $period';
+  }
+
+  String _formatCurrentTime() {
+    return _formatTime(DateTime.now());
+  }
+
+  String _formatGregorianDate() {
+    final now = DateTime.now();
+
+    final weekday = _arabicWeekdays[now.weekday - 1];
+    final month = _arabicMonths[now.month - 1];
+
+    return '$weekday، ${now.day} $month ${now.year}';
   }
 
   String _formatCountdown() {
@@ -367,7 +512,6 @@ class _HomeScreenState extends State<HomeScreen>
       return previousTimes.last;
     }
 
-    // قبل فجر اليوم، الصلاة السابقة هي عشاء الأمس.
     try {
       final yesterday = DateTime(
         now.year,
@@ -581,53 +725,136 @@ class _HomeScreenState extends State<HomeScreen>
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 18),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'PRAYER AZAN',
-                style: TextStyle(
-                  color: _darkText,
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 2.2,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'PRAYER AZAN',
+                  style: TextStyle(
+                    color: _darkText,
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 2.2,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 5),
-              Row(
-                children: [
-                  const Icon(
-                    Icons.location_on_outlined,
-                    size: 15,
-                    color: _mutedText,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    location.isEmpty ? 'حدد موقعك' : location,
-                    style: const TextStyle(
-                      color: _mutedText,
-                      fontSize: 12,
-                    ),
-                  ),
-                  const SizedBox(width: 5),
-                  InkWell(
-                    onTap: _isUpdatingLocation
-                        ? null
-                        : _updateLocation,
-                    child: Icon(
-                      _isUpdatingLocation
-                          ? Icons.hourglass_top
-                          : Icons.refresh,
+
+                const SizedBox(height: 5),
+
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.location_on_outlined,
                       size: 15,
+                      color: _mutedText,
+                    ),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        location.isEmpty ? 'حدد موقعك' : location,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: _mutedText,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    InkWell(
+                      onTap: _isUpdatingLocation
+                          ? null
+                          : _updateLocation,
+                      child: Icon(
+                        _isUpdatingLocation
+                            ? Icons.hourglass_top
+                            : Icons.refresh,
+                        size: 15,
+                        color: _purple,
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 10),
+
+                // الساعة الحالية
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.access_time_rounded,
+                      size: 16,
                       color: _purple,
                     ),
-                  ),
-                ],
-              ),
-            ],
+                    const SizedBox(width: 6),
+                    Text(
+                      _formatCurrentTime(),
+                      style: const TextStyle(
+                        color: _purple,
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                        fontFeatures: [
+                          FontFeature.tabularFigures(),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 5),
+
+                // التاريخ الميلادي والهجري
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.calendar_month_outlined,
+                      size: 14,
+                      color: _mutedText,
+                    ),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        _formatGregorianDate(),
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: _mutedText,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 4),
+
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.nights_stay_outlined,
+                      size: 14,
+                      color: _purple,
+                    ),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        _hijriDateText,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: _purple,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-          const Spacer(),
+
+          const SizedBox(width: 10),
+
           Container(
             decoration: BoxDecoration(
               color: _cardWhite,
