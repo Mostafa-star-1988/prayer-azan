@@ -16,7 +16,7 @@ class NotificationService {
   bool _initialized = false;
   Future<void>? _initializing;
 
-  // يمنع تداخل عمليات الجدولة.
+  // تنظيم عمليات الجدولة ومنع تداخلها.
   Future<void> _scheduleQueue = Future<void>.value();
 
   static const List<String> _prayerNames = [
@@ -30,39 +30,46 @@ class NotificationService {
   static const int _notificationIdBase = 1000;
   static const int _approachNotificationIdBase = 2000000;
 
-  // 6 أيام × 5 صلوات × إشعارين = 60 إشعارًا كحد أقصى.
-  // مناسب لحد إشعارات iOS المعلّقة.
+  // 6 أيام × 5 صلوات × إشعارين = 60 إشعاراً.
+  // نترك مساحة إضافية لحد iOS للإشعارات المعلقة.
   static const int _daysToSchedule = 6;
 
   static const String _channelId = 'prayer_notifications';
   static const String _channelName = 'إشعارات الصلاة';
 
+  // =========================================================
+  // INITIALIZATION
+  // =========================================================
+
   Future<void> initialize() async {
     if (_initialized) return;
 
-    if (_initializing != null) {
-      await _initializing;
+    final existingInitialization = _initializing;
+
+    if (existingInitialization != null) {
+      await existingInitialization;
       return;
     }
 
-    _initializing = _initializeInternal();
+    final initialization = _initializeInternal();
+    _initializing = initialization;
 
     try {
-      await _initializing;
+      await initialization;
     } finally {
-      _initializing = null;
+      if (identical(_initializing, initialization)) {
+        _initializing = null;
+      }
     }
   }
 
   Future<void> _initializeInternal() async {
     tz_data.initializeTimeZones();
 
-    // لا نستخدم UTC تلقائيًا عند فشل تحديد المنطقة الزمنية،
-    // لأن ذلك قد يؤدي إلى إرسال الإشعارات في أوقات خاطئة.
-    final String timeZoneName;
-
     try {
-      timeZoneName = await FlutterTimezone.getLocalTimezone();
+      final String timeZoneName =
+          await FlutterTimezone.getLocalTimezone();
+
       final location = tz.getLocation(timeZoneName);
       tz.setLocalLocation(location);
     } catch (error) {
@@ -97,7 +104,12 @@ class NotificationService {
     }
   }
 
-  // طلب الأذونات عند الحاجة فقط، مثل صفحة الإعدادات.
+  // =========================================================
+  // PERMISSIONS
+  // =========================================================
+
+  // لا يتم طلب الإذن تلقائياً عند فتح التطبيق.
+  // يستدعى هذا الأسلوب من صفحة الإعدادات فقط.
   Future<void> requestPermissions() async {
     await _ensureInitialized();
 
@@ -118,44 +130,78 @@ class NotificationService {
     await android?.requestNotificationsPermission();
   }
 
-  // جدولة الإشعارات مع منع تداخل عمليات الجدولة.
+  // =========================================================
+  // SCHEDULING QUEUE
+  // =========================================================
+
   Future<void> schedulePrayerNotifications({
     required PrayerSettings settings,
   }) async {
     final operation = _scheduleQueue.then((_) async {
       await _ensureInitialized();
 
-      await _cancelPrayerNotifications();
-
-      final now = DateTime.now();
-
-      for (int day = 0; day < _daysToSchedule; day++) {
-        final date = DateTime(
-          now.year,
-          now.month,
-          now.day + day,
-        );
-
-        final prayers = _prayerService.getPrayerSchedule(
-          settings: settings,
-          date: date,
-        );
-
-        await _scheduleDay(
-          prayers: prayers,
-          date: date,
-          settings: settings,
-        );
-      }
+      await _replacePrayerNotifications(settings);
     });
 
-    // لا نسمح لفشل عملية سابقة بإيقاف طابور الجدولة نهائيًا.
-    _scheduleQueue = operation.catchError((Object error) {
-      // الخطأ سيصل إلى مستدعي العملية الأصلية.
-    });
+    // لا تسمح لفشل عملية سابقة بتعطيل عمليات الجدولة القادمة.
+    _scheduleQueue = operation.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stackTrace) {
+        // الخطأ يصل إلى مستدعي العملية الأصلية.
+      },
+    );
 
     return operation;
   }
+
+  // =========================================================
+  // REPLACE SCHEDULE
+  // =========================================================
+
+  Future<void> _replacePrayerNotifications(
+    PrayerSettings settings,
+  ) async {
+    final now = DateTime.now();
+
+    // نحسب الجدول الجديد قبل إلغاء الجدول القديم.
+    final scheduledDays = <_ScheduledPrayerDay>[];
+
+    for (int day = 0; day < _daysToSchedule; day++) {
+      final date = DateTime(
+        now.year,
+        now.month,
+        now.day + day,
+      );
+
+      final prayers = _prayerService.getPrayerSchedule(
+        settings: settings,
+        date: date,
+      );
+
+      scheduledDays.add(
+        _ScheduledPrayerDay(
+          date: date,
+          prayers: prayers,
+        ),
+      );
+    }
+
+    // إلغاء الإشعارات القديمة التابعة لهذا التطبيق.
+    await _cancelPrayerNotifications();
+
+    // إنشاء الجدول الجديد.
+    for (final day in scheduledDays) {
+      await _scheduleDay(
+        prayers: day.prayers,
+        date: day.date,
+        settings: settings,
+      );
+    }
+  }
+
+  // =========================================================
+  // CANCEL OLD NOTIFICATIONS
+  // =========================================================
 
   Future<void> _cancelPrayerNotifications() async {
     final pending =
@@ -170,11 +216,15 @@ class NotificationService {
       }
     }
 
-    // إلغاء الإشعارات القديمة من الإصدارات السابقة.
+    // إلغاء المعرفات القديمة من الإصدارات السابقة.
     for (int id = 1; id <= 10; id++) {
       await _notifications.cancel(id);
     }
   }
+
+  // =========================================================
+  // NOTIFICATION DETAILS
+  // =========================================================
 
   NotificationDetails _notificationDetails({
     bool approach = false,
@@ -213,6 +263,10 @@ class NotificationService {
     );
   }
 
+  // =========================================================
+  // SCHEDULE ONE DAY
+  // =========================================================
+
   Future<void> _scheduleDay({
     required Map<String, DateTime> prayers,
     required DateTime date,
@@ -234,6 +288,7 @@ class NotificationService {
 
     for (int i = 0; i < _prayerNames.length; i++) {
       final originalPrayerName = _prayerNames[i];
+
       final prayerTime = prayers[originalPrayerName];
 
       if (prayerTime == null) continue;
@@ -248,7 +303,10 @@ class NotificationService {
         tz.local,
       );
 
-      // إشعار موعد الصلاة الفعلي.
+      // -----------------------------------------------------
+      // PRAYER NOTIFICATION
+      // -----------------------------------------------------
+
       if (scheduledTime.isAfter(now)) {
         final prayerId =
             _notificationIdBase + dateNumber * 10 + i;
@@ -267,7 +325,10 @@ class NotificationService {
         );
       }
 
-      // لا ننشئ تنبيه الاقتراب إذا كان مغلقًا.
+      // -----------------------------------------------------
+      // APPROACH NOTIFICATION
+      // -----------------------------------------------------
+
       if (!settings.approachNotificationsEnabled) {
         continue;
       }
@@ -294,7 +355,7 @@ class NotificationService {
         approachId,
         approachTitle,
         'باقي $approachMinutes دقيقة على الصلاة',
-        tz.TZDateTime.from(approachTime, tz.local),
+        approachTime,
         _notificationDetails(
           approach: true,
           playSound: playSound,
@@ -308,6 +369,10 @@ class NotificationService {
     }
   }
 
+  // =========================================================
+  // SHOW IMMEDIATE NOTIFICATION
+  // =========================================================
+
   Future<void> showPrayerNotification({
     required int id,
     required String prayerName,
@@ -319,11 +384,30 @@ class NotificationService {
       'حان موعد صلاة $prayerName',
       'حافظ على صلاتك',
       _notificationDetails(),
+      payload: 'prayer:manual:$prayerName',
     );
   }
+
+  // =========================================================
+  // CANCEL ALL
+  // =========================================================
 
   Future<void> cancelAllNotifications() async {
     await _ensureInitialized();
     await _notifications.cancelAll();
   }
+}
+
+// =============================================================
+// INTERNAL SCHEDULE MODEL
+// =============================================================
+
+class _ScheduledPrayerDay {
+  final DateTime date;
+  final Map<String, DateTime> prayers;
+
+  const _ScheduledPrayerDay({
+    required this.date,
+    required this.prayers,
+  });
 }
