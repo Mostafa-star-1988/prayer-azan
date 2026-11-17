@@ -1,23 +1,57 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:path_provider/path_provider.dart';
 
-/// Loads Quran text from AlQuran Cloud and keeps a local copy
+/// Loads Quran text from AlQuran Cloud and keeps a local file copy
 /// so previously opened Quran content remains available offline.
 class QuranDataService {
-  QuranDataService({http.Client? client}) : _client = client ?? http.Client();
+  QuranDataService({
+    http.Client? client,
+    Directory? cacheDirectory,
+  })  : _client = client ?? http.Client(),
+        _providedCacheDirectory = cacheDirectory;
 
   static final QuranDataService instance = QuranDataService();
 
-  static const String _surahListCacheKey = 'quran_cache_surah_list_v1';
   static const Duration _requestTimeout = Duration(seconds: 20);
 
   final http.Client _client;
+  final Directory? _providedCacheDirectory;
+
+  Future<Directory> _getCacheDirectory() async {
+    final base = _providedCacheDirectory ??
+        await getApplicationSupportDirectory();
+    final directory = Directory('${base.path}/quran_cache');
+    if (!await directory.exists()) {
+      await directory.create(recursive: true);
+    }
+    return directory;
+  }
+
+  Future<File> _cacheFile(String fileName) async {
+    final directory = await _getCacheDirectory();
+    return File('${directory.path}/$fileName');
+  }
+
+  Future<void> _writeCache(File file, Object data) async {
+    final temporary = File('${file.path}.tmp');
+    await temporary.writeAsString(jsonEncode(data), flush: true);
+    if (await file.exists()) {
+      await file.delete();
+    }
+    await temporary.rename(file.path);
+  }
+
+  Future<dynamic> _readCache(File file) async {
+    if (!await file.exists()) return null;
+    return jsonDecode(await file.readAsString());
+  }
 
   Future<List<Map<String, dynamic>>> getSurahList() async {
-    final prefs = await SharedPreferences.getInstance();
+    final cache = await _cacheFile('surah_list.json');
 
     try {
       final response = await _client
@@ -38,15 +72,14 @@ class QuranDataService {
         throw const FormatException('قائمة السور غير مكتملة');
       }
 
-      await prefs.setString(_surahListCacheKey, jsonEncode(surahs));
+      await _writeCache(cache, surahs);
       return surahs;
     } catch (error) {
       debugPrint('Quran surah list network/cache fallback: $error');
-      final cached = prefs.getString(_surahListCacheKey);
+      final cached = await _readCache(cache);
       if (cached == null) rethrow;
 
-      final decoded = jsonDecode(cached);
-      final surahs = _toMapList(decoded);
+      final surahs = _toMapList(cached);
       if (surahs.length != 114) {
         throw const FormatException('النسخة المحفوظة من قائمة السور غير مكتملة');
       }
@@ -61,12 +94,11 @@ class QuranDataService {
     if (surahNumber < 1 || surahNumber > 114) {
       throw ArgumentError.value(surahNumber, 'surahNumber');
     }
-    if (edition.trim().isEmpty) {
+    if (!RegExp(r'^[a-zA-Z0-9._-]+$').hasMatch(edition)) {
       throw ArgumentError.value(edition, 'edition');
     }
 
-    final prefs = await SharedPreferences.getInstance();
-    final cacheKey = 'quran_cache_surah_${surahNumber}_${edition}_v1';
+    final cache = await _cacheFile('surah_${surahNumber}_${edition}.json');
 
     try {
       final uri = Uri.https(
@@ -91,14 +123,14 @@ class QuranDataService {
         throw const FormatException('السورة المحملة لا تحتوي على آيات');
       }
 
-      await prefs.setString(cacheKey, jsonEncode(ayahs));
+      await _writeCache(cache, ayahs);
       return ayahs;
     } catch (error) {
       debugPrint('Quran surah $surahNumber network/cache fallback: $error');
-      final cached = prefs.getString(cacheKey);
+      final cached = await _readCache(cache);
       if (cached == null) rethrow;
 
-      final ayahs = _toMapList(jsonDecode(cached));
+      final ayahs = _toMapList(cached);
       if (ayahs.isEmpty) {
         throw const FormatException('النسخة المحفوظة من السورة فارغة');
       }
@@ -121,16 +153,9 @@ class QuranDataService {
 
   @visibleForTesting
   Future<void> clearCache() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_surahListCacheKey);
-    for (var number = 1; number <= 114; number++) {
-      for (final edition in const [
-        'ar.alafasy',
-        'ar.husary',
-        'ar.abdulbasitmurattal',
-      ]) {
-        await prefs.remove('quran_cache_surah_${number}_${edition}_v1');
-      }
+    final directory = await _getCacheDirectory();
+    if (await directory.exists()) {
+      await directory.delete(recursive: true);
     }
   }
 }
