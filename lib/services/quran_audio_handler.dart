@@ -17,7 +17,6 @@ class QuranAudioHandler extends BaseAudioHandler
   StreamSubscription<Duration?>? _durationSubscription;
 
   bool _disposed = false;
-  bool _isLoadingPlaylist = false;
 
   Future<void> _operation = Future<void>.value();
 
@@ -60,13 +59,16 @@ class QuranAudioHandler extends BaseAudioHandler
   }
 
   // --------------------------------------------------
-  // تسلسل عمليات تحميل وتفريغ قوائم التشغيل
+  // تنظيم العمليات المتتابعة
   // --------------------------------------------------
 
   Future<T> _serialize<T>(
     Future<T> Function() action,
   ) {
-    final result = _operation.then((_) => action());
+    final result = _operation.then((_) {
+      _checkDisposed();
+      return action();
+    });
 
     _operation = result.then<void>(
       (_) {},
@@ -91,80 +93,52 @@ class QuranAudioHandler extends BaseAudioHandler
     _checkDisposed();
 
     if (items.isEmpty) {
-      throw ArgumentError('قائمة التشغيل فارغة');
+      return Future.error(
+        ArgumentError('قائمة التشغيل فارغة'),
+      );
     }
 
     if (initialIndex < 0 || initialIndex >= items.length) {
-      throw ArgumentError('رقم المقطع غير صحيح');
+      return Future.error(
+        ArgumentError('رقم المقطع غير صحيح'),
+      );
     }
 
     if (initialPosition.isNegative) {
-      throw ArgumentError('موضع التشغيل غير صحيح');
+      return Future.error(
+        ArgumentError('موضع التشغيل غير صحيح'),
+      );
     }
 
     final playlist = List<MediaItem>.unmodifiable(items);
 
     return _serialize(() async {
-      _checkDisposed();
+      final sources = playlist
+          .map(_createAudioSource)
+          .toList(growable: false);
 
-      if (_isLoadingPlaylist) {
-        throw StateError('هناك قائمة تشغيل قيد التحميل');
-      }
+      // إيقاف الصوت السابق قبل تحميل الصوت الجديد.
+      await _player.stop();
 
-      _isLoadingPlaylist = true;
+      mediaItem.add(null);
+      queue.add(const <MediaItem>[]);
 
-      try {
-        final sources = playlist
-            .map(_createAudioSource)
-            .toList(growable: false);
+      await _player.setAudioSources(
+        sources,
+        initialIndex: initialIndex,
+        initialPosition: initialPosition,
+      );
 
-        // إيقاف الصوت السابق قبل تحميل القائمة الجديدة.
-        await _player.stop();
+      queue.add(playlist);
 
-        // إزالة معلومات القائمة السابقة.
-        mediaItem.add(null);
-        queue.add(const <MediaItem>[]);
+      _updateCurrentMediaItem(_player.currentIndex);
+      _broadcastState();
 
-        await _player.setAudioSources(
-          sources,
-          initialIndex: initialIndex,
-          initialPosition: initialPosition,
-        );
-
-        queue.add(playlist);
-
-        _updateCurrentMediaItem(initialIndex);
-        _broadcastState();
-
-        if (autoPlay) {
-          // يبدأ التشغيل دون انتظار نهاية الملف الصوتي.
-          unawaited(_startPlayback());
-        }
-      } catch (error, stackTrace) {
-        debugPrint('Playlist loading error: $error');
-        debugPrintStack(stackTrace: stackTrace);
-        rethrow;
-      } finally {
-        _isLoadingPlaylist = false;
+      // انتظار اكتمال بدء التشغيل يمنع سباق العمليات.
+      if (autoPlay) {
+        await _player.play();
       }
     });
-  }
-
-  // --------------------------------------------------
-  // بدء التشغيل
-  // --------------------------------------------------
-
-  Future<void> _startPlayback() async {
-    if (_disposed) return;
-
-    try {
-      await _player.play();
-    } catch (error, stackTrace) {
-      debugPrint('Audio playback error: $error');
-      debugPrintStack(stackTrace: stackTrace);
-
-      _broadcastState();
-    }
   }
 
   // --------------------------------------------------
@@ -201,7 +175,7 @@ class QuranAudioHandler extends BaseAudioHandler
   }
 
   // --------------------------------------------------
-  // تشغيل الأذان ثم الدعاء
+  // تشغيل الأذان ثم دعاء الشيخ الشعراوي
   // --------------------------------------------------
 
   Future<void> playPrayerAudio({
@@ -279,6 +253,9 @@ class QuranAudioHandler extends BaseAudioHandler
     if (index == null ||
         index < 0 ||
         index >= items.length) {
+      if (_player.processingState == ProcessingState.completed) {
+        mediaItem.add(null);
+      }
       return;
     }
 
@@ -295,9 +272,10 @@ class QuranAudioHandler extends BaseAudioHandler
 
     final currentItem = mediaItem.value;
 
-    if (currentItem == null) return;
-
-    if (currentItem.duration == duration) return;
+    if (currentItem == null ||
+        currentItem.duration == duration) {
+      return;
+    }
 
     mediaItem.add(
       currentItem.copyWith(
@@ -350,16 +328,12 @@ class QuranAudioHandler extends BaseAudioHandler
     switch (state) {
       case ProcessingState.idle:
         return AudioProcessingState.idle;
-
       case ProcessingState.loading:
         return AudioProcessingState.loading;
-
       case ProcessingState.buffering:
         return AudioProcessingState.buffering;
-
       case ProcessingState.ready:
         return AudioProcessingState.ready;
-
       case ProcessingState.completed:
         return AudioProcessingState.completed;
     }
@@ -370,17 +344,17 @@ class QuranAudioHandler extends BaseAudioHandler
   // --------------------------------------------------
 
   @override
-  Future<void> play() async {
-    _checkDisposed();
-
-    await _player.play();
+  Future<void> play() {
+    return _serialize(() async {
+      await _player.play();
+    });
   }
 
   @override
-  Future<void> pause() async {
-    _checkDisposed();
-
-    await _player.pause();
+  Future<void> pause() {
+    return _serialize(() async {
+      await _player.pause();
+    });
   }
 
   @override
@@ -388,59 +362,58 @@ class QuranAudioHandler extends BaseAudioHandler
     if (_disposed) return;
 
     await stopAllAudio();
-
     await super.stop();
   }
 
   @override
-  Future<void> seek(Duration position) async {
-    _checkDisposed();
-
-    await _player.seek(position);
+  Future<void> seek(Duration position) {
+    return _serialize(() async {
+      await _player.seek(position);
+    });
   }
 
   @override
-  Future<void> skipToNext() async {
-    _checkDisposed();
-
-    if (_player.hasNext) {
-      await _player.seekToNext();
-    }
+  Future<void> skipToNext() {
+    return _serialize(() async {
+      if (_player.hasNext) {
+        await _player.seekToNext();
+      }
+    });
   }
 
   @override
-  Future<void> skipToPrevious() async {
-    _checkDisposed();
-
-    if (_player.hasPrevious) {
-      await _player.seekToPrevious();
-    }
+  Future<void> skipToPrevious() {
+    return _serialize(() async {
+      if (_player.hasPrevious) {
+        await _player.seekToPrevious();
+      }
+    });
   }
 
   @override
-  Future<void> skipToQueueItem(int index) async {
-    _checkDisposed();
+  Future<void> skipToQueueItem(int index) {
+    return _serialize(() async {
+      if (index < 0 || index >= queue.value.length) {
+        return;
+      }
 
-    if (index < 0 || index >= queue.value.length) {
-      return;
-    }
-
-    await _player.seek(
-      Duration.zero,
-      index: index,
-    );
+      await _player.seek(
+        Duration.zero,
+        index: index,
+      );
+    });
   }
 
   // --------------------------------------------------
   // إيقاف جميع الصوتيات
   // --------------------------------------------------
 
-  Future<void> stopAllAudio() async {
-    if (_disposed) return;
+  Future<void> stopAllAudio() {
+    if (_disposed) {
+      return Future<void>.value();
+    }
 
-    await _serialize(() async {
-      _checkDisposed();
-
+    return _serialize(() async {
       await _player.stop();
       await _player.clearAudioSources();
 
@@ -471,14 +444,12 @@ class QuranAudioHandler extends BaseAudioHandler
     if (_disposed) return;
 
     await _serialize(() async {
-      if (_disposed) return;
-
-      _disposed = true;
-
       await _indexSubscription?.cancel();
       await _eventSubscription?.cancel();
       await _playerStateSubscription?.cancel();
       await _durationSubscription?.cancel();
+
+      _disposed = true;
 
       await _player.dispose();
     });
