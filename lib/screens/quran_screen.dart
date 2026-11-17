@@ -1183,7 +1183,13 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   }
 
   Future<void> stopRecitation() async {
-    if (!_ownsCurrentAudio) return;
+    final currentType = handler.mediaItem.value?.extras?['audio_type'];
+    final isQuranTrack =
+        currentType == 'quran' || currentType == 'quran_surah';
+
+    // Don't let a stale ownership flag block the visible Stop action.
+    // Still protect audio owned by another screen (for example Adhan).
+    if (!_ownsCurrentAudio && !isQuranTrack) return;
 
     try {
       await handler.stopAllAudio();
