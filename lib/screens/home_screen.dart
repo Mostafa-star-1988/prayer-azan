@@ -61,13 +61,10 @@ class _HomeScreenState extends State<HomeScreen>
   bool _isRefreshingSettings = false;
   bool _isLoadingHijriDate = false;
 
-  // منع تكرار فحص الصوت أثناء وجود عملية تشغيل سابقة.
   bool _isCheckingPrayerAudio = false;
 
-  // رقم صوت المؤذن المحفوظ.
   int _selectedAdhanVoiceIndex = 0;
 
-  // تسجيل الصلوات التي بدأ تشغيل أذانها خلال جلسة التطبيق.
   final Set<String> _audioTriggeredEvents = <String>{};
 
   String? _locationMessage;
@@ -106,11 +103,11 @@ class _HomeScreenState extends State<HomeScreen>
   static const List<Map<String, String>> _adhanVoices = [
     {
       'name': 'محمد رفعت - الأول',
-      'file': 'audio/adhan_mohamed_refaat1.mp3',
+      'file': 'assets/audio/adhan_mohamed_refaat1.mp3',
     },
     {
       'name': 'محمد رفعت - الثاني',
-      'file': 'audio/adhan_mohamed_refaat2.mp3',
+      'file': 'assets/audio/adhan_mohamed_refaat2.mp3',
     },
   ];
 
@@ -155,8 +152,6 @@ class _HomeScreenState extends State<HomeScreen>
       unawaited(_refreshSettings());
       unawaited(_loadHijriDate());
       unawaited(_loadAudioPreferences());
-
-      // إعادة فحص موعد الصلاة عند العودة للتطبيق.
       unawaited(_checkAndPlayDuePrayerAudio());
     }
   }
@@ -193,7 +188,6 @@ class _HomeScreenState extends State<HomeScreen>
       unawaited(_loadHijriDate());
       unawaited(_initializeNotifications());
 
-      // فحص الصلاة الحالية بعد تحميل المواقيت.
       unawaited(_checkAndPlayDuePrayerAudio());
     } catch (error) {
       debugPrint('Home initialization error: $error');
@@ -217,10 +211,9 @@ class _HomeScreenState extends State<HomeScreen>
           preferences.getInt('adhan_voice_index') ?? 0;
 
       setState(() {
-        _selectedAdhanVoiceIndex = savedIndex.clamp(
-          0,
-          _adhanVoices.length - 1,
-        );
+        _selectedAdhanVoiceIndex = savedIndex
+            .clamp(0, _adhanVoices.length - 1)
+            .toInt();
       });
     } catch (error) {
       debugPrint('Audio preferences error: $error');
@@ -244,10 +237,9 @@ class _HomeScreenState extends State<HomeScreen>
     try {
       final now = DateTime.now();
 
-      final voiceIndex = _selectedAdhanVoiceIndex.clamp(
-        0,
-        _adhanVoices.length - 1,
-      );
+      final voiceIndex = _selectedAdhanVoiceIndex
+          .clamp(0, _adhanVoices.length - 1)
+          .toInt();
 
       final selectedVoice = _adhanVoices[voiceIndex];
       final adhanPath = selectedVoice['file']!;
@@ -264,12 +256,10 @@ class _HomeScreenState extends State<HomeScreen>
 
         final difference = now.difference(prayerTime);
 
-        // لا نشغل صلاة لم يحن موعدها بعد.
         if (difference.isNegative) {
           continue;
         }
 
-        // لا نشغل أذاناً قديماً بعد مرور أكثر من دقيقتين.
         if (difference > const Duration(minutes: 2)) {
           continue;
         }
@@ -326,7 +316,6 @@ class _HomeScreenState extends State<HomeScreen>
 
       _notificationsInitialized = true;
 
-      // لا نطلب إذن الإشعارات تلقائياً عند كل تشغيل.
       await _schedulePrayerNotifications();
     } catch (error) {
       debugPrint('Notification initialization error: $error');
@@ -511,8 +500,6 @@ class _HomeScreenState extends State<HomeScreen>
       (_) {
         if (!mounted || _isLoading) return;
 
-        // مهم: نفحص مواعيد الصلوات قبل تحديث الصلاة القادمة.
-        // لأن تحديثها أولاً قد يجعلنا نفقد لحظة دخول وقت الصلاة.
         unawaited(_checkAndPlayDuePrayerAudio());
 
         final now = DateTime.now();
@@ -787,7 +774,6 @@ class _HomeScreenState extends State<HomeScreen>
       await _refreshSettings();
     }
 
-    // تحديث اختيار صوت المؤذن عند الرجوع من شاشة الأذان.
     await _loadAudioPreferences();
   }
 
@@ -816,12 +802,10 @@ class _HomeScreenState extends State<HomeScreen>
         }
       });
 
-      // نجدد الإشعارات عند العودة للتطبيق حتى لو لم تتغير الإعدادات.
       if (_notificationsInitialized) {
         await _schedulePrayerNotifications();
       }
 
-      // إعادة فحص الصوت بعد تحديث المواقيت.
       await _checkAndPlayDuePrayerAudio();
     } catch (error) {
       debugPrint('Settings refresh error: $error');
