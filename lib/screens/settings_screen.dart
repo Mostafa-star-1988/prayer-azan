@@ -1,9 +1,11 @@
+
 import 'package:flutter/material.dart';
 
 import '../models/prayer_settings.dart';
 import '../services/settings_service.dart';
 import '../services/location_service.dart';
 import '../services/notification_service.dart';
+import '../services/prayer_audio_scheduler.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -24,9 +26,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _isSaving = false;
   bool _isLocating = false;
 
+  bool _postAdhanDuaEnabled = false;
+
   static const Color mainPurple = Color(0xFF3A2543);
   static const Color backgroundColor = Color(0xFFF8F5EF);
   static const Color goldColor = Color(0xFFE5C891);
+
+  static const String _duaAssetPath =
+      'assets/audio/dua_shaarawy.mp3';
 
   static const List<Map<String, dynamic>> _cities = [
     {
@@ -101,17 +108,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       final settings = await _settingsService.loadSettings();
 
+      final duaEnabled =
+          await PrayerAudioScheduler.instance
+              .isPostAdhanDuaEnabled();
+
       if (!mounted) return;
 
       setState(() {
         _settings = settings;
+        _postAdhanDuaEnabled = duaEnabled;
         _isLoading = false;
       });
-    } catch (_) {
+    } catch (error) {
+      debugPrint('Settings loading error: $error');
+
       if (!mounted) return;
 
       setState(() {
         _settings = const PrayerSettings();
+        _postAdhanDuaEnabled = false;
         _isLoading = false;
       });
 
@@ -127,10 +142,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
 
     bool settingsSaved = false;
+    bool duaSaved = false;
 
     try {
       await _settingsService.saveSettings(_settings);
       settingsSaved = true;
+
+      await PrayerAudioScheduler.instance.setPostAdhanDua(
+        enabled: _postAdhanDuaEnabled,
+        assetPath: _duaAssetPath,
+      );
+      duaSaved = true;
 
       await _notificationService.requestPermissions();
 
@@ -143,14 +165,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _showMessage('تم حفظ الإعدادات وتحديث التنبيهات');
 
       Navigator.of(context).pop(true);
-    } catch (_) {
+    } catch (error) {
+      debugPrint('Settings saving error: $error');
+
       if (!mounted) return;
 
-      _showMessage(
-        settingsSaved
-            ? 'تم حفظ الإعدادات، لكن تعذر تحديث التنبيهات'
-            : 'تعذر حفظ الإعدادات، حاول مرة أخرى',
-      );
+      if (settingsSaved && duaSaved) {
+        _showMessage(
+          'تم حفظ الإعدادات، لكن تعذر تحديث التنبيهات',
+        );
+      } else if (settingsSaved) {
+        _showMessage(
+          'تم حفظ إعدادات الصلاة، لكن تعذر حفظ إعداد الدعاء',
+        );
+      } else {
+        _showMessage('تعذر حفظ الإعدادات، حاول مرة أخرى');
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -208,11 +238,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
 
       _showMessage('تم تحديث موقعك بنجاح');
-    } catch (e) {
+    } catch (error) {
       if (!mounted) return;
 
       _showMessage(
-        e.toString().replaceFirst('Exception: ', ''),
+        error.toString().replaceFirst('Exception: ', ''),
       );
     } finally {
       if (mounted) {
@@ -279,6 +309,48 @@ class _SettingsScreenState extends State<SettingsScreen> {
           color: mainPurple,
           width: 1.5,
         ),
+      ),
+    );
+  }
+
+  Widget _buildDuaSettings() {
+    return Card(
+      color: Colors.white,
+      elevation: 1,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: goldColor.withValues(alpha: 0.55),
+        ),
+      ),
+      child: SwitchListTile(
+        value: _postAdhanDuaEnabled,
+        activeColor: mainPurple,
+        secondary: const Icon(
+          Icons.record_voice_over_rounded,
+          color: mainPurple,
+          size: 29,
+        ),
+        title: const Text(
+          'دعاء الشيخ الشعراوي بعد الأذان',
+          style: TextStyle(
+            color: mainPurple,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        subtitle: const Padding(
+          padding: EdgeInsets.only(top: 6),
+          child: Text(
+            'يعمل الدعاء بعد انتهاء الأذان تلقائياً، '
+            'ويمكنك إيقافه في أي وقت.',
+            style: TextStyle(height: 1.5),
+          ),
+        ),
+        onChanged: (value) {
+          setState(() {
+            _postAdhanDuaEnabled = value;
+          });
+        },
       ),
     );
   }
@@ -454,6 +526,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 );
               }
             },
+          ),
+
+          _sectionTitle(
+            'صوت الأذان والدعاء',
+            Icons.volume_up_outlined,
+          ),
+
+          _buildDuaSettings(),
+
+          const SizedBox(height: 8),
+
+          Card(
+            color: const Color(0xFFFFF9ED),
+            elevation: 0,
+            child: const Padding(
+              padding: EdgeInsets.all(13),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.info_outline,
+                    color: mainPurple,
+                  ),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'عند تفعيل هذا الخيار، يُضاف دعاء الشيخ '
+                      'الشعراوي إلى قائمة التشغيل بعد انتهاء '
+                      'الأذان، ولا يُفترض تشغيلهما معاً.',
+                      style: TextStyle(
+                        color: mainPurple,
+                        height: 1.5,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
 
           _sectionTitle(
