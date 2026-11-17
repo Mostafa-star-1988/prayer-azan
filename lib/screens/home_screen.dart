@@ -470,6 +470,8 @@ class _HomeScreenState extends State<HomeScreen>
         oldSettings.calculationMethod !=
             newSettings.calculationMethod ||
         oldSettings.madhab != newSettings.madhab ||
+        oldSettings.prayerNotificationsEnabled !=
+            newSettings.prayerNotificationsEnabled ||
         oldSettings.approachNotificationsEnabled !=
             newSettings.approachNotificationsEnabled ||
         oldSettings.approachMinutes !=
