@@ -5,6 +5,7 @@ import 'package:audio_session/audio_session.dart';
 
 import 'screens/home_screen.dart';
 import 'services/quran_audio_handler.dart';
+import 'services/global_audio_controls.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -90,6 +91,14 @@ class PrayerAzanApp extends StatelessWidget {
           elevation: 0,
         ),
       ),
+      builder: (context, child) {
+        return Column(
+          children: [
+            Expanded(child: child ?? const SizedBox.shrink()),
+            const GlobalAudioControls(),
+          ],
+        );
+      },
       home: const HomeScreen(),
     );
   }
