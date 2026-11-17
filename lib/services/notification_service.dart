@@ -307,7 +307,8 @@ class NotificationService {
       // PRAYER NOTIFICATION
       // -----------------------------------------------------
 
-      if (scheduledTime.isAfter(now)) {
+      if (settings.prayerNotificationsEnabled &&
+          scheduledTime.isAfter(now)) {
         final prayerId =
             _notificationIdBase + dateNumber * 10 + i;
 

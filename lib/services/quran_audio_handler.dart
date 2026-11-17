@@ -17,6 +17,7 @@ class QuranAudioHandler extends BaseAudioHandler
   StreamSubscription<Duration?>? _durationSubscription;
 
   bool _disposed = false;
+  int _playbackGeneration = 0;
 
   Future<void> _operation = Future<void>.value();
 
@@ -42,7 +43,7 @@ class QuranAudioHandler extends BaseAudioHandler
 
     _playerStateSubscription =
         _player.playerStateStream.listen(
-      (_) => _broadcastState(),
+      _handlePlayerState,
       onError: (Object error) {
         debugPrint('Player state error: $error');
         _broadcastState();
@@ -111,14 +112,18 @@ class QuranAudioHandler extends BaseAudioHandler
     }
 
     final playlist = List<MediaItem>.unmodifiable(items);
+    final generation = ++_playbackGeneration;
 
     return _serialize(() async {
+      if (generation != _playbackGeneration) return;
+
       final sources = playlist
           .map(_createAudioSource)
           .toList(growable: false);
 
       // إيقاف الصوت السابق قبل تحميل الصوت الجديد.
       await _player.stop();
+      if (generation != _playbackGeneration) return;
 
       mediaItem.add(null);
       queue.add(const <MediaItem>[]);
@@ -129,14 +134,30 @@ class QuranAudioHandler extends BaseAudioHandler
         initialPosition: initialPosition,
       );
 
+      // A Stop request may arrive while setAudioSources is awaiting the
+      // platform. In that case, do not let this older load start playback.
+      if (generation != _playbackGeneration) {
+        await _player.stop();
+        return;
+      }
+
       queue.add(playlist);
 
       _updateCurrentMediaItem(_player.currentIndex);
       _broadcastState();
 
-      // انتظار اكتمال بدء التشغيل يمنع سباق العمليات.
-      if (autoPlay) {
-        await _player.play();
+      // يبدأ التشغيل دون انتظار انتهاء المقطع؛
+      // Future الخاص بـ just_audio يظل مفتوحاً حتى نهاية التشغيل.
+      if (autoPlay && generation == _playbackGeneration) {
+        unawaited(
+          _player.play().catchError(
+            (Object error, StackTrace stackTrace) {
+              debugPrint('Audio playback start/runtime error: $error');
+              debugPrintStack(stackTrace: stackTrace);
+              _broadcastState();
+            },
+          ),
+        );
       }
     });
   }
@@ -162,6 +183,13 @@ class QuranAudioHandler extends BaseAudioHandler
     }
 
     final uri = Uri.tryParse(id);
+
+    if (uri != null && uri.scheme == 'file') {
+      return AudioSource.file(
+        uri.toFilePath(),
+        tag: item,
+      );
+    }
 
     if (uri == null ||
         (uri.scheme != 'http' && uri.scheme != 'https')) {
@@ -242,6 +270,18 @@ class QuranAudioHandler extends BaseAudioHandler
   }
 
   // --------------------------------------------------
+  // متابعة حالة المشغل وتنظيف بيانات المقطع عند الاكتمال
+  // --------------------------------------------------
+
+  void _handlePlayerState(PlayerState state) {
+    if (_disposed) return;
+
+    // Keep the final MediaItem available so the reader can display the
+    // completed state. It is cleared when a new queue is loaded or stopped.
+    _broadcastState();
+  }
+
+  // --------------------------------------------------
   // تحديث المقطع الحالي
   // --------------------------------------------------
 
@@ -253,9 +293,6 @@ class QuranAudioHandler extends BaseAudioHandler
     if (index == null ||
         index < 0 ||
         index >= items.length) {
-      if (_player.processingState == ProcessingState.completed) {
-        mediaItem.add(null);
-      }
       return;
     }
 
@@ -345,8 +382,19 @@ class QuranAudioHandler extends BaseAudioHandler
 
   @override
   Future<void> play() {
+    // Capture the current generation so a queued resume cannot undo Stop.
+    final generation = _playbackGeneration;
     return _serialize(() async {
-      await _player.play();
+      if (generation != _playbackGeneration) return;
+      unawaited(
+        _player.play().catchError(
+          (Object error, StackTrace stackTrace) {
+            debugPrint('Audio playback command error: $error');
+            debugPrintStack(stackTrace: stackTrace);
+            _broadcastState();
+          },
+        ),
+      );
     });
   }
 
@@ -408,18 +456,25 @@ class QuranAudioHandler extends BaseAudioHandler
   // إيقاف جميع الصوتيات
   // --------------------------------------------------
 
-  Future<void> stopAllAudio() {
-    if (_disposed) {
-      return Future<void>.value();
-    }
+  Future<void> stopAllAudio() async {
+    if (_disposed) return;
 
-    return _serialize(() async {
-      await _player.stop();
+    // Invalidate any pending load/resume before touching the player.
+    // Stop the native player immediately instead of waiting behind the
+    // serialized queue (which may currently be loading a playlist).
+    final generation = ++_playbackGeneration;
+    await _player.stop();
+
+    // Serialize only the metadata/source cleanup. If a newer playlist was
+    // requested after Stop, leave that newer request alone.
+    await _serialize(() async {
+      if (generation != _playbackGeneration) return;
+
       await _player.clearAudioSources();
+      if (generation != _playbackGeneration) return;
 
       queue.add(const <MediaItem>[]);
       mediaItem.add(null);
-
       _broadcastState();
     });
   }

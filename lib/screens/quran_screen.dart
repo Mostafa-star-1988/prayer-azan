@@ -1,13 +1,15 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/quran_audio_download_service.dart';
 import '../services/quran_audio_handler.dart';
+import '../services/quran_data_service.dart';
 
 const Color _quranPurple = Color(0xFF3A2543);
 const Color _quranGold = Color(0xFFE5C891);
@@ -25,7 +27,11 @@ class QuranScreen extends StatefulWidget {
 }
 
 class _QuranScreenState extends State<QuranScreen> {
+  final QuranDataService _quranDataService = QuranDataService.instance;
+
   List<dynamic> surahs = [];
+  final Set<int> _cachedSurahNumbers = {};
+  final Set<int> _downloadingSurahNumbers = {};
 
   bool loading = true;
   String? error;
@@ -107,29 +113,16 @@ class _QuranScreenState extends State<QuranScreen> {
     });
 
     try {
-      final response = await http
-          .get(
-            Uri.parse('https://api.alquran.cloud/v1/surah'),
-          )
-          .timeout(const Duration(seconds: 20));
-
-      if (response.statusCode != 200) {
-        throw Exception('تعذر تحميل قائمة السور');
-      }
-
-      final decoded = jsonDecode(response.body);
-
-      if (decoded is! Map || decoded['data'] is! List) {
-        throw Exception('بيانات السور غير صالحة');
-      }
+      final loadedSurahs = await _quranDataService.getSurahList();
 
       if (!mounted) return false;
 
       setState(() {
-        surahs = decoded['data'] as List<dynamic>;
+        surahs = loadedSurahs;
         loading = false;
         error = null;
       });
+      await _refreshCachedSurahs();
 
       return true;
     } catch (e) {
@@ -143,6 +136,55 @@ class _QuranScreenState extends State<QuranScreen> {
       });
 
       return false;
+    }
+  }
+
+  Future<void> _refreshCachedSurahs() async {
+    try {
+      final cached = await _quranDataService.getCachedSurahNumbers();
+      if (!mounted) return;
+      setState(() {
+        _cachedSurahNumbers
+          ..clear()
+          ..addAll(cached);
+      });
+    } catch (e) {
+      debugPrint('Cached Quran list error: $e');
+    }
+  }
+
+  Future<void> _downloadSurahText(int number) async {
+    if (_cachedSurahNumbers.contains(number) ||
+        _downloadingSurahNumbers.contains(number)) {
+      return;
+    }
+
+    setState(() => _downloadingSurahNumbers.add(number));
+
+    try {
+      await _quranDataService.getSurahAyahs(number, 'ar.alafasy');
+      if (!mounted) return;
+
+      setState(() => _cachedSurahNumbers.add(number));
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تم حفظ نص السورة للقراءة دون إنترنت'),
+        ),
+      );
+    } catch (e) {
+      debugPrint('Quran text download error: $e');
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تعذر حفظ السورة. تحقق من اتصال الإنترنت وحاول مجددًا.'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _downloadingSurahNumbers.remove(number));
+      }
     }
   }
 
@@ -331,9 +373,51 @@ class _QuranScreenState extends State<QuranScreen> {
                                 '${surah['englishName']} • '
                                 '${surah['numberOfAyahs']} آية',
                               ),
-                              trailing: const Icon(
-                                Icons.arrow_forward_ios,
-                                color: _quranGold,
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (surah['number'] is int)
+                                    _downloadingSurahNumbers.contains(
+                                      surah['number'] as int,
+                                    )
+                                        ? const SizedBox(
+                                            width: 40,
+                                            height: 40,
+                                            child: Padding(
+                                              padding: EdgeInsets.all(10),
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                                color: _quranPurple,
+                                              ),
+                                            ),
+                                          )
+                                        : IconButton(
+                                            tooltip: _cachedSurahNumbers.contains(
+                                              surah['number'] as int,
+                                            )
+                                                ? 'نص السورة محفوظ دون إنترنت'
+                                                : 'حفظ نص السورة دون إنترنت',
+                                            onPressed: _cachedSurahNumbers.contains(
+                                              surah['number'] as int,
+                                            )
+                                                ? null
+                                                : () => _downloadSurahText(
+                                                      surah['number'] as int,
+                                                    ),
+                                            icon: Icon(
+                                              _cachedSurahNumbers.contains(
+                                                surah['number'] as int,
+                                              )
+                                                  ? Icons.cloud_done
+                                                  : Icons.download_for_offline_outlined,
+                                              color: _quranPurple,
+                                            ),
+                                          ),
+                                  const Icon(
+                                    Icons.arrow_forward_ios,
+                                    color: _quranGold,
+                                  ),
+                                ],
                               ),
                               onTap: () {
                                 final number = surah['number'];
@@ -373,8 +457,13 @@ class QuranReaderScreen extends StatefulWidget {
 
 class _QuranReaderScreenState extends State<QuranReaderScreen> {
   late final QuranAudioHandler handler;
+  final QuranAudioDownloadService _audioDownloadService =
+      QuranAudioDownloadService.instance;
 
   List<dynamic> ayahs = [];
+  File? _downloadedAudioFile;
+  bool _isDownloadingSurahAudio = false;
+  double? _audioDownloadProgress;
 
   bool loading = true;
   bool isLoadingAudio = false;
@@ -392,6 +481,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   int? bookmarkedPage;
 
   String edition = 'ar.alafasy';
+  static const String _savedReciterKey = 'quran_selected_reciter';
 
   StreamSubscription<MediaItem?>? mediaItemSubscription;
   StreamSubscription<PlaybackState>? playbackSubscription;
@@ -404,7 +494,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   final Map<String, String> reciters = {
     'مشاري العفاسي': 'ar.alafasy',
     'محمود خليل الحصري': 'ar.husary',
-    'عبد الباسط عبد الصمد': 'ar.abdulbasitmurattal',
+    'عبد الباسط عبد الصمد': 'ar.abdulbasit',
   };
 
   String get savedPositionKey =>
@@ -433,7 +523,149 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       _onPlaybackStateChanged,
     );
 
-    loadSurah();
+    _initializeReader();
+  }
+
+  Future<void> _initializeReader() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedEdition = prefs.getString(_savedReciterKey);
+      if (savedEdition != null &&
+          reciters.values.contains(savedEdition) &&
+          mounted) {
+        setState(() => edition = savedEdition);
+      }
+    } catch (e) {
+      debugPrint('Quran reciter preference load error: $e');
+    }
+
+    if (!mounted) return;
+    await loadSurah();
+    await _refreshDownloadedSurahAudio();
+  }
+
+  Future<void> _refreshDownloadedSurahAudio() async {
+    try {
+      final file = await _audioDownloadService.fileFor(
+        surahNumber: widget.surahNumber,
+        edition: edition,
+      );
+      final exists = await file.exists() && await file.length() > 0;
+      if (!mounted) return;
+      setState(() {
+        _downloadedAudioFile = exists ? file : null;
+      });
+    } catch (e) {
+      debugPrint('Downloaded Quran audio lookup error: $e');
+    }
+  }
+
+  Future<void> _downloadCurrentSurahAudio() async {
+    if (_isDownloadingSurahAudio) return;
+
+    setState(() {
+      _isDownloadingSurahAudio = true;
+      _audioDownloadProgress = null;
+    });
+
+    try {
+      final file = await _audioDownloadService.downloadSurah(
+        surahNumber: widget.surahNumber,
+        edition: edition,
+        bitrate: 64,
+        onProgress: (received, total) {
+          if (!mounted) return;
+          setState(() {
+            _audioDownloadProgress =
+                total == null || total <= 0 ? null : received / total;
+          });
+        },
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _downloadedAudioFile = file;
+        _audioDownloadProgress = 1;
+      });
+      _showMessage('تم تنزيل تلاوة السورة وحفظها على الجهاز');
+    } catch (e) {
+      debugPrint('Surah audio download error: $e');
+      if (mounted) {
+        _showMessage('تعذر تنزيل التلاوة. تحقق من الاتصال وحاول مجددًا.');
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isDownloadingSurahAudio = false;
+          _audioDownloadProgress = null;
+        });
+      }
+    }
+  }
+
+  Future<void> _deleteDownloadedSurahAudio() async {
+    final file = _downloadedAudioFile;
+    if (file == null) return;
+
+    try {
+      final currentItem = handler.mediaItem.value;
+      if (currentItem?.id == file.uri.toString()) {
+        await handler.stopAllAudio();
+      }
+
+      await _audioDownloadService.deleteSurah(
+        surahNumber: widget.surahNumber,
+        edition: edition,
+        bitrate: 64,
+      );
+      if (!mounted) return;
+      setState(() => _downloadedAudioFile = null);
+      _showMessage('تم حذف التلاوة المحفوظة من الجهاز');
+    } catch (e) {
+      debugPrint('Delete downloaded Quran audio error: $e');
+      if (mounted) _showMessage('تعذر حذف ملف التلاوة');
+    }
+  }
+
+  Future<void> _playDownloadedSurahAudio() async {
+    final file = _downloadedAudioFile;
+    if (file == null || !await file.exists() || isLoadingAudio) return;
+
+    setState(() {
+      isLoadingAudio = true;
+      isCompleted = false;
+      isPaused = false;
+      currentAyahIndex = 0;
+    });
+
+    try {
+      final item = MediaItem(
+        id: file.uri.toString(),
+        title: widget.surahName,
+        album: 'القرآن الكريم - محفوظ دون إنترنت',
+        artist: _reciterName,
+        extras: {
+          'audio_type': 'quran_surah',
+          'surahNumber': widget.surahNumber,
+          'ayahIndex': 0,
+          'offline': true,
+        },
+      );
+
+      await handler.loadPlaylist(
+        items: [item],
+        initialIndex: 0,
+        autoPlay: true,
+      );
+
+      if (!mounted) return;
+      setState(() => _ownsCurrentAudio = true);
+    } catch (e) {
+      debugPrint('Offline Quran playback error: $e');
+      if (mounted) _showMessage('تعذر تشغيل التلاوة المحفوظة');
+    } finally {
+      if (mounted) setState(() => isLoadingAudio = false);
+    }
   }
 
   // --------------------------------------------------
@@ -446,7 +678,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     final extras = item?.extras;
 
     final belongsToThisSurah =
-        extras?['audio_type'] == 'quran' &&
+        (extras?['audio_type'] == 'quran' ||
+            extras?['audio_type'] == 'quran_surah') &&
         extras?['surahNumber'] == widget.surahNumber &&
         extras?['ayahIndex'] is int;
 
@@ -516,29 +749,10 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     });
 
     try {
-      final response = await http
-          .get(
-            Uri.parse(
-              'https://api.alquran.cloud/v1/surah/'
-              '${widget.surahNumber}/$edition',
-            ),
-          )
-          .timeout(const Duration(seconds: 20));
-
-      if (response.statusCode != 200) {
-        throw Exception('تعذر تحميل السورة');
-      }
-
-      final decoded = jsonDecode(response.body);
-
-      if (decoded is! Map ||
-          decoded['data'] is! Map ||
-          decoded['data']['ayahs'] is! List) {
-        throw Exception('بيانات السورة غير صالحة');
-      }
-
-      final loadedAyahs =
-          decoded['data']['ayahs'] as List<dynamic>;
+      final loadedAyahs = await _quranDataService.getSurahAyahs(
+        widget.surahNumber,
+        edition,
+      );
 
       final prefs = await SharedPreferences.getInstance();
 
@@ -969,7 +1183,13 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   }
 
   Future<void> stopRecitation() async {
-    if (!_ownsCurrentAudio) return;
+    final currentType = handler.mediaItem.value?.extras?['audio_type'];
+    final isQuranTrack =
+        currentType == 'quran' || currentType == 'quran_surah';
+
+    // Don't let a stale ownership flag block the visible Stop action.
+    // Still protect audio owned by another screen (for example Adhan).
+    if (!_ownsCurrentAudio && !isQuranTrack) return;
 
     try {
       await handler.stopAllAudio();
@@ -1024,7 +1244,11 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
         isLoadingAudio = false;
       });
 
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_savedReciterKey, value);
+
       final loaded = await loadSurah();
+      await _refreshDownloadedSurahAudio();
 
       if (!mounted) return;
 
@@ -1033,8 +1257,16 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
           edition = previousEdition;
         });
 
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString(_savedReciterKey, previousEdition);
+        } catch (preferenceError) {
+          debugPrint('Quran reciter preference rollback error: $preferenceError');
+        }
+
         // إعادة تحميل القارئ السابق حتى تبقى البيانات متوافقة.
         await loadSurah();
+        await _refreshDownloadedSurahAudio();
 
         _showMessage('تعذر تحميل القارئ المختار');
         return;
@@ -1131,6 +1363,89 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
               }).toList(),
               onChanged:
                   (isLoadingAudio || loading) ? null : changeReciter,
+            ),
+          ),
+
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+            child: Card(
+              color: const Color(0xFFF3EBD9),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'تلاوة السورة دون إنترنت',
+                            style: TextStyle(
+                              color: _quranPurple,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        if (_isDownloadingSurahAudio)
+                          const SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: _quranPurple,
+                            ),
+                          )
+                        else if (_downloadedAudioFile != null)
+                          IconButton(
+                            tooltip: 'حذف التلاوة المحفوظة',
+                            onPressed: _deleteDownloadedSurahAudio,
+                            icon: const Icon(
+                              Icons.delete_outline,
+                              color: Colors.red,
+                            ),
+                          )
+                        else
+                          IconButton(
+                            tooltip: 'تنزيل السورة للاستماع دون إنترنت',
+                            onPressed: loading || isLoadingAudio
+                                ? null
+                                : _downloadCurrentSurahAudio,
+                            icon: const Icon(
+                              Icons.download_for_offline,
+                              color: _quranPurple,
+                            ),
+                          ),
+                      ],
+                    ),
+                    if (_isDownloadingSurahAudio)
+                      LinearProgressIndicator(
+                        value: _audioDownloadProgress,
+                        color: _quranPurple,
+                        backgroundColor: Colors.white,
+                      ),
+                    if (_downloadedAudioFile != null)
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'التلاوة محفوظة على هذا الجهاز',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                          ),
+                          TextButton.icon(
+                            onPressed: isLoadingAudio
+                                ? null
+                                : _playDownloadedSurahAudio,
+                            icon: const Icon(Icons.play_arrow),
+                            label: const Text('تشغيل'),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
             ),
           ),
 

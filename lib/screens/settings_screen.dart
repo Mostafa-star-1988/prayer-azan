@@ -154,7 +154,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
       duaSaved = true;
 
-      await _notificationService.requestPermissions();
+      if (_settings.prayerNotificationsEnabled ||
+          _settings.approachNotificationsEnabled) {
+        await _notificationService.requestPermissions();
+      }
 
       await _notificationService.schedulePrayerNotifications(
         settings: _settings,
@@ -555,6 +558,74 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       'عند تفعيل هذا الخيار، يُضاف دعاء الشيخ '
                       'الشعراوي إلى قائمة التشغيل بعد انتهاء '
                       'الأذان، ولا يُفترض تشغيلهما معاً.',
+                      style: TextStyle(
+                        color: mainPurple,
+                        height: 1.5,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          _sectionTitle(
+            'تنبيهات الصلاة',
+            Icons.notifications_outlined,
+          ),
+
+          Card(
+            color: Colors.white,
+            elevation: 1,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: SwitchListTile(
+              value: _settings.prayerNotificationsEnabled,
+              activeColor: mainPurple,
+              title: const Text(
+                'تنبيه عند دخول وقت الصلاة',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: mainPurple,
+                ),
+              ),
+              subtitle: const Text(
+                'إشعار من النظام عند حلول موعد كل صلاة',
+              ),
+              secondary: const Icon(
+                Icons.notifications_active_outlined,
+                color: mainPurple,
+              ),
+              onChanged: (value) {
+                _updateSettings(
+                  _settings.copyWith(
+                    prayerNotificationsEnabled: value,
+                  ),
+                );
+              },
+            ),
+          ),
+
+          Card(
+            color: const Color(0xFFFFF9ED),
+            elevation: 0,
+            child: const Padding(
+              padding: EdgeInsets.all(13),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.info_outline,
+                    color: mainPurple,
+                  ),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'هذا إشعار بموعد الصلاة وليس تشغيلًا مضمونًا '
+                      'لملف الأذان الكامل. في iPhone لا يمكن ضمان '
+                      'بدء أذان طويل تلقائيًا بعد إغلاق التطبيق؛ '
+                      'يمكنك تشغيل الأذان من داخل التطبيق.',
                       style: TextStyle(
                         color: mainPurple,
                         height: 1.5,
