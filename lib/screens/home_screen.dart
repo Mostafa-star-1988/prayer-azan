@@ -8,6 +8,7 @@ import 'package:adhan/adhan.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/adhan_voices.dart';
 import '../models/prayer_settings.dart';
 import '../services/prayer_service.dart';
 import '../services/settings_service.dart';
@@ -99,17 +100,6 @@ class _HomeScreenState extends State<HomeScreen>
     'المغرب': 'maghrib',
     'العشاء': 'isha',
   };
-
-  static const List<Map<String, String>> _adhanVoices = [
-    {
-      'name': 'محمد رفعت - الأول',
-      'file': 'assets/audio/adhan_mohamed_refaat1.mp3',
-    },
-    {
-      'name': 'محمد رفعت - الثاني',
-      'file': 'assets/audio/adhan_mohamed_refaat2.mp3',
-    },
-  ];
 
   static const List<String> _arabicWeekdays = [
     'الاثنين',
@@ -212,7 +202,7 @@ class _HomeScreenState extends State<HomeScreen>
 
       setState(() {
         _selectedAdhanVoiceIndex = savedIndex
-            .clamp(0, _adhanVoices.length - 1)
+            .clamp(0, AdhanVoices.all.length - 1)
             .toInt();
       });
     } catch (error) {
@@ -238,11 +228,10 @@ class _HomeScreenState extends State<HomeScreen>
       final now = DateTime.now();
 
       final voiceIndex = _selectedAdhanVoiceIndex
-          .clamp(0, _adhanVoices.length - 1)
+          .clamp(0, AdhanVoices.all.length - 1)
           .toInt();
 
-      final selectedVoice = _adhanVoices[voiceIndex];
-      final adhanPath = selectedVoice['file']!;
+      final adhanPath = AdhanVoices.atIndex(voiceIndex).assetPath;
 
       for (final prayerName in _obligatoryPrayerNames) {
         if (!mounted) return;
