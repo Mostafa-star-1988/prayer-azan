@@ -1,3 +1,4 @@
+
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
@@ -11,19 +12,31 @@ class QuranAudioHandler extends BaseAudioHandler
 
   StreamSubscription<int?>? _indexSubscription;
   StreamSubscription<PlaybackEvent>? _eventSubscription;
+  StreamSubscription<PlayerState>? _playerStateSubscription;
 
   bool _disposed = false;
+  bool _isLoadingPlaylist = false;
 
   AudioPlayer get player => _player;
 
   QuranAudioHandler() {
     _indexSubscription =
-        _player.currentIndexStream.listen(_updateCurrentMediaItem);
+        _player.currentIndexStream.listen(
+      _updateCurrentMediaItem,
+    );
 
     _eventSubscription =
-        _player.playbackEventStream.listen((event) {
-      _broadcastState();
-    });
+        _player.playbackEventStream.listen(
+      (_) => _broadcastState(),
+      onError: (Object error, StackTrace stackTrace) {
+        _broadcastState();
+      },
+    );
+
+    _playerStateSubscription =
+        _player.playerStateStream.listen(
+      (_) => _broadcastState(),
+    );
   }
 
   // --------------------------------------------------
@@ -46,26 +59,39 @@ class QuranAudioHandler extends BaseAudioHandler
       throw ArgumentError('رقم المقطع غير صحيح');
     }
 
-    final sources = items.map((item) {
-      return _createAudioSource(item);
-    }).toList();
+    if (_isLoadingPlaylist) {
+      throw StateError('هناك قائمة تشغيل أخرى قيد التحميل');
+    }
 
-    await _player.stop();
+    _isLoadingPlaylist = true;
 
-    queue.add(List<MediaItem>.unmodifiable(items));
+    try {
+      final sources = items
+          .map(_createAudioSource)
+          .toList(growable: false);
 
-    await _player.setAudioSources(
-      sources,
-      initialIndex: initialIndex,
-      initialPosition: initialPosition,
-    );
+      // إيقاف أي صوت سابق قبل تحميل القائمة الجديدة.
+      await _player.stop();
 
-    _updateCurrentMediaItem(initialIndex);
+      await _player.setAudioSources(
+        sources,
+        initialIndex: initialIndex,
+        initialPosition: initialPosition,
+      );
 
-    _broadcastState();
+      queue.add(List<MediaItem>.unmodifiable(items));
 
-    if (autoPlay) {
-      await _player.play();
+      _updateCurrentMediaItem(initialIndex);
+      _broadcastState();
+
+      if (autoPlay) {
+        await _player.play();
+      }
+    } catch (error) {
+      await _clearPlaylistAfterError();
+      rethrow;
+    } finally {
+      _isLoadingPlaylist = false;
     }
   }
 
@@ -77,7 +103,7 @@ class QuranAudioHandler extends BaseAudioHandler
     final id = item.id.trim();
 
     if (id.startsWith('asset:')) {
-      final assetPath = id.substring('asset:'.length);
+      final assetPath = id.substring('asset:'.length).trim();
 
       if (assetPath.isEmpty) {
         throw ArgumentError('مسار الملف الصوتي غير صحيح');
@@ -113,7 +139,12 @@ class QuranAudioHandler extends BaseAudioHandler
   }) async {
     _checkDisposed();
 
-    final adhanPath = _normalizeAssetPath(adhanAssetPath);
+    if (adhanAssetPath.trim().isEmpty) {
+      throw ArgumentError('مسار ملف الأذان غير موجود');
+    }
+
+    final adhanPath =
+        _normalizeAssetPath(adhanAssetPath);
 
     final items = <MediaItem>[
       MediaItem(
@@ -127,8 +158,10 @@ class QuranAudioHandler extends BaseAudioHandler
       ),
     ];
 
-    if (duaAssetPath != null && duaAssetPath.trim().isNotEmpty) {
-      final duaPath = _normalizeAssetPath(duaAssetPath);
+    if (duaAssetPath != null &&
+        duaAssetPath.trim().isNotEmpty) {
+      final duaPath =
+          _normalizeAssetPath(duaAssetPath);
 
       items.add(
         MediaItem(
@@ -155,7 +188,9 @@ class QuranAudioHandler extends BaseAudioHandler
   // --------------------------------------------------
 
   String _normalizeAssetPath(String path) {
-    final cleaned = path.trim().replaceFirst(
+    var cleaned = path.trim().replaceAll('\\', '/');
+
+    cleaned = cleaned.replaceFirst(
       RegExp(r'^/+'),
       '',
     );
@@ -164,7 +199,11 @@ class QuranAudioHandler extends BaseAudioHandler
       return cleaned;
     }
 
-    return 'assets/$cleaned';
+    if (cleaned.startsWith('audio/')) {
+      return 'assets/$cleaned';
+    }
+
+    return 'assets/audio/$cleaned';
   }
 
   // --------------------------------------------------
@@ -172,6 +211,8 @@ class QuranAudioHandler extends BaseAudioHandler
   // --------------------------------------------------
 
   void _updateCurrentMediaItem(int? index) {
+    if (_disposed) return;
+
     final items = queue.value;
 
     if (index == null ||
@@ -223,6 +264,10 @@ class QuranAudioHandler extends BaseAudioHandler
       ),
     );
   }
+
+  // --------------------------------------------------
+  // تحويل حالة just_audio إلى audio_service
+  // --------------------------------------------------
 
   AudioProcessingState _mapProcessingState(
     ProcessingState state,
@@ -313,21 +358,37 @@ class QuranAudioHandler extends BaseAudioHandler
   }
 
   // --------------------------------------------------
-  // إيقاف جميع الصوتيات
+  // إيقاف جميع الصوتيات ومسح قائمة التشغيل
   // --------------------------------------------------
 
   Future<void> stopAllAudio() async {
     if (_disposed) return;
 
     await _player.stop();
-
     await _player.clearAudioSources();
 
-    queue.add(const []);
-
+    queue.add(const <MediaItem>[]);
     mediaItem.add(null);
 
     _broadcastState();
+  }
+
+  // --------------------------------------------------
+  // تنظيف القائمة بعد حدوث خطأ
+  // --------------------------------------------------
+
+  Future<void> _clearPlaylistAfterError() async {
+    try {
+      await _player.stop();
+      await _player.clearAudioSources();
+
+      queue.add(const <MediaItem>[]);
+      mediaItem.add(null);
+
+      _broadcastState();
+    } catch (error) {
+      // الاحتفاظ بالخطأ الأصلي الذي أدى إلى فشل التحميل.
+    }
   }
 
   // --------------------------------------------------
@@ -353,9 +414,14 @@ class QuranAudioHandler extends BaseAudioHandler
 
     await _indexSubscription?.cancel();
     await _eventSubscription?.cancel();
+    await _playerStateSubscription?.cancel();
 
     await _player.dispose();
   }
+
+  // --------------------------------------------------
+  // عند إزالة التطبيق من قائمة المهام
+  // --------------------------------------------------
 
   @override
   Future<void> onTaskRemoved() async {
