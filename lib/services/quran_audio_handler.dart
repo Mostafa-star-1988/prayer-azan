@@ -17,6 +17,7 @@ class QuranAudioHandler extends BaseAudioHandler
   StreamSubscription<Duration?>? _durationSubscription;
 
   bool _disposed = false;
+  int _playbackGeneration = 0;
 
   Future<void> _operation = Future<void>.value();
 
@@ -111,14 +112,18 @@ class QuranAudioHandler extends BaseAudioHandler
     }
 
     final playlist = List<MediaItem>.unmodifiable(items);
+    final generation = ++_playbackGeneration;
 
     return _serialize(() async {
+      if (generation != _playbackGeneration) return;
+
       final sources = playlist
           .map(_createAudioSource)
           .toList(growable: false);
 
       // إيقاف الصوت السابق قبل تحميل الصوت الجديد.
       await _player.stop();
+      if (generation != _playbackGeneration) return;
 
       mediaItem.add(null);
       queue.add(const <MediaItem>[]);
@@ -129,6 +134,13 @@ class QuranAudioHandler extends BaseAudioHandler
         initialPosition: initialPosition,
       );
 
+      // A Stop request may arrive while setAudioSources is awaiting the
+      // platform. In that case, do not let this older load start playback.
+      if (generation != _playbackGeneration) {
+        await _player.stop();
+        return;
+      }
+
       queue.add(playlist);
 
       _updateCurrentMediaItem(_player.currentIndex);
@@ -136,7 +148,7 @@ class QuranAudioHandler extends BaseAudioHandler
 
       // يبدأ التشغيل دون انتظار انتهاء المقطع؛
       // Future الخاص بـ just_audio يظل مفتوحاً حتى نهاية التشغيل.
-      if (autoPlay) {
+      if (autoPlay && generation == _playbackGeneration) {
         unawaited(
           _player.play().catchError(
             (Object error, StackTrace stackTrace) {
@@ -370,10 +382,10 @@ class QuranAudioHandler extends BaseAudioHandler
 
   @override
   Future<void> play() {
-    // just_audio's play() future completes when playback ends, not when
-    // playback starts. Never await it inside the serialized command queue:
-    // doing so can block stopAllAudio() behind a track that is still playing.
+    // Capture the current generation so a queued resume cannot undo Stop.
+    final generation = _playbackGeneration;
     return _serialize(() async {
+      if (generation != _playbackGeneration) return;
       unawaited(
         _player.play().catchError(
           (Object error, StackTrace stackTrace) {
@@ -444,18 +456,25 @@ class QuranAudioHandler extends BaseAudioHandler
   // إيقاف جميع الصوتيات
   // --------------------------------------------------
 
-  Future<void> stopAllAudio() {
-    if (_disposed) {
-      return Future<void>.value();
-    }
+  Future<void> stopAllAudio() async {
+    if (_disposed) return;
 
-    return _serialize(() async {
-      await _player.stop();
+    // Invalidate any pending load/resume before touching the player.
+    // Stop the native player immediately instead of waiting behind the
+    // serialized queue (which may currently be loading a playlist).
+    final generation = ++_playbackGeneration;
+    await _player.stop();
+
+    // Serialize only the metadata/source cleanup. If a newer playlist was
+    // requested after Stop, leave that newer request alone.
+    await _serialize(() async {
+      if (generation != _playbackGeneration) return;
+
       await _player.clearAudioSources();
+      if (generation != _playbackGeneration) return;
 
       queue.add(const <MediaItem>[]);
       mediaItem.add(null);
-
       _broadcastState();
     });
   }
