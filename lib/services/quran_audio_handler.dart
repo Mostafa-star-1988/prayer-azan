@@ -1,5 +1,6 @@
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
@@ -171,6 +172,13 @@ class QuranAudioHandler extends BaseAudioHandler
     }
 
     final uri = Uri.tryParse(id);
+
+    if (uri != null && uri.scheme == 'file') {
+      return AudioSource.file(
+        uri.toFilePath(),
+        tag: item,
+      );
+    }
 
     if (uri == null ||
         (uri.scheme != 'http' && uri.scheme != 'https')) {
