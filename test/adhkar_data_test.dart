@@ -44,6 +44,15 @@ void main() {
       }
     });
 
+    test('bathroom and food sections are present', () {
+      expect(bathroomAdhkar.length, 2);
+      expect(foodAdhkar.length, greaterThanOrEqualTo(4));
+      expect(
+        adhkarCategories.any((category) => category.id == 'bathroom'),
+        isTrue,
+      );
+    });
+
     test('morning and evening sections are populated', () {
       expect(morningAdhkar.length, greaterThanOrEqualTo(20));
       expect(eveningAdhkar.length, greaterThanOrEqualTo(15));
