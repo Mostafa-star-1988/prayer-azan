@@ -12,8 +12,8 @@ class HadithScreen extends StatefulWidget {
 }
 
 class _HadithScreenState extends State<HadithScreen> {
-  static const Color mainGreen = Color(0xFF10533F);
-  static const Color lightGreen = Color(0xFFE7F1EB);
+  static const Color mainGreen = Color(0xFF3A2543);
+  static const Color lightGreen = Color(0xFFF0EAF2);
 
   static const String _favoritesKey = 'hadith_favorites';
   static const String _favoritesV2Key = 'hadith_favorites_v2';
