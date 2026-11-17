@@ -1,11 +1,13 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/quran_audio_download_service.dart';
 import '../services/quran_audio_handler.dart';
 import '../services/quran_data_service.dart';
 
@@ -455,8 +457,13 @@ class QuranReaderScreen extends StatefulWidget {
 
 class _QuranReaderScreenState extends State<QuranReaderScreen> {
   late final QuranAudioHandler handler;
+  final QuranAudioDownloadService _audioDownloadService =
+      QuranAudioDownloadService.instance;
 
   List<dynamic> ayahs = [];
+  File? _downloadedAudioFile;
+  bool _isDownloadingSurahAudio = false;
+  double? _audioDownloadProgress;
 
   bool loading = true;
   bool isLoadingAudio = false;
@@ -486,7 +493,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   final Map<String, String> reciters = {
     'مشاري العفاسي': 'ar.alafasy',
     'محمود خليل الحصري': 'ar.husary',
-    'عبد الباسط عبد الصمد': 'ar.abdulbasitmurattal',
+    'عبد الباسط عبد الصمد': 'ar.abdulbasit',
   };
 
   String get savedPositionKey =>
@@ -516,6 +523,131 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     );
 
     loadSurah();
+    _refreshDownloadedSurahAudio();
+  }
+
+  Future<void> _refreshDownloadedSurahAudio() async {
+    try {
+      final file = await _audioDownloadService.fileFor(
+        surahNumber: widget.surahNumber,
+        edition: edition,
+      );
+      final exists = await file.exists() && await file.length() > 0;
+      if (!mounted) return;
+      setState(() {
+        _downloadedAudioFile = exists ? file : null;
+      });
+    } catch (e) {
+      debugPrint('Downloaded Quran audio lookup error: $e');
+    }
+  }
+
+  Future<void> _downloadCurrentSurahAudio() async {
+    if (_isDownloadingSurahAudio) return;
+
+    setState(() {
+      _isDownloadingSurahAudio = true;
+      _audioDownloadProgress = null;
+    });
+
+    try {
+      final file = await _audioDownloadService.downloadSurah(
+        surahNumber: widget.surahNumber,
+        edition: edition,
+        bitrate: 64,
+        onProgress: (received, total) {
+          if (!mounted) return;
+          setState(() {
+            _audioDownloadProgress =
+                total == null || total <= 0 ? null : received / total;
+          });
+        },
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _downloadedAudioFile = file;
+        _audioDownloadProgress = 1;
+      });
+      _showMessage('تم تنزيل تلاوة السورة وحفظها على الجهاز');
+    } catch (e) {
+      debugPrint('Surah audio download error: $e');
+      if (mounted) {
+        _showMessage('تعذر تنزيل التلاوة. تحقق من الاتصال وحاول مجددًا.');
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isDownloadingSurahAudio = false;
+          _audioDownloadProgress = null;
+        });
+      }
+    }
+  }
+
+  Future<void> _deleteDownloadedSurahAudio() async {
+    final file = _downloadedAudioFile;
+    if (file == null) return;
+
+    try {
+      final currentItem = handler.mediaItem.value;
+      if (currentItem?.id == file.uri.toString()) {
+        await handler.stopAllAudio();
+      }
+
+      await _audioDownloadService.deleteSurah(
+        surahNumber: widget.surahNumber,
+        edition: edition,
+        bitrate: 64,
+      );
+      if (!mounted) return;
+      setState(() => _downloadedAudioFile = null);
+      _showMessage('تم حذف التلاوة المحفوظة من الجهاز');
+    } catch (e) {
+      debugPrint('Delete downloaded Quran audio error: $e');
+      if (mounted) _showMessage('تعذر حذف ملف التلاوة');
+    }
+  }
+
+  Future<void> _playDownloadedSurahAudio() async {
+    final file = _downloadedAudioFile;
+    if (file == null || !await file.exists() || isLoadingAudio) return;
+
+    setState(() {
+      isLoadingAudio = true;
+      isCompleted = false;
+      isPaused = false;
+      currentAyahIndex = 0;
+    });
+
+    try {
+      final item = MediaItem(
+        id: file.uri.toString(),
+        title: widget.surahName,
+        album: 'القرآن الكريم - محفوظ دون إنترنت',
+        artist: _reciterName,
+        extras: {
+          'audio_type': 'quran_surah',
+          'surahNumber': widget.surahNumber,
+          'ayahIndex': 0,
+          'offline': true,
+        },
+      );
+
+      await handler.loadPlaylist(
+        items: [item],
+        initialIndex: 0,
+        autoPlay: true,
+      );
+
+      if (!mounted) return;
+      setState(() => _ownsCurrentAudio = true);
+    } catch (e) {
+      debugPrint('Offline Quran playback error: $e');
+      if (mounted) _showMessage('تعذر تشغيل التلاوة المحفوظة');
+    } finally {
+      if (mounted) setState(() => isLoadingAudio = false);
+    }
   }
 
   // --------------------------------------------------
@@ -528,7 +660,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     final extras = item?.extras;
 
     final belongsToThisSurah =
-        extras?['audio_type'] == 'quran' &&
+        (extras?['audio_type'] == 'quran' ||
+            extras?['audio_type'] == 'quran_surah') &&
         extras?['surahNumber'] == widget.surahNumber &&
         extras?['ayahIndex'] is int;
 
@@ -1088,6 +1221,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       });
 
       final loaded = await loadSurah();
+      await _refreshDownloadedSurahAudio();
 
       if (!mounted) return;
 
@@ -1194,6 +1328,89 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
               }).toList(),
               onChanged:
                   (isLoadingAudio || loading) ? null : changeReciter,
+            ),
+          ),
+
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+            child: Card(
+              color: const Color(0xFFF3EBD9),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'تلاوة السورة دون إنترنت',
+                            style: TextStyle(
+                              color: _quranPurple,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        if (_isDownloadingSurahAudio)
+                          const SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: _quranPurple,
+                            ),
+                          )
+                        else if (_downloadedAudioFile != null)
+                          IconButton(
+                            tooltip: 'حذف التلاوة المحفوظة',
+                            onPressed: _deleteDownloadedSurahAudio,
+                            icon: const Icon(
+                              Icons.delete_outline,
+                              color: Colors.red,
+                            ),
+                          )
+                        else
+                          IconButton(
+                            tooltip: 'تنزيل السورة للاستماع دون إنترنت',
+                            onPressed: loading || isLoadingAudio
+                                ? null
+                                : _downloadCurrentSurahAudio,
+                            icon: const Icon(
+                              Icons.download_for_offline,
+                              color: _quranPurple,
+                            ),
+                          ),
+                      ],
+                    ),
+                    if (_isDownloadingSurahAudio)
+                      LinearProgressIndicator(
+                        value: _audioDownloadProgress,
+                        color: _quranPurple,
+                        backgroundColor: Colors.white,
+                      ),
+                    if (_downloadedAudioFile != null)
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'التلاوة محفوظة على هذا الجهاز',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                          ),
+                          TextButton.icon(
+                            onPressed: isLoadingAudio
+                                ? null
+                                : _playDownloadedSurahAudio,
+                            icon: const Icon(Icons.play_arrow),
+                            label: const Text('تشغيل'),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
             ),
           ),
 
