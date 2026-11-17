@@ -1,6 +1,5 @@
 
 import 'dart:async';
-import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
@@ -265,10 +264,8 @@ class QuranAudioHandler extends BaseAudioHandler
   void _handlePlayerState(PlayerState state) {
     if (_disposed) return;
 
-    if (state.processingState == ProcessingState.completed) {
-      mediaItem.add(null);
-    }
-
+    // Keep the final MediaItem available so the reader can display the
+    // completed state. It is cleared when a new queue is loaded or stopped.
     _broadcastState();
   }
 
@@ -284,9 +281,6 @@ class QuranAudioHandler extends BaseAudioHandler
     if (index == null ||
         index < 0 ||
         index >= items.length) {
-      if (_player.processingState == ProcessingState.completed) {
-        mediaItem.add(null);
-      }
       return;
     }
 
