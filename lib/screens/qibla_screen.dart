@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_compass/flutter_compass.dart';
 import 'package:adhan/adhan.dart';
 
-const Color mainGreen = Color(0xFF10533F);
-const Color accentGreen = Color(0xFF146B50);
+const Color mainGreen = Color(0xFF3A2543);
+const Color accentGreen = Color(0xFFE5C891);
 
 class QiblaScreen extends StatelessWidget {
   final Coordinates coordinates;
@@ -150,7 +150,7 @@ class QiblaScreen extends StatelessWidget {
                         color: mainGreen,
                         width: 5,
                       ),
-                      color: const Color(0xFFEAF2ED),
+                      color: const Color(0xFFF0EAF2),
                     ),
                     child: Stack(
                       alignment: Alignment.center,
