@@ -11,7 +11,12 @@ class AudioService {
   Stream<PlayerState> get onPlayerStateChanged =>
       _player.onPlayerStateChanged;
 
+  Stream<void> get onPlayerComplete =>
+      _player.onPlayerComplete;
+
   PlayerState get playerState => _player.state;
+
+  bool get isDisposed => _disposed;
 
   static const List<Map<String, String>> adhanVoices = [
     {
@@ -24,10 +29,11 @@ class AudioService {
     },
   ];
 
-  // التحقق من أن مشغل الصوت ما زال متاحًا.
   void _checkNotDisposed() {
     if (_disposed) {
-      throw StateError('AudioService has already been disposed');
+      throw StateError(
+        'AudioService has already been disposed',
+      );
     }
   }
 
@@ -39,14 +45,26 @@ class AudioService {
       throw ArgumentError('رقم صوت الأذان غير صحيح');
     }
 
-    await _player.setReleaseMode(ReleaseMode.stop);
+    final file = adhanVoices[voiceIndex]['file']!;
+
+    await playAsset(file);
+  }
+
+  // تشغيل أي ملف صوتي من مجلد assets/audio.
+  // تستخدم لاحقاً لتشغيل دعاء الشيخ الشعراوي.
+  Future<void> playAsset(String assetPath) async {
+    _checkNotDisposed();
+
+    if (assetPath.trim().isEmpty) {
+      throw ArgumentError('مسار الملف الصوتي فارغ');
+    }
 
     await _player.stop();
 
-    final file = adhanVoices[voiceIndex]['file']!;
+    await _player.setReleaseMode(ReleaseMode.stop);
 
     await _player.play(
-      AssetSource(file),
+      AssetSource(assetPath),
     );
   }
 
@@ -62,7 +80,7 @@ class AudioService {
     await _player.resume();
   }
 
-  // إيقاف الأذان.
+  // إيقاف الصوت الحالي.
   Future<void> stop() async {
     _checkNotDisposed();
     await _player.stop();
