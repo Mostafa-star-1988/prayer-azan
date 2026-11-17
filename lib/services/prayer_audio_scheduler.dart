@@ -43,7 +43,11 @@ class PrayerAudioScheduler {
     if (_disposed) return false;
 
     final normalizedId = prayerId.trim().toLowerCase();
-    final normalizedPath = adhanAssetPath.trim();
+    final rawPath = adhanAssetPath.trim();
+
+final normalizedPath = rawPath.startsWith('assets/')
+    ? rawPath
+    : 'assets/${rawPath.replaceFirst(RegExp(r'^/+'), '')}';
 
     if (normalizedId.isEmpty || normalizedPath.isEmpty) {
       return false;
@@ -93,7 +97,11 @@ class PrayerAudioScheduler {
       if (duaEnabled &&
           savedDuaPath != null &&
           savedDuaPath.trim().isNotEmpty) {
-        duaAssetPath = savedDuaPath.trim();
+        final rawDuaPath = savedDuaPath.trim();
+
+duaAssetPath = rawDuaPath.startsWith('assets/')
+    ? rawDuaPath
+    : 'assets/${rawDuaPath.replaceFirst(RegExp(r'^/+'), '')}';
       }
 
       final handler = QuranAudioHandler.instance;
