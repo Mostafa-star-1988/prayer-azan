@@ -166,12 +166,6 @@ class _HadithScreenState extends State<HadithScreen> {
       'category': 'العبادات',
     },
     {
-      'id': 'hadith_023',
-      'text': 'يسروا ولا تعسروا، وسكنوا ولا تنفروا.',
-      'source': 'صحيح البخاري 69؛ اللفظ المشهور: وبشروا ولا تنفروا',
-      'category': 'الأخلاق',
-    },
-    {
       'id': 'hadith_024',
       'text': 'من صلى علي صلاة صلى الله عليه بها عشرًا.',
       'source': 'صحيح مسلم 408',
