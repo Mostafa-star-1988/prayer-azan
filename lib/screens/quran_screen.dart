@@ -4,10 +4,10 @@ import 'dart:convert';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/quran_audio_handler.dart';
+import '../services/quran_data_service.dart';
 
 const Color _quranPurple = Color(0xFF3A2543);
 const Color _quranGold = Color(0xFFE5C891);
@@ -25,6 +25,8 @@ class QuranScreen extends StatefulWidget {
 }
 
 class _QuranScreenState extends State<QuranScreen> {
+  final QuranDataService _quranDataService = QuranDataService.instance;
+
   List<dynamic> surahs = [];
 
   bool loading = true;
@@ -107,26 +109,12 @@ class _QuranScreenState extends State<QuranScreen> {
     });
 
     try {
-      final response = await http
-          .get(
-            Uri.parse('https://api.alquran.cloud/v1/surah'),
-          )
-          .timeout(const Duration(seconds: 20));
-
-      if (response.statusCode != 200) {
-        throw Exception('تعذر تحميل قائمة السور');
-      }
-
-      final decoded = jsonDecode(response.body);
-
-      if (decoded is! Map || decoded['data'] is! List) {
-        throw Exception('بيانات السور غير صالحة');
-      }
+      final loadedSurahs = await _quranDataService.getSurahList();
 
       if (!mounted) return false;
 
       setState(() {
-        surahs = decoded['data'] as List<dynamic>;
+        surahs = loadedSurahs;
         loading = false;
         error = null;
       });
@@ -516,29 +504,10 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     });
 
     try {
-      final response = await http
-          .get(
-            Uri.parse(
-              'https://api.alquran.cloud/v1/surah/'
-              '${widget.surahNumber}/$edition',
-            ),
-          )
-          .timeout(const Duration(seconds: 20));
-
-      if (response.statusCode != 200) {
-        throw Exception('تعذر تحميل السورة');
-      }
-
-      final decoded = jsonDecode(response.body);
-
-      if (decoded is! Map ||
-          decoded['data'] is! Map ||
-          decoded['data']['ayahs'] is! List) {
-        throw Exception('بيانات السورة غير صالحة');
-      }
-
-      final loadedAyahs =
-          decoded['data']['ayahs'] as List<dynamic>;
+      final loadedAyahs = await _quranDataService.getSurahAyahs(
+        widget.surahNumber,
+        edition,
+      );
 
       final prefs = await SharedPreferences.getInstance();
 
