@@ -1,19 +1,27 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:islamic_app/services/quran_data_service.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('QuranDataService', () {
-    setUp(() {
-      SharedPreferences.setMockInitialValues({});
-    });
+  late Directory temporaryDirectory;
 
+  setUp(() async {
+    temporaryDirectory = await Directory.systemTemp.createTemp('prayer_azan_quran_test_');
+  });
+
+  tearDown(() async {
+    if (await temporaryDirectory.exists()) {
+      await temporaryDirectory.delete(recursive: true);
+    }
+  });
+
+  group('QuranDataService', () {
     test('caches the surah index and serves it when offline', () async {
       final surahs = List.generate(
         114,
@@ -27,12 +35,12 @@ void main() {
       var online = true;
       final client = MockClient((request) async {
         if (!online) throw Exception('offline');
-        return http.Response(
-          jsonEncode({'data': surahs}),
-          200,
-        );
+        return http.Response(jsonEncode({'data': surahs}), 200);
       });
-      final service = QuranDataService(client: client);
+      final service = QuranDataService(
+        client: client,
+        cacheDirectory: temporaryDirectory,
+      );
 
       final first = await service.getSurahList();
       expect(first, hasLength(114));
@@ -65,7 +73,10 @@ void main() {
           200,
         );
       });
-      final service = QuranDataService(client: client);
+      final service = QuranDataService(
+        client: client,
+        cacheDirectory: temporaryDirectory,
+      );
 
       final first = await service.getSurahAyahs(1, 'ar.alafasy');
       expect(first, hasLength(1));
@@ -83,9 +94,11 @@ void main() {
       client.close();
     });
 
-    test('rejects invalid surah numbers and empty editions', () async {
+    test('rejects invalid surah numbers and unsafe editions', () async {
+      final client = MockClient((_) async => http.Response('{}', 200));
       final service = QuranDataService(
-        client: MockClient((_) async => http.Response('{}', 200)),
+        client: client,
+        cacheDirectory: temporaryDirectory,
       );
 
       await expectLater(
@@ -93,9 +106,11 @@ void main() {
         throwsArgumentError,
       );
       await expectLater(
-        service.getSurahAyahs(1, ' '),
+        service.getSurahAyahs(1, '../outside'),
         throwsArgumentError,
       );
+
+      client.close();
     });
 
     test('rejects incomplete surah index responses', () async {
@@ -103,9 +118,37 @@ void main() {
             jsonEncode({'data': [{'number': 1}]}),
             200,
           ));
-      final service = QuranDataService(client: client);
+      final service = QuranDataService(
+        client: client,
+        cacheDirectory: temporaryDirectory,
+      );
 
       await expectLater(service.getSurahList(), throwsFormatException);
+      client.close();
+    });
+
+    test('clears the local Quran cache', () async {
+      final client = MockClient((_) async => http.Response(
+            jsonEncode({
+              'data': {
+                'ayahs': [
+                  {'numberInSurah': 1, 'text': 'آية'},
+                ],
+              },
+            }),
+            200,
+          ));
+      final service = QuranDataService(
+        client: client,
+        cacheDirectory: temporaryDirectory,
+      );
+
+      await service.getSurahAyahs(1, 'ar.alafasy');
+      await service.clearCache();
+
+      final cacheDirectory = Directory('${temporaryDirectory.path}/quran_cache');
+      expect(await cacheDirectory.exists(), isFalse);
+
       client.close();
     });
   });
