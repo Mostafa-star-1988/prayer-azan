@@ -1,4 +1,5 @@
 
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'quran_audio_handler.dart';
@@ -32,8 +33,11 @@ class PrayerAudioScheduler {
   static const String defaultDuaPath =
       'assets/audio/dua_shaarawy.mp3';
 
-  // يمنع تشغيل نفس الصلاة مرتين في نفس الوقت.
+  // يمنع تشغيل الصلاة نفسها أكثر من مرة أثناء التنفيذ.
   final Set<String> _currentlyPlaying = {};
+
+  // حماية إضافية عند تعذر حفظ علامة التشغيل.
+  final Set<String> _currentlyPlayedInMemory = {};
 
   // --------------------------------------------------
   // التحقق من موعد الصلاة وتشغيل الأذان
@@ -44,118 +48,118 @@ class PrayerAudioScheduler {
     required DateTime prayerTime,
     required String adhanAssetPath,
   }) async {
+    final normalizedPrayerId = prayerId.trim();
+
+    if (normalizedPrayerId.isEmpty ||
+        adhanAssetPath.trim().isEmpty) {
+      return false;
+    }
+
+    final now = DateTime.now();
+
+    // لا تشغل الأذان قبل موعد الصلاة.
+    if (now.isBefore(prayerTime)) {
+      return false;
+    }
+
+    // لا تشغل أذاناً تأخر موعده أكثر من دقيقتين.
+    if (now.difference(prayerTime) > _allowedLateStart) {
+      return false;
+    }
+
+    final eventKey = _createEventKey(
+      normalizedPrayerId,
+      prayerTime,
+    );
+
+    // منع التكرار إذا كان التشغيل جارياً.
+    if (_currentlyPlaying.contains(eventKey)) {
+      return false;
+    }
+
+    // منع التكرار إذا تعذر حفظ العلامة سابقاً.
+    if (_currentlyPlayedInMemory.contains(eventKey)) {
+      return false;
+    }
+
+    _currentlyPlaying.add(eventKey);
+
     try {
-      // التحقق من البيانات.
-      if (prayerId.trim().isEmpty ||
-          adhanAssetPath.trim().isEmpty) {
+      final preferences =
+          await SharedPreferences.getInstance();
+
+      final playedKey = '$_audioPlayedPrefix$eventKey';
+
+      // التأكد من أن الصلاة لم يتم تشغيل صوتها سابقاً.
+      final alreadyPlayed =
+          preferences.getBool(playedKey) ?? false;
+
+      if (alreadyPlayed) {
         return false;
       }
 
-      final now = DateTime.now();
+      // --------------------------------------------------
+      // قراءة إعدادات دعاء الشيخ الشعراوي
+      // --------------------------------------------------
 
-      // لا تشغل الأذان قبل موعد الصلاة.
-      if (now.isBefore(prayerTime)) {
-        return false;
-      }
+      final duaEnabled =
+          preferences.getBool(_duaEnabledKey) ?? false;
 
-      // لا تشغل أذان صلاة مضى على موعدها أكثر من دقيقتين.
-      if (now.difference(prayerTime) > _allowedLateStart) {
-        return false;
-      }
+      final savedDuaPath =
+          preferences.getString(_duaPathKey);
 
-      final eventKey = _createEventKey(
-        prayerId,
-        prayerTime,
-      );
+      String? duaPath;
 
-      // منع تكرار التشغيل أثناء تنفيذ العملية.
-      if (_currentlyPlaying.contains(eventKey)) {
-        return false;
-      }
-
-      _currentlyPlaying.add(eventKey);
-
-      try {
-        final preferences =
-            await SharedPreferences.getInstance();
-
-        final playedKey = '$_audioPlayedPrefix$eventKey';
-
-        // التحقق من أن الأذان لم يعمل سابقاً.
-        final alreadyPlayed =
-            preferences.getBool(playedKey) ?? false;
-
-        if (alreadyPlayed) {
-          return false;
-        }
-
-        // --------------------------------------------------
-        // قراءة إعدادات دعاء الشيخ الشعراوي
-        // --------------------------------------------------
-
-        final duaEnabled =
-            preferences.getBool(_duaEnabledKey) ?? false;
-
-        final savedDuaPath =
-            preferences.getString(_duaPathKey);
-
-        String? duaPath;
-
-        if (duaEnabled) {
-          duaPath = _normalizeAssetPath(
+      if (duaEnabled) {
+        final selectedDuaPath =
             savedDuaPath == null ||
                     savedDuaPath.trim().isEmpty
                 ? defaultDuaPath
-                : savedDuaPath,
-          );
-        }
+                : savedDuaPath;
 
-        // --------------------------------------------------
-        // تجهيز مسار الأذان
-        // --------------------------------------------------
-
-        final normalizedAdhanPath =
-            _normalizeAssetPath(adhanAssetPath);
-
-        // --------------------------------------------------
-        // تشغيل الأذان ثم الدعاء
-        // --------------------------------------------------
-
-        await QuranAudioHandler.instance.playPrayerAudio(
-          adhanAssetPath: normalizedAdhanPath,
-          duaAssetPath: duaPath,
-          autoPlay: true,
-        );
-
-        // حفظ أن الصلاة تم بدء تشغيل صوتها.
-        // لا يتم الحفظ إذا فشل استدعاء المشغل.
-        final saved = await preferences.setBool(
-          playedKey,
-          true,
-        );
-
-        if (!saved) {
-          // التشغيل تم، لكن تعذر حفظ علامة منع التكرار.
-          // لذلك نحتفظ بالعلامة داخل الذاكرة أيضاً.
-          _currentlyPlayedInMemory.add(eventKey);
-        }
-
-        return true;
-      } finally {
-        _currentlyPlaying.remove(eventKey);
+        duaPath = _normalizeAssetPath(selectedDuaPath);
       }
+
+      // --------------------------------------------------
+      // تجهيز مسار الأذان
+      // --------------------------------------------------
+
+      final normalizedAdhanPath =
+          _normalizeAssetPath(adhanAssetPath);
+
+      // --------------------------------------------------
+      // تشغيل الأذان ثم الدعاء بالمشغل الموحد
+      // --------------------------------------------------
+
+      await QuranAudioHandler.instance.playPrayerAudio(
+        adhanAssetPath: normalizedAdhanPath,
+        duaAssetPath: duaPath,
+        autoPlay: true,
+      );
+
+      // نسجل الحدث بعد نجاح استدعاء المشغل.
+      // ملاحظة: هذا لا يثبت أن ملف الصوت انتهى من التشغيل.
+      final saved = await preferences.setBool(
+        playedKey,
+        true,
+      );
+
+      if (!saved) {
+        _currentlyPlayedInMemory.add(eventKey);
+        debugPrint(
+          'Could not save prayer audio flag: $eventKey',
+        );
+      }
+
+      return true;
     } catch (error, stackTrace) {
-      print('PrayerAudioScheduler error: $error');
-      print(stackTrace);
+      debugPrint('PrayerAudioScheduler error: $error');
+      debugPrintStack(stackTrace: stackTrace);
       return false;
+    } finally {
+      _currentlyPlaying.remove(eventKey);
     }
   }
-
-  // --------------------------------------------------
-  // منع التكرار داخل الذاكرة عند تعذر الحفظ
-  // --------------------------------------------------
-
-  final Set<String> _currentlyPlayedInMemory = {};
 
   // --------------------------------------------------
   // تشغيل أو إيقاف دعاء الشيخ الشعراوي
@@ -209,7 +213,8 @@ class PrayerAudioScheduler {
     final savedPath =
         preferences.getString(_duaPathKey);
 
-    if (savedPath == null || savedPath.trim().isEmpty) {
+    if (savedPath == null ||
+        savedPath.trim().isEmpty) {
       return defaultDuaPath;
     }
 
