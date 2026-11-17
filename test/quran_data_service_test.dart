@@ -81,6 +81,7 @@ void main() {
       final first = await service.getSurahAyahs(1, 'ar.alafasy');
       expect(first, hasLength(1));
       expect(first.first['numberInSurah'], 1);
+      expect(await service.getCachedSurahNumbers(), [1]);
 
       online = false;
       final cached = await service.getSurahAyahs(1, 'ar.alafasy');
