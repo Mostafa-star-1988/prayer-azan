@@ -42,7 +42,7 @@ class QuranAudioHandler extends BaseAudioHandler
 
     _playerStateSubscription =
         _player.playerStateStream.listen(
-      (_) => _broadcastState(),
+      _handlePlayerState,
       onError: (Object error) {
         debugPrint('Player state error: $error');
         _broadcastState();
@@ -134,9 +134,18 @@ class QuranAudioHandler extends BaseAudioHandler
       _updateCurrentMediaItem(_player.currentIndex);
       _broadcastState();
 
-      // انتظار اكتمال بدء التشغيل يمنع سباق العمليات.
+      // يبدأ التشغيل دون انتظار انتهاء المقطع؛
+      // Future الخاص بـ just_audio يظل مفتوحاً حتى نهاية التشغيل.
       if (autoPlay) {
-        await _player.play();
+        unawaited(
+          _player.play().catchError(
+            (Object error, StackTrace stackTrace) {
+              debugPrint('Audio playback start/runtime error: $error');
+              debugPrintStack(stackTrace: stackTrace);
+              _broadcastState();
+            },
+          ),
+        );
       }
     });
   }
@@ -239,6 +248,20 @@ class QuranAudioHandler extends BaseAudioHandler
     }
 
     return 'assets/audio/$cleaned';
+  }
+
+  // --------------------------------------------------
+  // متابعة حالة المشغل وتنظيف بيانات المقطع عند الاكتمال
+  // --------------------------------------------------
+
+  void _handlePlayerState(PlayerState state) {
+    if (_disposed) return;
+
+    if (state.processingState == ProcessingState.completed) {
+      mediaItem.add(null);
+    }
+
+    _broadcastState();
   }
 
   // --------------------------------------------------
