@@ -700,6 +700,15 @@ const List<DhikrItem> homeAdhkar = [
     hasFixedRepetitions: false,
     source: 'حديث جابر في صحيح مسلم: 2018؛ التسمية عند دخول المنزل والطعام',
   ),
+  DhikrItem(
+    id: 'home_03',
+    title: 'السلام عند دخول البيت',
+    text: 'السَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللَّهِ.',
+    repetitions: 0,
+    hasFixedRepetitions: false,
+    source: 'سورة النور: 61؛ أمر الله بالسلام عند دخول البيوت',
+  ),
+
 ];
 
 // --------------------------------------------------
@@ -818,6 +827,28 @@ const List<DhikrItem> generalAdhkar = [
 
 ];
 
+
+// --------------------------------------------------
+// أذكار دخول الخلاء والخروج منه
+// --------------------------------------------------
+
+const List<DhikrItem> bathroomAdhkar = [
+  DhikrItem(
+    id: 'bathroom_01',
+    title: 'دعاء دخول الخلاء',
+    text: 'اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ الْخُبُثِ وَالْخَبَائِثِ.',
+    repetitions: 1,
+    source: 'صحيح البخاري: 142، وصحيح مسلم: 375',
+  ),
+  DhikrItem(
+    id: 'bathroom_02',
+    title: 'دعاء الخروج من الخلاء',
+    text: 'غُفْرَانَكَ.',
+    repetitions: 1,
+    source: 'سنن أبي داود: 30، وجامع الترمذي: 7',
+  ),
+];
+
 // --------------------------------------------------
 // القائمة الرئيسية للأقسام
 // --------------------------------------------------
@@ -867,6 +898,11 @@ const List<DhikrCategory> adhkarCategories = [
     id: 'wudu',
     title: 'أذكار الوضوء',
     items: wuduAdhkar,
+  ),
+  DhikrCategory(
+    id: 'bathroom',
+    title: 'أذكار دخول الخلاء والخروج منه',
+    items: bathroomAdhkar,
   ),
   DhikrCategory(
     id: 'general',
