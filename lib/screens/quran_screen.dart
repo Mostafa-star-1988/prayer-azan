@@ -15,6 +15,7 @@ const Color _quranBackground = Color(0xFFF8F5EF);
 const Color _quranCard = Color(0xFFFFFDFA);
 
 const String _bookmarkKey = 'quran_bookmark';
+const String _lastReadingKey = 'quran_last_reading_position';
 
 class QuranScreen extends StatefulWidget {
   const QuranScreen({super.key});
@@ -25,14 +26,20 @@ class QuranScreen extends StatefulWidget {
 
 class _QuranScreenState extends State<QuranScreen> {
   List<dynamic> surahs = [];
+
   bool loading = true;
+
   String? error;
+
   Map<String, dynamic>? bookmark;
+  Map<String, dynamic>? lastReadingPosition;
 
   @override
   void initState() {
     super.initState();
+
     loadBookmark();
+    loadLastReadingPosition();
     loadSurahs();
   }
 
@@ -42,15 +49,45 @@ class _QuranScreenState extends State<QuranScreen> {
 
     if (!mounted) return;
 
-    if (value != null) {
-      try {
-        final decoded = jsonDecode(value);
-        if (decoded is Map<String, dynamic>) {
-          setState(() => bookmark = decoded);
-        }
-      } catch (_) {
-        setState(() => bookmark = null);
+    if (value == null) {
+      setState(() => bookmark = null);
+      return;
+    }
+
+    try {
+      final decoded = jsonDecode(value);
+
+      if (decoded is Map) {
+        setState(() {
+          bookmark = Map<String, dynamic>.from(decoded);
+        });
       }
+    } catch (_) {
+      setState(() => bookmark = null);
+    }
+  }
+
+  Future<void> loadLastReadingPosition() async {
+    final prefs = await SharedPreferences.getInstance();
+    final value = prefs.getString(_lastReadingKey);
+
+    if (!mounted) return;
+
+    if (value == null) {
+      setState(() => lastReadingPosition = null);
+      return;
+    }
+
+    try {
+      final decoded = jsonDecode(value);
+
+      if (decoded is Map) {
+        setState(() {
+          lastReadingPosition = Map<String, dynamic>.from(decoded);
+        });
+      }
+    } catch (_) {
+      setState(() => lastReadingPosition = null);
     }
   }
 
@@ -64,7 +101,9 @@ class _QuranScreenState extends State<QuranScreen> {
 
     try {
       final response = await http
-          .get(Uri.parse('https://api.alquran.cloud/v1/surah'))
+          .get(
+            Uri.parse('https://api.alquran.cloud/v1/surah'),
+          )
           .timeout(const Duration(seconds: 20));
 
       if (response.statusCode != 200) {
@@ -86,6 +125,7 @@ class _QuranScreenState extends State<QuranScreen> {
       });
     } catch (e) {
       if (!mounted) return;
+
       setState(() {
         loading = false;
         error = 'تعذر تحميل السور: $e';
@@ -93,16 +133,93 @@ class _QuranScreenState extends State<QuranScreen> {
     }
   }
 
-  void openSurah(int number, String name) {
+  void openSurah(
+    int number,
+    String name, {
+    int? initialAyahNumber,
+  }) {
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => QuranReaderScreen(
           surahNumber: number,
           surahName: name,
+          initialAyahNumber: initialAyahNumber,
         ),
       ),
-    ).then((_) => loadBookmark());
+    ).then((_) {
+      loadBookmark();
+      loadLastReadingPosition();
+    });
+  }
+
+  void continueReading() {
+    final position = lastReadingPosition;
+
+    if (position == null) return;
+
+    final number = position['surahNumber'];
+    final name = position['surahName'];
+    final ayahNumber = position['ayahNumber'];
+
+    if (number is int && name is String) {
+      openSurah(
+        number,
+        name,
+        initialAyahNumber: ayahNumber is int ? ayahNumber : 1,
+      );
+    }
+  }
+
+  void openBookmark() {
+    final savedBookmark = bookmark;
+
+    if (savedBookmark == null) return;
+
+    final number = savedBookmark['surahNumber'];
+    final name = savedBookmark['surahName'];
+    final ayahNumber = savedBookmark['ayahNumber'];
+
+    if (number is int && name is String) {
+      openSurah(
+        number,
+        name,
+        initialAyahNumber: ayahNumber is int ? ayahNumber : 1,
+      );
+    }
+  }
+
+  Widget _buildSavedPositionCard({
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required VoidCallback onTap,
+    Color? color,
+  }) {
+    return Card(
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      color: color ?? const Color(0xFFEDE6EF),
+      child: ListTile(
+        leading: Icon(
+          icon,
+          color: _quranPurple,
+          size: 30,
+        ),
+        title: Text(
+          title,
+          style: const TextStyle(
+            color: _quranPurple,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        subtitle: Text(subtitle),
+        trailing: const Icon(
+          Icons.arrow_forward_ios,
+          color: _quranPurple,
+        ),
+        onTap: onTap,
+      ),
+    );
   }
 
   @override
@@ -117,7 +234,9 @@ class _QuranScreenState extends State<QuranScreen> {
       ),
       body: loading
           ? const Center(
-              child: CircularProgressIndicator(color: _quranPurple),
+              child: CircularProgressIndicator(
+                color: _quranPurple,
+              ),
             )
           : error != null
               ? Center(
@@ -126,7 +245,10 @@ class _QuranScreenState extends State<QuranScreen> {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Text(error!, textAlign: TextAlign.center),
+                        Text(
+                          error!,
+                          textAlign: TextAlign.center,
+                        ),
                         const SizedBox(height: 16),
                         ElevatedButton(
                           onPressed: loadSurahs,
@@ -138,42 +260,29 @@ class _QuranScreenState extends State<QuranScreen> {
                 )
               : Column(
                   children: [
+                    if (lastReadingPosition != null)
+                      _buildSavedPositionCard(
+                        title: 'متابعة القراءة',
+                        subtitle:
+                            '${lastReadingPosition!['surahName'] ?? ''} • '
+                            'الآية ${lastReadingPosition!['ayahNumber'] ?? ''} • '
+                            'الصفحة ${lastReadingPosition!['page'] ?? 'غير محددة'}',
+                        icon: Icons.menu_book,
+                        onTap: continueReading,
+                      ),
+
                     if (bookmark != null)
-                      Card(
-                        margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-                        color: const Color(0xFFEDE6EF),
-                        child: ListTile(
-                          leading: const Icon(
-                            Icons.bookmark,
-                            color: _quranPurple,
-                            size: 30,
-                          ),
-                          title: const Text(
-                            'متابعة القراءة من موضع الحفظ',
-                            style: TextStyle(
-                              color: _quranPurple,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          subtitle: Text(
+                      _buildSavedPositionCard(
+                        title: 'العلامة المرجعية',
+                        subtitle:
                             '${bookmark!['surahName'] ?? ''} • '
                             'الآية ${bookmark!['ayahNumber'] ?? ''} • '
                             'الصفحة ${bookmark!['page'] ?? 'غير محددة'}',
-                          ),
-                          trailing: const Icon(
-                            Icons.arrow_forward_ios,
-                            color: _quranPurple,
-                          ),
-                          onTap: () {
-                            final number = bookmark!['surahNumber'];
-                            final name = bookmark!['surahName'];
-
-                            if (number is int && name is String) {
-                              openSurah(number, name);
-                            }
-                          },
-                        ),
+                        icon: Icons.bookmark,
+                        color: const Color(0xFFF3EBD9),
+                        onTap: openBookmark,
                       ),
+
                     Expanded(
                       child: ListView.builder(
                         itemCount: surahs.length,
@@ -229,11 +338,13 @@ class _QuranScreenState extends State<QuranScreen> {
 class QuranReaderScreen extends StatefulWidget {
   final int surahNumber;
   final String surahName;
+  final int? initialAyahNumber;
 
   const QuranReaderScreen({
     super.key,
     required this.surahNumber,
     required this.surahName,
+    this.initialAyahNumber,
   });
 
   @override
@@ -251,6 +362,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   bool isPaused = false;
   bool isCompleted = false;
 
+  bool _restoringScroll = false;
+
   String? error;
 
   int currentAyahIndex = -1;
@@ -261,6 +374,12 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
   StreamSubscription<MediaItem?>? mediaItemSubscription;
   StreamSubscription<PlaybackState>? playbackSubscription;
+
+  final ScrollController _scrollController = ScrollController();
+
+  final List<GlobalKey> _ayahKeys = [];
+
+  Timer? _readingSaveDebounce;
 
   final Map<String, String> reciters = {
     'مشاري العفاسي': 'ar.alafasy',
@@ -291,7 +410,13 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   void _onMediaItemChanged(MediaItem? item) {
     if (!mounted || item == null) return;
 
-    final index = item.extras?['ayahIndex'];
+    final extras = item.extras;
+
+    if (extras?['surahNumber'] != widget.surahNumber) {
+      return;
+    }
+
+    final index = extras?['ayahIndex'];
 
     if (index is! int || index < 0 || index >= ayahs.length) {
       return;
@@ -311,9 +436,12 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
     setState(() {
       isPlaying = state.playing;
+
       isPaused = !state.playing &&
           processing == AudioProcessingState.ready;
+
       isCompleted = processing == AudioProcessingState.completed;
+
       isLoadingAudio =
           processing == AudioProcessingState.loading ||
           processing == AudioProcessingState.buffering;
@@ -350,14 +478,17 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
         throw Exception('بيانات السورة غير صالحة');
       }
 
-      final loadedAyahs = decoded['data']['ayahs'] as List<dynamic>;
+      final loadedAyahs =
+          decoded['data']['ayahs'] as List<dynamic>;
 
       final prefs = await SharedPreferences.getInstance();
+
       final savedIndex = prefs.getInt(savedPositionKey) ?? 0;
 
-      final bookmarkValue = prefs.getString(_bookmarkKey);
       int? savedBookmarkIndex;
       int? savedPage;
+
+      final bookmarkValue = prefs.getString(_bookmarkKey);
 
       if (bookmarkValue != null) {
         try {
@@ -366,6 +497,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
           if (savedBookmark is Map &&
               savedBookmark['surahNumber'] == widget.surahNumber) {
             final ayahNumber = savedBookmark['ayahNumber'];
+
             savedPage = savedBookmark['page'] is int
                 ? savedBookmark['page'] as int
                 : null;
@@ -373,7 +505,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
             if (ayahNumber is int) {
               final foundIndex = loadedAyahs.indexWhere(
                 (ayah) =>
-                    ayah is Map && ayah['numberInSurah'] == ayahNumber,
+                    ayah is Map &&
+                    ayah['numberInSurah'] == ayahNumber,
               );
 
               if (foundIndex >= 0) {
@@ -382,8 +515,30 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
             }
           }
         } catch (_) {
-          // تجاهل بيانات الحفظ غير الصالحة.
+          // تجاهل بيانات العلامة المرجعية غير الصالحة.
         }
+      }
+
+      // تحديد موضع البداية:
+      // 1. الآية المطلوبة من زر المتابعة أو العلامة المرجعية.
+      // 2. آخر موضع محفوظ لهذه السورة.
+      // 3. بداية السورة.
+      int initialIndex = 0;
+
+      if (widget.initialAyahNumber != null) {
+        final requestedIndex = loadedAyahs.indexWhere(
+          (ayah) =>
+              ayah is Map &&
+              ayah['numberInSurah'] == widget.initialAyahNumber,
+        );
+
+        if (requestedIndex >= 0) {
+          initialIndex = requestedIndex;
+        }
+      } else if (loadedAyahs.isNotEmpty) {
+        initialIndex = savedIndex
+            .clamp(0, loadedAyahs.length - 1)
+            .toInt();
       }
 
       if (!mounted) return;
@@ -394,15 +549,24 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
         bookmarkedAyahIndex = savedBookmarkIndex;
         bookmarkedPage = savedPage;
 
-        currentAyahIndex = loadedAyahs.isEmpty
-            ? -1
-            : (savedBookmarkIndex ?? savedIndex)
-                .clamp(0, loadedAyahs.length - 1)
-                .toInt();
+        currentAyahIndex = loadedAyahs.isEmpty ? -1 : initialIndex;
+
+        _ayahKeys
+          ..clear()
+          ..addAll(
+            List.generate(
+              loadedAyahs.length,
+              (_) => GlobalKey(),
+            ),
+          );
 
         loading = false;
         error = null;
       });
+
+      if (loadedAyahs.isNotEmpty) {
+        _restoreReadingPosition(initialIndex);
+      }
     } catch (e) {
       if (!mounted) return;
 
@@ -413,15 +577,124 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     }
   }
 
+  Future<void> _restoreReadingPosition(int index) async {
+    if (index < 0 || index >= _ayahKeys.length) return;
+
+    _restoringScroll = true;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || index >= _ayahKeys.length) return;
+
+      final targetContext = _ayahKeys[index].currentContext;
+
+      if (targetContext != null) {
+        await Scrollable.ensureVisible(
+          targetContext,
+          duration: const Duration(milliseconds: 450),
+          alignment: 0.12,
+          curve: Curves.easeInOut,
+        );
+      }
+
+      if (!mounted) return;
+
+      _restoringScroll = false;
+    });
+  }
+
   Future<void> saveReadingPosition(int index) async {
+    if (index < 0 || index >= ayahs.length) return;
+
+    final ayah = ayahs[index];
+
+    if (ayah is! Map) return;
+
+    final ayahNumber = ayah['numberInSurah'];
+    final page = ayah['page'];
+
+    final positionData = <String, dynamic>{
+      'surahNumber': widget.surahNumber,
+      'surahName': widget.surahName,
+      'ayahNumber': ayahNumber is int ? ayahNumber : index + 1,
+      'page': page is int ? page : null,
+    };
+
     final prefs = await SharedPreferences.getInstance();
+
     await prefs.setInt(savedPositionKey, index);
+
+    await prefs.setString(
+      _lastReadingKey,
+      jsonEncode(positionData),
+    );
+
+    if (!mounted) return;
+
+    setState(() {
+      currentAyahIndex = index;
+    });
+  }
+
+  void _scheduleVisiblePositionSave() {
+    if (_restoringScroll || loading || ayahs.isEmpty) {
+      return;
+    }
+
+    _readingSaveDebounce?.cancel();
+
+    _readingSaveDebounce = Timer(
+      const Duration(milliseconds: 350),
+      _saveVisibleReadingPosition,
+    );
+  }
+
+  Future<void> _saveVisibleReadingPosition() async {
+    if (!mounted || _restoringScroll || _ayahKeys.isEmpty) {
+      return;
+    }
+
+    final screenHeight = MediaQuery.of(context).size.height;
+
+    int? firstVisibleIndex;
+    double? firstVisibleTop;
+
+    for (int i = 0; i < _ayahKeys.length; i++) {
+      final itemContext = _ayahKeys[i].currentContext;
+
+      if (itemContext == null) continue;
+
+      final renderObject = itemContext.findRenderObject();
+
+      if (renderObject is! RenderBox ||
+          !renderObject.hasSize) {
+        continue;
+      }
+
+      final position = renderObject.localToGlobal(Offset.zero);
+
+      final top = position.dy;
+      final bottom = top + renderObject.size.height;
+
+      final isVisible = bottom > 150 && top < screenHeight - 80;
+
+      if (!isVisible) continue;
+
+      if (firstVisibleTop == null || top < firstVisibleTop) {
+        firstVisibleTop = top;
+        firstVisibleIndex = i;
+      }
+    }
+
+    if (firstVisibleIndex != null) {
+      await saveReadingPosition(firstVisibleIndex);
+    }
   }
 
   Future<void> saveBookmark(int index) async {
     if (index < 0 || index >= ayahs.length) return;
 
     final ayah = ayahs[index];
+
     if (ayah is! Map) return;
 
     final ayahNumber = ayah['numberInSurah'];
@@ -452,13 +725,14 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     });
 
     _showMessage(
-      'تم حفظ موضعك عند الآية ${ayahNumber ?? index + 1}'
-      '${page is int ? ' - الصفحة $page' : ''}',
+      'تم حفظ العلامة المرجعية عند الآية '
+      '${ayahNumber ?? index + 1}',
     );
   }
 
   Future<void> removeBookmark() async {
     final prefs = await SharedPreferences.getInstance();
+
     await prefs.remove(_bookmarkKey);
 
     if (!mounted) return;
@@ -468,7 +742,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       bookmarkedPage = null;
     });
 
-    _showMessage('تم حذف علامة الحفظ');
+    _showMessage('تم حذف العلامة المرجعية');
   }
 
   Future<void> playAyahAt(int index) async {
@@ -526,6 +800,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       );
     } catch (e) {
       if (!mounted) return;
+
       _showMessage('تعذر تشغيل التلاوة: $e');
     } finally {
       if (mounted) {
@@ -549,7 +824,9 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     try {
       await handler.pause();
     } catch (_) {
-      if (mounted) _showMessage('تعذر إيقاف التلاوة مؤقتًا');
+      if (mounted) {
+        _showMessage('تعذر إيقاف التلاوة مؤقتًا');
+      }
     }
   }
 
@@ -557,7 +834,9 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     try {
       await handler.play();
     } catch (_) {
-      if (mounted) _showMessage('تعذر استكمال التلاوة');
+      if (mounted) {
+        _showMessage('تعذر استكمال التلاوة');
+      }
     }
   }
 
@@ -574,7 +853,9 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
         isLoadingAudio = false;
       });
     } catch (_) {
-      if (mounted) _showMessage('تعذر إيقاف التلاوة');
+      if (mounted) {
+        _showMessage('تعذر إيقاف التلاوة');
+      }
     }
   }
 
@@ -587,6 +868,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     }
 
     try {
+      final previousIndex = currentAyahIndex;
+
       await handler.stop();
 
       if (!mounted) return;
@@ -599,8 +882,25 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       });
 
       await loadSurah();
+
+      if (!mounted) return;
+
+      // الاحتفاظ بموضع القراءة عند تغيير القارئ.
+      if (previousIndex >= 0 && previousIndex < ayahs.length) {
+        await saveReadingPosition(previousIndex);
+
+        if (!mounted) return;
+
+        setState(() {
+          currentAyahIndex = previousIndex;
+        });
+
+        _restoreReadingPosition(previousIndex);
+      }
     } catch (_) {
-      if (mounted) _showMessage('تعذر تغيير القارئ');
+      if (mounted) {
+        _showMessage('تعذر تغيير القارئ');
+      }
     }
   }
 
@@ -608,14 +908,21 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     if (!mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
+      SnackBar(
+        content: Text(message),
+      ),
     );
   }
 
   @override
   void dispose() {
+    _readingSaveDebounce?.cancel();
+
     mediaItemSubscription?.cancel();
     playbackSubscription?.cancel();
+
+    _scrollController.dispose();
+
     super.dispose();
   }
 
@@ -631,7 +938,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
         actions: [
           if (bookmarkedAyahIndex != null)
             IconButton(
-              tooltip: 'حذف علامة الحفظ',
+              tooltip: 'حذف العلامة المرجعية',
               onPressed: removeBookmark,
               icon: const Icon(
                 Icons.bookmark_remove,
@@ -683,6 +990,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                         ),
                       ),
                       const SizedBox(height: 8),
+
                       if (isLoadingAudio)
                         const CircularProgressIndicator(
                           color: _quranPurple,
@@ -696,7 +1004,9 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                                   ? pauseRecitation
                                   : isPaused
                                       ? resumeRecitation
-                                      : () => playAyahAt(currentAyahIndex),
+                                      : () => playAyahAt(
+                                            currentAyahIndex,
+                                          ),
                               icon: Icon(
                                 isPlaying
                                     ? Icons.pause_circle
@@ -714,10 +1024,13 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                               ),
                             ),
                             IconButton(
-                              tooltip: 'حفظ موضع القراءة',
-                              onPressed: () => saveBookmark(currentAyahIndex),
+                              tooltip: 'حفظ العلامة المرجعية',
+                              onPressed: () {
+                                saveBookmark(currentAyahIndex);
+                              },
                               icon: Icon(
-                                bookmarkedAyahIndex == currentAyahIndex
+                                bookmarkedAyahIndex ==
+                                        currentAyahIndex
                                     ? Icons.bookmark
                                     : Icons.bookmark_border,
                                 size: 34,
@@ -726,6 +1039,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                             ),
                           ],
                         ),
+
                       Text(
                         isPlaying
                             ? 'التلاوة تعمل'
@@ -756,7 +1070,10 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Text(error!, textAlign: TextAlign.center),
+                              Text(
+                                error!,
+                                textAlign: TextAlign.center,
+                              ),
                               const SizedBox(height: 16),
                               ElevatedButton(
                                 onPressed: loadSurah,
@@ -770,85 +1087,108 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                         ? const Center(
                             child: Text('لا توجد آيات لعرضها'),
                           )
-                        : ListView.builder(
-                            padding: const EdgeInsets.all(12),
-                            itemCount: ayahs.length,
-                            itemBuilder: (context, index) {
-                              final ayah = ayahs[index];
-
-                              if (ayah is! Map) {
-                                return const SizedBox.shrink();
+                        : NotificationListener<ScrollNotification>(
+                            onNotification: (notification) {
+                              if (notification is ScrollUpdateNotification ||
+                                  notification is ScrollEndNotification) {
+                                _scheduleVisiblePositionSave();
                               }
 
-                              final isCurrent =
-                                  index == currentAyahIndex;
-                              final isBookmarked =
-                                  index == bookmarkedAyahIndex;
+                              return false;
+                            },
+                            child: ListView.builder(
+                              controller: _scrollController,
+                              padding: const EdgeInsets.all(12),
+                              itemCount: ayahs.length,
+                              itemBuilder: (context, index) {
+                                final ayah = ayahs[index];
 
-                              final page = ayah['page'];
+                                if (ayah is! Map) {
+                                  return const SizedBox.shrink();
+                                }
 
-                              return Card(
-                                color: isCurrent
-                                    ? const Color(0xFFEDE6EF)
-                                    : _quranCard,
-                                child: Padding(
-                                  padding: const EdgeInsets.all(14),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      Text(
-                                        ayah['text']?.toString() ?? '',
-                                        textAlign: TextAlign.center,
-                                        style: const TextStyle(
-                                          fontSize: 23,
-                                          height: 2,
-                                          color: _quranPurple,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Row(
+                                final isCurrent =
+                                    index == currentAyahIndex;
+
+                                final isBookmarked =
+                                    index == bookmarkedAyahIndex;
+
+                                final page = ayah['page'];
+
+                                return Card(
+                                  key: _ayahKeys[index],
+                                  color: isCurrent
+                                      ? const Color(0xFFEDE6EF)
+                                      : _quranCard,
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(12),
+                                    onTap: () {
+                                      saveReadingPosition(index);
+                                    },
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(14),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
                                         children: [
-                                          Expanded(
-                                            child: Text(
-                                              'آية ${ayah['numberInSurah']}'
-                                              '${page is int
-                                                  ? ' • صفحة $page'
-                                                  : ''}',
-                                            ),
-                                          ),
-                                          IconButton(
-                                            tooltip: isBookmarked
-                                                ? 'الموضع المحفوظ'
-                                                : 'حفظ موضع القراءة',
-                                            onPressed: () => saveBookmark(index),
-                                            icon: Icon(
-                                              isBookmarked
-                                                  ? Icons.bookmark
-                                                  : Icons.bookmark_border,
-                                              color: _quranGold,
-                                              size: 28,
-                                            ),
-                                          ),
-                                          IconButton(
-                                            onPressed: isLoadingAudio
-                                                ? null
-                                                : () => playAyahAt(index),
-                                            icon: Icon(
-                                              isCurrent && isPlaying
-                                                  ? Icons.graphic_eq
-                                                  : Icons.play_circle_fill,
+                                          Text(
+                                            ayah['text']?.toString() ?? '',
+                                            textAlign: TextAlign.center,
+                                            style: const TextStyle(
+                                              fontSize: 23,
+                                              height: 2,
                                               color: _quranPurple,
-                                              size: 32,
                                             ),
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  'آية ${ayah['numberInSurah']}'
+                                                  '${page is int
+                                                      ? ' • صفحة $page'
+                                                      : ''}',
+                                                ),
+                                              ),
+                                              IconButton(
+                                                tooltip: isBookmarked
+                                                    ? 'الموضع المحفوظ'
+                                                    : 'حفظ العلامة المرجعية',
+                                                onPressed: () {
+                                                  saveBookmark(index);
+                                                },
+                                                icon: Icon(
+                                                  isBookmarked
+                                                      ? Icons.bookmark
+                                                      : Icons.bookmark_border,
+                                                  color: _quranGold,
+                                                  size: 28,
+                                                ),
+                                              ),
+                                              IconButton(
+                                                onPressed: isLoadingAudio
+                                                    ? null
+                                                    : () {
+                                                        playAyahAt(index);
+                                                      },
+                                                icon: Icon(
+                                                  isCurrent && isPlaying
+                                                      ? Icons.graphic_eq
+                                                      : Icons.play_circle_fill,
+                                                  color: _quranPurple,
+                                                  size: 32,
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ],
                                       ),
-                                    ],
+                                    ),
                                   ),
-                                ),
-                              );
-                            },
+                                );
+                              },
+                            ),
                           ),
           ),
         ],
