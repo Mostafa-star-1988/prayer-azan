@@ -1,3 +1,4 @@
+
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
@@ -33,10 +34,16 @@ class _AdhanScreenState extends State<AdhanScreen> {
   ];
 
   int _selectedVoice = 0;
+
   bool _isPlaying = false;
   bool _isLoading = true;
+  bool _isStartingPreview = false;
+  bool _isAdhanPreview = false;
 
   StreamSubscription<PlaybackState>? _playbackSubscription;
+  StreamSubscription<MediaItem?>? _mediaItemSubscription;
+
+  QuranAudioHandler get _handler => QuranAudioHandler.instance;
 
   @override
   void initState() {
@@ -49,7 +56,6 @@ class _AdhanScreenState extends State<AdhanScreen> {
   Future<void> _loadPreferences() async {
     try {
       final preferences = await SharedPreferences.getInstance();
-
       final savedIndex =
           preferences.getInt(_voicePreferenceKey) ?? 0;
 
@@ -65,24 +71,44 @@ class _AdhanScreenState extends State<AdhanScreen> {
     } catch (error) {
       debugPrint('Adhan preferences error: $error');
 
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+      if (!mounted) return;
+
+      setState(() {
+        _isLoading = false;
+      });
     }
   }
 
   void _listenToPlayback() {
-    _playbackSubscription =
-        QuranAudioHandler.instance.playbackState.listen((state) {
+    _mediaItemSubscription = _handler.mediaItem.listen((item) {
       if (!mounted) return;
+
+      final audioType = item?.extras?['audio_type'];
+      final isPreview = audioType == 'adhan_preview';
+
+      setState(() {
+        _isAdhanPreview = isPreview;
+
+        if (!isPreview) {
+          _isPlaying = false;
+          _isStartingPreview = false;
+        }
+      });
+    });
+
+    _playbackSubscription =
+        _handler.playbackState.listen((state) {
+      if (!mounted || !_isAdhanPreview) return;
 
       final completed =
           state.processingState == AudioProcessingState.completed;
 
       setState(() {
         _isPlaying = state.playing && !completed;
+
+        if (completed) {
+          _isStartingPreview = false;
+        }
       });
     });
   }
@@ -94,23 +120,32 @@ class _AdhanScreenState extends State<AdhanScreen> {
       _selectedVoice = index;
     });
 
-    final preferences = await SharedPreferences.getInstance();
+    try {
+      final preferences = await SharedPreferences.getInstance();
 
-    await preferences.setInt(
-      _voicePreferenceKey,
-      index,
-    );
+      await preferences.setInt(
+        _voicePreferenceKey,
+        index,
+      );
+    } catch (error) {
+      debugPrint('Save adhan voice error: $error');
+
+      if (!mounted) return;
+
+      _showMessage('تعذر حفظ اختيار المؤذن');
+    }
   }
 
   Future<void> _playAdhanPreview() async {
-    if (_isLoading) return;
+    if (_isLoading || _isStartingPreview) return;
+
+    setState(() {
+      _isStartingPreview = true;
+      _isPlaying = false;
+    });
 
     try {
       final voice = _voices[_selectedVoice];
-
-      setState(() {
-        _isPlaying = true;
-      });
 
       final item = MediaItem(
         id: 'asset:${voice['file']}',
@@ -122,50 +157,71 @@ class _AdhanScreenState extends State<AdhanScreen> {
         },
       );
 
-      // استخدام المشغل الموحد يوقف صوت القرآن السابق
-      // قبل بدء معاينة الأذان.
-      await QuranAudioHandler.instance.loadPlaylist(
+      // المشغل موحد مع القرآن والأذان والدعاء.
+      // تحميل المعاينة يوقف الصوت السابق أولاً.
+      await _handler.loadPlaylist(
         items: [item],
         initialIndex: 0,
         autoPlay: true,
       );
+
+      if (!mounted) return;
+
+      setState(() {
+        _isAdhanPreview = true;
+        _isStartingPreview = false;
+      });
     } catch (error) {
       debugPrint('Adhan playback error: $error');
 
       if (!mounted) return;
 
       setState(() {
+        _isAdhanPreview = false;
         _isPlaying = false;
+        _isStartingPreview = false;
       });
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('تعذر تشغيل الأذان. تحقق من ملف الصوت.'),
-        ),
-      );
+      _showMessage('تعذر تشغيل الأذان. تحقق من ملف الصوت.');
     }
   }
 
   Future<void> _stopAudio() async {
+    if (!_isAdhanPreview) return;
+
     try {
-      await QuranAudioHandler.instance.stopAllAudio();
+      await _handler.stopAllAudio();
 
       if (!mounted) return;
 
       setState(() {
         _isPlaying = false;
+        _isAdhanPreview = false;
+        _isStartingPreview = false;
       });
     } catch (error) {
-      debugPrint('Stop audio error: $error');
+      debugPrint('Stop adhan preview error: $error');
+
+      if (mounted) {
+        _showMessage('تعذر إيقاف الأذان');
+      }
     }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
   }
 
   @override
   void dispose() {
     _playbackSubscription?.cancel();
+    _mediaItemSubscription?.cancel();
 
-    // لا نوقف المشغل هنا حتى لا يتوقف صوت مستمر
-    // لمجرد مغادرة الشاشة.
+    // لا نوقف المشغل عند مغادرة الشاشة.
     super.dispose();
   }
 
@@ -293,11 +349,13 @@ class _AdhanScreenState extends State<AdhanScreen> {
                 Icons.volume_up_rounded,
                 color: selected ? accentGold : Colors.grey,
               ),
-              onChanged: (value) {
-                if (value != null) {
-                  _saveSelectedVoice(value);
-                }
-              },
+              onChanged: _isStartingPreview
+                  ? null
+                  : (value) {
+                      if (value != null) {
+                        _saveSelectedVoice(value);
+                      }
+                    },
             );
           }),
         ],
@@ -306,6 +364,8 @@ class _AdhanScreenState extends State<AdhanScreen> {
   }
 
   Widget _buildPlaybackControls() {
+    final busy = _isStartingPreview;
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -327,11 +387,16 @@ class _AdhanScreenState extends State<AdhanScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               ElevatedButton.icon(
-                onPressed:
-                    _isPlaying ? _stopAudio : _playAdhanPreview,
+                onPressed: busy
+                    ? null
+                    : _isPlaying && _isAdhanPreview
+                        ? _stopAudio
+                        : _playAdhanPreview,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: primaryPurple,
                   foregroundColor: Colors.white,
+                  disabledBackgroundColor:
+                      primaryPurple.withValues(alpha: 0.5),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 25,
                     vertical: 14,
@@ -340,13 +405,26 @@ class _AdhanScreenState extends State<AdhanScreen> {
                     borderRadius: BorderRadius.circular(14),
                   ),
                 ),
-                icon: Icon(
-                  _isPlaying
-                      ? Icons.stop_rounded
-                      : Icons.play_arrow_rounded,
-                ),
+                icon: busy
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Icon(
+                        _isPlaying && _isAdhanPreview
+                            ? Icons.stop_rounded
+                            : Icons.play_arrow_rounded,
+                      ),
                 label: Text(
-                  _isPlaying ? 'إيقاف' : 'تشغيل الأذان',
+                  busy
+                      ? 'جارٍ التحميل'
+                      : _isPlaying && _isAdhanPreview
+                          ? 'إيقاف'
+                          : 'تشغيل الأذان',
                 ),
               ),
             ],
