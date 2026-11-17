@@ -58,6 +58,11 @@ workflows:
           set -e
           flutter pub get
 
+      - name: Run adhkar data tests
+        script: |
+          set -e
+          flutter test test/adhkar_data_test.dart
+
       - name: Prepare Flutter iOS files
         script: |
           set -e
