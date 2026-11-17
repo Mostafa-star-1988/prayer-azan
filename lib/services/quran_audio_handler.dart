@@ -15,23 +15,21 @@ class QuranAudioHandler extends BaseAudioHandler
   StreamSubscription<PlayerState>? _playerStateSubscription;
 
   bool _disposed = false;
+  bool _isLoading = false;
 
   QuranAudioHandler() {
-    _playbackSubscription =
-        _player.playbackEventStream.listen(
+    _playbackSubscription = _player.playbackEventStream.listen(
       (_) => _broadcastState(),
       onError: (Object error, StackTrace stackTrace) {
         _broadcastState();
       },
     );
 
-    _indexSubscription =
-        _player.currentIndexStream.listen(
+    _indexSubscription = _player.currentIndexStream.listen(
       _updateCurrentMediaItem,
     );
 
-    _playerStateSubscription =
-        _player.playerStateStream.listen(
+    _playerStateSubscription = _player.playerStateStream.listen(
       (_) => _broadcastState(),
       onError: (Object error, StackTrace stackTrace) {
         _broadcastState();
@@ -43,16 +41,56 @@ class QuranAudioHandler extends BaseAudioHandler
 
   bool get isDisposed => _disposed;
 
+  bool get isPlaying => _player.playing;
+
   void _checkNotDisposed() {
     if (_disposed) {
       throw StateError(
-        'QuranAudioHandler has already been disposed.',
+        'QuranAudioHandler has already been disposed',
       );
     }
   }
 
   // =========================================================
+  // AUDIO SOURCE
+  // يدعم ملفات القرآن من الإنترنت وملفات الأذان من assets.
+  // =========================================================
+
+  AudioSource _createSource(MediaItem item) {
+    final id = item.id.trim();
+
+    if (id.startsWith('asset:')) {
+      final assetPath = id.substring('asset:'.length).trim();
+
+      if (assetPath.isEmpty) {
+        throw FormatException('مسار الملف الصوتي فارغ');
+      }
+
+      return AudioSource.asset(
+        assetPath,
+        tag: item,
+      );
+    }
+
+    final uri = Uri.tryParse(id);
+
+    if (uri == null ||
+        !uri.hasScheme ||
+        (uri.scheme != 'https' && uri.scheme != 'http')) {
+      throw FormatException(
+        'رابط الملف الصوتي غير صالح: $id',
+      );
+    }
+
+    return AudioSource.uri(
+      uri,
+      tag: item,
+    );
+  }
+
+  // =========================================================
   // LOAD PLAYLIST
+  // يستخدم لتشغيل القرآن الكريم.
   // =========================================================
 
   Future<void> loadPlaylist({
@@ -64,7 +102,7 @@ class QuranAudioHandler extends BaseAudioHandler
     _checkNotDisposed();
 
     if (items.isEmpty) {
-      throw ArgumentError('قائمة الآيات فارغة');
+      throw ArgumentError('قائمة التشغيل فارغة');
     }
 
     if (initialIndex < 0 || initialIndex >= items.length) {
@@ -75,52 +113,100 @@ class QuranAudioHandler extends BaseAudioHandler
       throw ArgumentError('موضع التشغيل غير صحيح');
     }
 
-    final playlist = List<MediaItem>.unmodifiable(items);
+    if (_isLoading) {
+      throw StateError('يوجد تحميل صوتي جارٍ بالفعل');
+    }
 
-    final sources = playlist.map((item) {
-      final uri = Uri.tryParse(item.id);
+    _isLoading = true;
 
-      if (uri == null ||
-          !uri.hasScheme ||
-          (uri.scheme != 'https' && uri.scheme != 'http')) {
-        throw FormatException(
-          'رابط الملف الصوتي غير صالح: ${item.id}',
-        );
-      }
+    try {
+      final playlist = List<MediaItem>.unmodifiable(items);
 
-      return AudioSource.uri(
-        uri,
-        tag: item,
+      final sources = playlist.map(_createSource).toList();
+
+      await _player.stop();
+
+      queue.add(playlist);
+
+      await _player.setAudioSources(
+        sources,
+        initialIndex: initialIndex,
+        initialPosition: initialPosition,
       );
-    }).toList();
 
-    // إيقاف التشغيل السابق قبل تحميل القائمة الجديدة.
-    await _player.stop();
+      await _updateCurrentMediaItem(initialIndex);
 
-    _checkNotDisposed();
+      _broadcastState();
 
-    await _player.setAudioSources(
-      sources,
-      initialIndex: initialIndex,
-      initialPosition: initialPosition,
-    );
-
-    _checkNotDisposed();
-
-    // تحديث قائمة التشغيل بعد نجاح التحميل.
-    queue.add(playlist);
-
-    await _updateCurrentMediaItem(initialIndex);
-
-    _broadcastState();
-
-    if (autoPlay) {
-      unawaited(_playSafely());
+      if (autoPlay) {
+        await _playSafely();
+      }
+    } finally {
+      _isLoading = false;
     }
   }
 
   // =========================================================
-  // SAFE PLAYBACK
+  // PRAYER AUDIO
+  // الأذان أولاً ثم الدعاء بعد انتهائه.
+  // كلاهما في قائمة واحدة، وبالتالي لا يتداخل الصوتان.
+  // =========================================================
+
+  Future<void> playPrayerAudio({
+    required String adhanAssetPath,
+    String? duaAssetPath,
+    bool autoPlay = true,
+  }) async {
+    _checkNotDisposed();
+
+    if (adhanAssetPath.trim().isEmpty) {
+      throw ArgumentError('ملف الأذان غير محدد');
+    }
+
+    final items = <MediaItem>[
+      MediaItem(
+        id: 'asset:${adhanAssetPath.trim()}',
+        title: 'الأذان',
+        album: 'PRAYER AZAN',
+        extras: const {
+          'audioType': 'adhan',
+        },
+      ),
+    ];
+
+    if (duaAssetPath != null &&
+        duaAssetPath.trim().isNotEmpty) {
+      items.add(
+        MediaItem(
+          id: 'asset:${duaAssetPath.trim()}',
+          title: 'دعاء بعد الأذان - الشيخ الشعراوي',
+          album: 'PRAYER AZAN',
+          extras: const {
+            'audioType': 'post_adhan_dua',
+          },
+        ),
+      );
+    }
+
+    await loadPlaylist(
+      items: items,
+      initialIndex: 0,
+      initialPosition: Duration.zero,
+      autoPlay: autoPlay,
+    );
+  }
+
+  // =========================================================
+  // STOP ALL AUDIO
+  // =========================================================
+
+  Future<void> stopAllAudio() async {
+    _checkNotDisposed();
+    await stop();
+  }
+
+  // =========================================================
+  // SAFE PLAY
   // =========================================================
 
   Future<void> _playSafely() async {
@@ -129,11 +215,7 @@ class QuranAudioHandler extends BaseAudioHandler
     try {
       await _player.play();
     } catch (error, stackTrace) {
-      if (!_disposed) {
-        print('Quran playback error: $error');
-        print(stackTrace);
-        _broadcastState();
-      }
+      _broadcastState();
     }
   }
 
@@ -165,28 +247,27 @@ class QuranAudioHandler extends BaseAudioHandler
     if (_disposed) return;
 
     final processingState = switch (_player.processingState) {
-      ProcessingState.idle =>
-        AudioProcessingState.idle,
-      ProcessingState.loading =>
-        AudioProcessingState.loading,
-      ProcessingState.buffering =>
-        AudioProcessingState.buffering,
-      ProcessingState.ready =>
-        AudioProcessingState.ready,
-      ProcessingState.completed =>
-        AudioProcessingState.completed,
+      ProcessingState.idle => AudioProcessingState.idle,
+      ProcessingState.loading => AudioProcessingState.loading,
+      ProcessingState.buffering => AudioProcessingState.buffering,
+      ProcessingState.ready => AudioProcessingState.ready,
+      ProcessingState.completed => AudioProcessingState.completed,
     };
 
-    // ترتيب ثابت حتى تظل أرقام أزرار Android صحيحة.
     final controls = <MediaControl>[
-      MediaControl.skipToPrevious,
+      if (_player.hasPrevious)
+        MediaControl.skipToPrevious,
       if (_player.playing)
         MediaControl.pause
       else
         MediaControl.play,
-      MediaControl.skipToNext,
+      if (_player.hasNext)
+        MediaControl.skipToNext,
       MediaControl.stop,
     ];
+
+    final compactCount =
+        controls.length < 3 ? controls.length : 3;
 
     playbackState.add(
       PlaybackState(
@@ -194,7 +275,10 @@ class QuranAudioHandler extends BaseAudioHandler
         systemActions: const {
           MediaAction.seek,
         },
-        androidCompactActionIndices: const [0, 1, 2],
+        androidCompactActionIndices: List.generate(
+          compactCount,
+          (index) => index,
+        ),
         processingState: processingState,
         playing: _player.playing,
         updatePosition: _player.position,
@@ -206,7 +290,7 @@ class QuranAudioHandler extends BaseAudioHandler
   }
 
   // =========================================================
-  // PLAY / PAUSE / STOP
+  // AUDIO SERVICE CONTROLS
   // =========================================================
 
   @override
@@ -232,10 +316,6 @@ class QuranAudioHandler extends BaseAudioHandler
     _broadcastState();
   }
 
-  // =========================================================
-  // SEEK
-  // =========================================================
-
   @override
   Future<void> seek(Duration position) async {
     _checkNotDisposed();
@@ -244,10 +324,6 @@ class QuranAudioHandler extends BaseAudioHandler
 
     await _player.seek(position);
   }
-
-  // =========================================================
-  // NEXT / PREVIOUS
-  // =========================================================
 
   @override
   Future<void> skipToNext() async {
@@ -266,10 +342,6 @@ class QuranAudioHandler extends BaseAudioHandler
       await _player.seekToPrevious();
     }
   }
-
-  // =========================================================
-  // SELECT QUEUE ITEM
-  // =========================================================
 
   @override
   Future<void> skipToQueueItem(int index) async {
