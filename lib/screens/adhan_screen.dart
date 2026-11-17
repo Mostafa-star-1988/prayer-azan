@@ -78,6 +78,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
 
       setState(() {
         _isAdhanPreview = isPreview;
+        _isPlaying = isPreview && _handler.player.playing;
 
         if (!isPreview) {
           _isPlaying = false;
@@ -88,15 +89,19 @@ class _AdhanScreenState extends State<AdhanScreen> {
 
     _playbackSubscription =
         _handler.playbackState.listen((state) {
-      if (!mounted || !_isAdhanPreview) return;
+      if (!mounted) return;
 
+      final currentItem = _handler.mediaItem.value;
+      final isPreview =
+          currentItem?.extras?['audio_type'] == 'adhan_preview';
       final completed =
           state.processingState == AudioProcessingState.completed;
 
       setState(() {
-        _isPlaying = state.playing && !completed;
+        _isAdhanPreview = isPreview;
+        _isPlaying = isPreview && state.playing && !completed;
 
-        if (completed) {
+        if (completed || !isPreview) {
           _isStartingPreview = false;
         }
       });
@@ -159,6 +164,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
 
       setState(() {
         _isAdhanPreview = true;
+        _isPlaying = _handler.player.playing;
         _isStartingPreview = false;
       });
     } catch (error) {
@@ -177,9 +183,9 @@ class _AdhanScreenState extends State<AdhanScreen> {
   }
 
   Future<void> _stopAudio() async {
-    if (!_isAdhanPreview) return;
-
     try {
+      // Stop is intentionally idempotent: it must work even if the UI's
+      // preview flag is briefly out of sync with the shared audio service.
       await _handler.stopAllAudio();
 
       if (!mounted) return;
