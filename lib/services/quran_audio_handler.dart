@@ -17,30 +17,42 @@ class QuranAudioHandler extends BaseAudioHandler
   bool _disposed = false;
   bool _isLoadingPlaylist = false;
 
+  Future<void> _operation = Future<void>.value();
+
   AudioPlayer get player => _player;
 
   QuranAudioHandler() {
     _indexSubscription =
-        _player.currentIndexStream.listen(
-      _updateCurrentMediaItem,
-    );
+        _player.currentIndexStream.listen(_updateCurrentMediaItem);
 
     _eventSubscription =
-        _player.playbackEventStream.listen(
-      (_) => _broadcastState(),
-      onError: (Object error, StackTrace stackTrace) {
-        _broadcastState();
-      },
-    );
+        _player.playbackEventStream.listen((_) {
+      _broadcastState();
+    });
 
     _playerStateSubscription =
-        _player.playerStateStream.listen(
-      (_) => _broadcastState(),
-    );
+        _player.playerStateStream.listen((_) {
+      _broadcastState();
+    });
   }
 
   // --------------------------------------------------
-  // تحميل قائمة تشغيل القرآن أو الصوتيات
+  // تسلسل العمليات لمنع تعارض تحميل الصوتيات
+  // --------------------------------------------------
+
+  Future<T> _serialize<T>(Future<T> Function() action) {
+    final result = _operation.then((_) => action());
+
+    _operation = result.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stackTrace) {},
+    );
+
+    return result;
+  }
+
+  // --------------------------------------------------
+  // تحميل قائمة تشغيل
   // --------------------------------------------------
 
   Future<void> loadPlaylist({
@@ -48,7 +60,7 @@ class QuranAudioHandler extends BaseAudioHandler
     required int initialIndex,
     Duration initialPosition = Duration.zero,
     bool autoPlay = true,
-  }) async {
+  }) {
     _checkDisposed();
 
     if (items.isEmpty) {
@@ -59,60 +71,68 @@ class QuranAudioHandler extends BaseAudioHandler
       throw ArgumentError('رقم المقطع غير صحيح');
     }
 
-    if (_isLoadingPlaylist) {
-      throw StateError('هناك قائمة تشغيل أخرى قيد التحميل');
-    }
+    return _serialize(() async {
+      _checkDisposed();
 
-    _isLoadingPlaylist = true;
+      if (_isLoadingPlaylist) {
+        throw StateError('هناك قائمة تشغيل قيد التحميل');
+      }
+
+      _isLoadingPlaylist = true;
+
+      try {
+        final sources = items
+            .map(_createAudioSource)
+            .toList(growable: false);
+
+        await _player.stop();
+
+        await _player.setAudioSources(
+          sources,
+          initialIndex: initialIndex,
+          initialPosition: initialPosition,
+        );
+
+        queue.add(List<MediaItem>.unmodifiable(items));
+
+        _updateCurrentMediaItem(initialIndex);
+        _broadcastState();
+
+        if (autoPlay) {
+          // لا ننتظر انتهاء التلاوة.
+          unawaited(_startPlayback());
+        }
+      } finally {
+        _isLoadingPlaylist = false;
+      }
+    });
+  }
+
+  Future<void> _startPlayback() async {
+    if (_disposed) return;
 
     try {
-      final sources = items
-          .map(_createAudioSource)
-          .toList(growable: false);
-
-      // إيقاف أي صوت سابق قبل تحميل القائمة الجديدة.
-      await _player.stop();
-
-      await _player.setAudioSources(
-        sources,
-        initialIndex: initialIndex,
-        initialPosition: initialPosition,
-      );
-
-      queue.add(List<MediaItem>.unmodifiable(items));
-
-      _updateCurrentMediaItem(initialIndex);
-      _broadcastState();
-
-      if (autoPlay) {
-        await _player.play();
-      }
+      await _player.play();
     } catch (error) {
-      await _clearPlaylistAfterError();
-      rethrow;
-    } finally {
-      _isLoadingPlaylist = false;
+      _broadcastState();
     }
   }
 
   // --------------------------------------------------
-  // إنشاء مصدر صوت محلي أو عبر الإنترنت
+  // إنشاء مصدر صوت
   // --------------------------------------------------
 
   AudioSource _createAudioSource(MediaItem item) {
     final id = item.id.trim();
 
     if (id.startsWith('asset:')) {
-      final assetPath = id.substring('asset:'.length).trim();
+      final path = id.substring('asset:'.length).trim();
 
-      if (assetPath.isEmpty) {
+      if (path.isEmpty) {
         throw ArgumentError('مسار الملف الصوتي غير صحيح');
       }
 
-      return AudioSource.asset(
-        assetPath,
-        tag: item,
-      );
+      return AudioSource.asset(path, tag: item);
     }
 
     final uri = Uri.tryParse(id);
@@ -122,14 +142,11 @@ class QuranAudioHandler extends BaseAudioHandler
       throw ArgumentError('رابط الملف الصوتي غير صحيح: $id');
     }
 
-    return AudioSource.uri(
-      uri,
-      tag: item,
-    );
+    return AudioSource.uri(uri, tag: item);
   }
 
   // --------------------------------------------------
-  // تشغيل الأذان ثم دعاء الشيخ الشعراوي
+  // تشغيل الأذان ثم الدعاء
   // --------------------------------------------------
 
   Future<void> playPrayerAudio({
@@ -143,35 +160,24 @@ class QuranAudioHandler extends BaseAudioHandler
       throw ArgumentError('مسار ملف الأذان غير موجود');
     }
 
-    final adhanPath =
-        _normalizeAssetPath(adhanAssetPath);
-
     final items = <MediaItem>[
       MediaItem(
-        id: 'asset:$adhanPath',
+        id: 'asset:${_normalizeAssetPath(adhanAssetPath)}',
         title: 'الأذان',
         artist: 'PRAYER AZAN',
         album: 'أوقات الصلاة',
-        extras: const {
-          'audio_type': 'adhan',
-        },
+        extras: const {'audio_type': 'adhan'},
       ),
     ];
 
-    if (duaAssetPath != null &&
-        duaAssetPath.trim().isNotEmpty) {
-      final duaPath =
-          _normalizeAssetPath(duaAssetPath);
-
+    if (duaAssetPath != null && duaAssetPath.trim().isNotEmpty) {
       items.add(
         MediaItem(
-          id: 'asset:$duaPath',
+          id: 'asset:${_normalizeAssetPath(duaAssetPath)}',
           title: 'دعاء الشيخ الشعراوي',
           artist: 'PRAYER AZAN',
           album: 'بعد الأذان',
-          extras: const {
-            'audio_type': 'dua',
-          },
+          extras: const {'audio_type': 'dua'},
         ),
       );
     }
@@ -188,12 +194,7 @@ class QuranAudioHandler extends BaseAudioHandler
   // --------------------------------------------------
 
   String _normalizeAssetPath(String path) {
-    var cleaned = path.trim().replaceAll('\\', '/');
-
-    cleaned = cleaned.replaceFirst(
-      RegExp(r'^/+'),
-      '',
-    );
+    final cleaned = path.trim().replaceAll('\\', '/');
 
     if (cleaned.startsWith('assets/')) {
       return cleaned;
@@ -215,9 +216,7 @@ class QuranAudioHandler extends BaseAudioHandler
 
     final items = queue.value;
 
-    if (index == null ||
-        index < 0 ||
-        index >= items.length) {
+    if (index == null || index < 0 || index >= items.length) {
       return;
     }
 
@@ -226,7 +225,7 @@ class QuranAudioHandler extends BaseAudioHandler
   }
 
   // --------------------------------------------------
-  // تحديث حالة المشغل
+  // تحديث حالة الصوت
   // --------------------------------------------------
 
   void _broadcastState() {
@@ -234,19 +233,14 @@ class QuranAudioHandler extends BaseAudioHandler
 
     final playing = _player.playing;
 
-    final controls = <MediaControl>[
-      MediaControl.skipToPrevious,
-      if (playing)
-        MediaControl.pause
-      else
-        MediaControl.play,
-      MediaControl.stop,
-      MediaControl.skipToNext,
-    ];
-
     playbackState.add(
       PlaybackState(
-        controls: controls,
+        controls: [
+          MediaControl.skipToPrevious,
+          if (playing) MediaControl.pause else MediaControl.play,
+          MediaControl.stop,
+          MediaControl.skipToNext,
+        ],
         androidCompactActionIndices: const [0, 1, 2],
         systemActions: const {
           MediaAction.seek,
@@ -265,33 +259,25 @@ class QuranAudioHandler extends BaseAudioHandler
     );
   }
 
-  // --------------------------------------------------
-  // تحويل حالة just_audio إلى audio_service
-  // --------------------------------------------------
-
   AudioProcessingState _mapProcessingState(
     ProcessingState state,
   ) {
     switch (state) {
       case ProcessingState.idle:
         return AudioProcessingState.idle;
-
       case ProcessingState.loading:
         return AudioProcessingState.loading;
-
       case ProcessingState.buffering:
         return AudioProcessingState.buffering;
-
       case ProcessingState.ready:
         return AudioProcessingState.ready;
-
       case ProcessingState.completed:
         return AudioProcessingState.completed;
     }
   }
 
   // --------------------------------------------------
-  // أوامر التشغيل
+  // أوامر التحكم
   // --------------------------------------------------
 
   @override
@@ -310,11 +296,11 @@ class QuranAudioHandler extends BaseAudioHandler
   Future<void> stop() async {
     if (_disposed) return;
 
-    await _player.stop();
-
-    await super.stop();
-
-    _broadcastState();
+    await _serialize(() async {
+      await _player.stop();
+      await super.stop();
+      _broadcastState();
+    });
   }
 
   @override
@@ -345,40 +331,21 @@ class QuranAudioHandler extends BaseAudioHandler
   Future<void> skipToQueueItem(int index) async {
     _checkDisposed();
 
-    final items = queue.value;
-
-    if (index < 0 || index >= items.length) {
+    if (index < 0 || index >= queue.value.length) {
       return;
     }
 
-    await _player.seek(
-      Duration.zero,
-      index: index,
-    );
+    await _player.seek(Duration.zero, index: index);
   }
 
   // --------------------------------------------------
-  // إيقاف جميع الصوتيات ومسح قائمة التشغيل
+  // إيقاف جميع الصوتيات
   // --------------------------------------------------
 
   Future<void> stopAllAudio() async {
     if (_disposed) return;
 
-    await _player.stop();
-    await _player.clearAudioSources();
-
-    queue.add(const <MediaItem>[]);
-    mediaItem.add(null);
-
-    _broadcastState();
-  }
-
-  // --------------------------------------------------
-  // تنظيف القائمة بعد حدوث خطأ
-  // --------------------------------------------------
-
-  Future<void> _clearPlaylistAfterError() async {
-    try {
+    await _serialize(() async {
       await _player.stop();
       await _player.clearAudioSources();
 
@@ -386,13 +353,11 @@ class QuranAudioHandler extends BaseAudioHandler
       mediaItem.add(null);
 
       _broadcastState();
-    } catch (error) {
-      // الاحتفاظ بالخطأ الأصلي الذي أدى إلى فشل التحميل.
-    }
+    });
   }
 
   // --------------------------------------------------
-  // فحص حالة الخدمة
+  // فحص الخدمة
   // --------------------------------------------------
 
   void _checkDisposed() {
@@ -410,18 +375,16 @@ class QuranAudioHandler extends BaseAudioHandler
   Future<void> dispose() async {
     if (_disposed) return;
 
-    _disposed = true;
+    await _serialize(() async {
+      _disposed = true;
 
-    await _indexSubscription?.cancel();
-    await _eventSubscription?.cancel();
-    await _playerStateSubscription?.cancel();
+      await _indexSubscription?.cancel();
+      await _eventSubscription?.cancel();
+      await _playerStateSubscription?.cancel();
 
-    await _player.dispose();
+      await _player.dispose();
+    });
   }
-
-  // --------------------------------------------------
-  // عند إزالة التطبيق من قائمة المهام
-  // --------------------------------------------------
 
   @override
   Future<void> onTaskRemoved() async {
