@@ -1,3 +1,4 @@
+
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
@@ -15,6 +16,9 @@ class NotificationService {
   bool _initialized = false;
   Future<void>? _initializing;
 
+  // يمنع تداخل عمليات الجدولة.
+  Future<void> _scheduleQueue = Future<void>.value();
+
   static const List<String> _prayerNames = [
     'الفجر',
     'الظهر',
@@ -26,7 +30,8 @@ class NotificationService {
   static const int _notificationIdBase = 1000;
   static const int _approachNotificationIdBase = 2000000;
 
-  // 6 أيام × 5 صلوات × إشعارين = 60 إشعارًا.
+  // 6 أيام × 5 صلوات × إشعارين = 60 إشعارًا كحد أقصى.
+  // مناسب لحد إشعارات iOS المعلّقة.
   static const int _daysToSchedule = 6;
 
   static const String _channelId = 'prayer_notifications';
@@ -52,10 +57,19 @@ class NotificationService {
   Future<void> _initializeInternal() async {
     tz_data.initializeTimeZones();
 
-    final String timeZoneName =
-        await FlutterTimezone.getLocalTimezone();
+    // لا نستخدم UTC تلقائيًا عند فشل تحديد المنطقة الزمنية،
+    // لأن ذلك قد يؤدي إلى إرسال الإشعارات في أوقات خاطئة.
+    final String timeZoneName;
 
-    tz.setLocalLocation(tz.getLocation(timeZoneName));
+    try {
+      timeZoneName = await FlutterTimezone.getLocalTimezone();
+      final location = tz.getLocation(timeZoneName);
+      tz.setLocalLocation(location);
+    } catch (error) {
+      throw StateError(
+        'تعذر تحديد المنطقة الزمنية للجهاز: $error',
+      );
+    }
 
     const androidSettings = AndroidInitializationSettings(
       '@mipmap/ic_launcher',
@@ -83,6 +97,7 @@ class NotificationService {
     }
   }
 
+  // طلب الأذونات عند الحاجة فقط، مثل صفحة الإعدادات.
   Future<void> requestPermissions() async {
     await _ensureInitialized();
 
@@ -103,33 +118,43 @@ class NotificationService {
     await android?.requestNotificationsPermission();
   }
 
+  // جدولة الإشعارات مع منع تداخل عمليات الجدولة.
   Future<void> schedulePrayerNotifications({
     required PrayerSettings settings,
   }) async {
-    await _ensureInitialized();
+    final operation = _scheduleQueue.then((_) async {
+      await _ensureInitialized();
 
-    await _cancelPrayerNotifications();
+      await _cancelPrayerNotifications();
 
-    final now = DateTime.now();
+      final now = DateTime.now();
 
-    for (int day = 0; day < _daysToSchedule; day++) {
-      final date = DateTime(
-        now.year,
-        now.month,
-        now.day + day,
-      );
+      for (int day = 0; day < _daysToSchedule; day++) {
+        final date = DateTime(
+          now.year,
+          now.month,
+          now.day + day,
+        );
 
-      final prayers = _prayerService.getPrayerSchedule(
-        settings: settings,
-        date: date,
-      );
+        final prayers = _prayerService.getPrayerSchedule(
+          settings: settings,
+          date: date,
+        );
 
-      await _scheduleDay(
-        prayers: prayers,
-        date: date,
-        settings: settings,
-      );
-    }
+        await _scheduleDay(
+          prayers: prayers,
+          date: date,
+          settings: settings,
+        );
+      }
+    });
+
+    // لا نسمح لفشل عملية سابقة بإيقاف طابور الجدولة نهائيًا.
+    _scheduleQueue = operation.catchError((Object error) {
+      // الخطأ سيصل إلى مستدعي العملية الأصلية.
+    });
+
+    return operation;
   }
 
   Future<void> _cancelPrayerNotifications() async {
@@ -145,7 +170,7 @@ class NotificationService {
       }
     }
 
-    // إلغاء الإشعارات القديمة.
+    // إلغاء الإشعارات القديمة من الإصدارات السابقة.
     for (int id = 1; id <= 10; id++) {
       await _notifications.cancel(id);
     }
@@ -204,6 +229,9 @@ class NotificationService {
 
     final isFriday = date.weekday == DateTime.friday;
 
+    final approachMinutes =
+        settings.approachMinutes.clamp(1, 60);
+
     for (int i = 0; i < _prayerNames.length; i++) {
       final originalPrayerName = _prayerNames[i];
       final prayerTime = prayers[originalPrayerName];
@@ -239,13 +267,13 @@ class NotificationService {
         );
       }
 
-      // إشعار اقتراب الصلاة.
+      // لا ننشئ تنبيه الاقتراب إذا كان مغلقًا.
       if (!settings.approachNotificationsEnabled) {
         continue;
       }
 
       final approachTime = scheduledTime.subtract(
-        Duration(minutes: settings.approachMinutes),
+        Duration(minutes: approachMinutes),
       );
 
       if (!approachTime.isAfter(now)) {
@@ -265,7 +293,7 @@ class NotificationService {
       await _notifications.zonedSchedule(
         approachId,
         approachTitle,
-        'باقي ${settings.approachMinutes} دقائق على الصلاة',
+        'باقي $approachMinutes دقيقة على الصلاة',
         tz.TZDateTime.from(approachTime, tz.local),
         _notificationDetails(
           approach: true,
