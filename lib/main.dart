@@ -5,57 +5,61 @@ import 'package:audio_session/audio_session.dart';
 
 import 'screens/home_screen.dart';
 import 'services/quran_audio_handler.dart';
-import 'services/settings_service.dart';
-import 'services/notification_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // تهيئة مشغل القرآن الكريم.
-  // نحتفظ به كخدمة مستقلة لتشغيل القرآن في الخلفية.
-  QuranAudioHandler.instance = await AudioService.init(
-    builder: () => QuranAudioHandler(),
-    config: const AudioServiceConfig(
-      androidNotificationChannelId: 'com.prayerazan.audio',
-      androidNotificationChannelName: 'PRAYER AZAN - القرآن الكريم',
-      androidNotificationOngoing: false,
-      androidStopForegroundOnPause: true,
-    ),
-  );
+  // =========================================================
+  // QURAN AUDIO SERVICE
+  // =========================================================
 
-  // إعداد جلسة الصوت.
-  // عدم السماح لفشل إعداد الجلسة بمنع فتح التطبيق.
+  try {
+    QuranAudioHandler.instance = await AudioService.init(
+      builder: () => QuranAudioHandler(),
+      config: const AudioServiceConfig(
+        androidNotificationChannelId: 'com.prayerazan.audio',
+        androidNotificationChannelName:
+            'PRAYER AZAN - القرآن الكريم',
+        androidNotificationOngoing: false,
+        androidStopForegroundOnPause: true,
+      ),
+    );
+  } catch (error, stackTrace) {
+    debugPrint('Quran audio initialization error: $error');
+    debugPrintStack(stackTrace: stackTrace);
+
+    rethrow;
+  }
+
+  // =========================================================
+  // AUDIO SESSION
+  // =========================================================
+
   try {
     final session = await AudioSession.instance;
 
     await session.configure(
       const AudioSessionConfiguration.music(),
     );
-  } catch (error) {
+  } catch (error, stackTrace) {
     debugPrint('Audio session initialization error: $error');
+    debugPrintStack(stackTrace: stackTrace);
   }
 
-  // تحميل إعدادات الصلاة المحفوظة.
-  final savedSettings = await SettingsService().loadSettings();
+  // =========================================================
+  // RUN APPLICATION
+  // =========================================================
 
-  // تهيئة وجدولة إشعارات الصلاة.
-  // لا نطلب أذونات الإشعارات هنا تلقائياً.
-  // طلب الأذونات يظل من صفحة الإعدادات.
-  try {
-    final notificationService = NotificationService();
+  // تتم تهيئة الإشعارات وجدولتها داخل HomeScreen
+  // لمنع تكرار الجدولة بين main.dart وHomeScreen.
+  // لا نطلب أذونات الإشعارات تلقائياً هنا.
 
-    await notificationService.initialize();
-
-    await notificationService.schedulePrayerNotifications(
-      settings: savedSettings,
-    );
-  } catch (error) {
-    debugPrint('Prayer notifications initialization error: $error');
-  }
-
-  // تشغيل التطبيق حتى لو تعذر إعداد الإشعارات.
   runApp(const PrayerAzanApp());
 }
+
+// =============================================================
+// PRAYER AZAN APPLICATION
+// =============================================================
 
 class PrayerAzanApp extends StatelessWidget {
   const PrayerAzanApp({super.key});
