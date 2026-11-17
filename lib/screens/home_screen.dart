@@ -296,6 +296,7 @@ class _HomeScreenState extends State<HomeScreen>
 
       setState(() {
         _hijriDateText = 'التاريخ الهجري غير متاح';
+        _lastHijriDateLoaded = today;
       });
     } finally {
       _isLoadingHijriDate = false;
@@ -804,7 +805,7 @@ class _HomeScreenState extends State<HomeScreen>
 
                 const SizedBox(height: 5),
 
-                // التاريخ الميلادي والهجري
+                // التاريخ الميلادي
                 Row(
                   children: [
                     const Icon(
@@ -828,6 +829,7 @@ class _HomeScreenState extends State<HomeScreen>
 
                 const SizedBox(height: 4),
 
+                // التاريخ الهجري
                 Row(
                   children: [
                     const Icon(
