@@ -5,8 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
-/// Loads Quran text from AlQuran Cloud and keeps a local file copy
-/// so previously opened Quran content remains available offline.
+/// Loads Quran text from AlQuran Cloud and stores local copies for offline reading.
 class QuranDataService {
   QuranDataService({
     http.Client? client,
@@ -141,60 +140,27 @@ class QuranDataService {
   Future<List<int>> getCachedSurahNumbers({
     String edition = 'ar.alafasy',
   }) async {
-    if (!RegExp(r'^[a-zA-Z0-9._-]+
-    if (value is! List) {
-      throw const FormatException('صيغة بيانات القرآن غير صالحة');
-    }
-
-    return value.map((item) {
-      if (item is! Map) {
-        throw const FormatException('عنصر غير صالح في بيانات القرآن');
-      }
-      return Map<String, dynamic>.from(item);
-    }).toList(growable: false);
-  }
-
-  @visibleForTesting
-  Future<void> clearCache() async {
-    final directory = await _getCacheDirectory();
-    if (await directory.exists()) {
-      await directory.delete(recursive: true);
-    }
-  }
-}
-).hasMatch(edition)) {
+    if (!RegExp(r'^[a-zA-Z0-9._-]+$').hasMatch(edition)) {
       throw ArgumentError.value(edition, 'edition');
     }
 
     final directory = await _getCacheDirectory();
-    final pattern = RegExp(r'^surah_(\\d+)_${RegExp.escape(edition)}\\.json
-    if (value is! List) {
-      throw const FormatException('صيغة بيانات القرآن غير صالحة');
-    }
-
-    return value.map((item) {
-      if (item is! Map) {
-        throw const FormatException('عنصر غير صالح في بيانات القرآن');
-      }
-      return Map<String, dynamic>.from(item);
-    }).toList(growable: false);
-  }
-
-  @visibleForTesting
-  Future<void> clearCache() async {
-    final directory = await _getCacheDirectory();
-    if (await directory.exists()) {
-      await directory.delete(recursive: true);
-    }
-  }
-}
-);
+    final suffix = '_$edition.json';
     final numbers = <int>[];
 
     await for (final entity in directory.list()) {
       if (entity is! File) continue;
-      final match = pattern.firstMatch(entity.uri.pathSegments.last);
-      final number = int.tryParse(match?.group(1) ?? '');
+
+      final fileName = entity.uri.pathSegments.last;
+      if (!fileName.startsWith('surah_') || !fileName.endsWith(suffix)) {
+        continue;
+      }
+
+      final numberText = fileName.substring(
+        'surah_'.length,
+        fileName.length - suffix.length,
+      );
+      final number = int.tryParse(numberText);
       if (number != null && number >= 1 && number <= 114) {
         numbers.add(number);
       }
