@@ -481,6 +481,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   int? bookmarkedPage;
 
   String edition = 'ar.alafasy';
+  static const String _savedReciterKey = 'quran_selected_reciter';
 
   StreamSubscription<MediaItem?>? mediaItemSubscription;
   StreamSubscription<PlaybackState>? playbackSubscription;
@@ -522,8 +523,25 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       _onPlaybackStateChanged,
     );
 
-    loadSurah();
-    _refreshDownloadedSurahAudio();
+    _initializeReader();
+  }
+
+  Future<void> _initializeReader() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedEdition = prefs.getString(_savedReciterKey);
+      if (savedEdition != null &&
+          reciters.values.contains(savedEdition) &&
+          mounted) {
+        setState(() => edition = savedEdition);
+      }
+    } catch (e) {
+      debugPrint('Quran reciter preference load error: $e');
+    }
+
+    if (!mounted) return;
+    await loadSurah();
+    await _refreshDownloadedSurahAudio();
   }
 
   Future<void> _refreshDownloadedSurahAudio() async {
@@ -1219,6 +1237,9 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
         isCompleted = false;
         isLoadingAudio = false;
       });
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_savedReciterKey, value);
 
       final loaded = await loadSurah();
       await _refreshDownloadedSurahAudio();
