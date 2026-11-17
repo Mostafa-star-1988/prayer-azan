@@ -6,7 +6,8 @@ class PrayerSettings {
   final String calculationMethod;
   final String madhab;
 
-  // إعدادات تنبيه اقتراب الصلاة
+  // إعدادات إشعارات الصلاة
+  final bool prayerNotificationsEnabled;
   final bool approachNotificationsEnabled;
   final int approachMinutes;
   final String approachSound;
@@ -18,6 +19,7 @@ class PrayerSettings {
     this.countryName = 'مصر',
     this.calculationMethod = 'egyptian',
     this.madhab = 'shafi',
+    this.prayerNotificationsEnabled = true,
     this.approachNotificationsEnabled = true,
     this.approachMinutes = 10,
     this.approachSound = 'system',
@@ -30,6 +32,7 @@ class PrayerSettings {
     String? countryName,
     String? calculationMethod,
     String? madhab,
+    bool? prayerNotificationsEnabled,
     bool? approachNotificationsEnabled,
     int? approachMinutes,
     String? approachSound,
@@ -42,6 +45,8 @@ class PrayerSettings {
       calculationMethod:
           calculationMethod ?? this.calculationMethod,
       madhab: madhab ?? this.madhab,
+      prayerNotificationsEnabled:
+          prayerNotificationsEnabled ?? this.prayerNotificationsEnabled,
       approachNotificationsEnabled:
           approachNotificationsEnabled ??
               this.approachNotificationsEnabled,
@@ -59,6 +64,7 @@ class PrayerSettings {
       'countryName': countryName,
       'calculationMethod': calculationMethod,
       'madhab': madhab,
+      'prayerNotificationsEnabled': prayerNotificationsEnabled,
       'approachNotificationsEnabled':
           approachNotificationsEnabled,
       'approachMinutes': approachMinutes,
@@ -106,6 +112,8 @@ class PrayerSettings {
           validMethods.contains(method) ? method! : 'egyptian',
       madhab:
           madhabValue == 'hanafi' ? 'hanafi' : 'shafi',
+      prayerNotificationsEnabled:
+          json['prayerNotificationsEnabled'] as bool? ?? true,
       approachNotificationsEnabled:
           json['approachNotificationsEnabled'] as bool? ?? true,
       approachMinutes: minutes.clamp(1, 60).toInt(),
