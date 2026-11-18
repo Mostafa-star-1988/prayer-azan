@@ -12,8 +12,15 @@ class HadithScreen extends StatefulWidget {
 }
 
 class _HadithScreenState extends State<HadithScreen> {
-  static const Color mainGreen = Color(0xFF10533F);
-  static const Color lightGreen = Color(0xFFE7F1EB);
+  // ألوان هوية PRAYER AZAN المطابقة للشاشة الرئيسية.
+  static const Color mainGreen = Color(0xFF3A2543);
+  static const Color lightGreen = Color(0xFFF0EAF2);
+  static const Color _background = Color(0xFFF8F5EF);
+  static const Color _purpleLight = Color(0xFF523559);
+  static const Color _gold = Color(0xFFE5C891);
+  static const Color _darkText = Color(0xFF34233B);
+  static const Color _mutedText = Color(0xFF847581);
+  static const Color _cardWhite = Color(0xFFFFFDFA);
 
   static const String _favoritesKey = 'hadith_favorites';
   static const String _favoritesV2Key = 'hadith_favorites_v2';
@@ -332,32 +339,60 @@ class _HadithScreenState extends State<HadithScreen> {
   Widget _buildLoadError() {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.error_outline,
-              size: 48,
-              color: Colors.redAccent,
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'تعذر تحميل المفضلة المحفوظة.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 16),
-            ),
-            const SizedBox(height: 12),
-            ElevatedButton.icon(
-              onPressed: _retryLoadingFavorites,
-              icon: const Icon(Icons.refresh),
-              label: const Text('إعادة المحاولة'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: mainGreen,
-                foregroundColor: Colors.white,
+        padding: const EdgeInsets.all(28),
+        child: Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: _cardWhite,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: const Color(0xFFEAE3E7)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 62,
+                height: 62,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFEEEE),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Icon(
+                  Icons.error_outline_rounded,
+                  size: 32,
+                  color: Colors.redAccent,
+                ),
               ),
-            ),
-          ],
+              const SizedBox(height: 16),
+              const Text(
+                'تعذر تحميل المفضلة المحفوظة.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: _darkText,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton.icon(
+                onPressed: _retryLoadingFavorites,
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('إعادة المحاولة'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: mainGreen,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 12,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -376,20 +411,33 @@ class _HadithScreenState extends State<HadithScreen> {
 
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
-              Icons.menu_book_outlined,
-              size: 42,
-              color: Colors.grey,
+            Container(
+              width: 76,
+              height: 76,
+              decoration: BoxDecoration(
+                color: lightGreen,
+                borderRadius: BorderRadius.circular(24),
+              ),
+              child: const Icon(
+                Icons.menu_book_rounded,
+                size: 38,
+                color: mainGreen,
+              ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
             Text(
               message,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 16),
+              style: const TextStyle(
+                color: _darkText,
+                fontSize: 15,
+                height: 1.6,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             if (searchText.isNotEmpty ||
                 selectedCategory != 'الكل') ...[
@@ -397,12 +445,14 @@ class _HadithScreenState extends State<HadithScreen> {
               TextButton(
                 onPressed: () {
                   searchController.clear();
-
                   setState(() {
                     searchText = '';
                     selectedCategory = 'الكل';
                   });
                 },
+                style: TextButton.styleFrom(
+                  foregroundColor: mainGreen,
+                ),
                 child: const Text('مسح عوامل التصفية'),
               ),
             ],
@@ -417,26 +467,47 @@ class _HadithScreenState extends State<HadithScreen> {
     final text = hadith['text']!;
     final isFavorite = favorites.contains(id);
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 16),
-      elevation: 2,
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: _cardWhite,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: const Color(0xFFEAE3E7)),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF3A2543).withValues(alpha: 0.045),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
-                const Icon(
-                  Icons.menu_book_rounded,
-                  color: mainGreen,
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: lightGreen,
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: const Icon(
+                    Icons.menu_book_rounded,
+                    color: mainGreen,
+                    size: 21,
+                  ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     hadith['category']!,
                     style: const TextStyle(
                       color: mainGreen,
+                      fontSize: 13,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -445,40 +516,64 @@ class _HadithScreenState extends State<HadithScreen> {
                   tooltip: isFavorite
                       ? 'إزالة من المفضلة'
                       : 'إضافة للمفضلة',
-                  icon: Icon(
-                    isFavorite
-                        ? Icons.favorite
-                        : Icons.favorite_border,
-                    color: isFavorite ? Colors.red : Colors.grey,
-                  ),
-                  onPressed: _favoritesLoading ||
-                          _favoritesLoadFailed
+                  onPressed: _favoritesLoading || _favoritesLoadFailed
                       ? null
                       : () {
                           unawaited(toggleFavorite(id));
                         },
+                  icon: Icon(
+                    isFavorite
+                        ? Icons.favorite_rounded
+                        : Icons.favorite_border_rounded,
+                    color: isFavorite ? Colors.redAccent : _mutedText,
+                  ),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            Text(
-              text,
-              textAlign: TextAlign.center,
-              textDirection: TextDirection.rtl,
-              style: const TextStyle(
-                fontSize: 20,
-                height: 1.8,
-                fontWeight: FontWeight.w600,
+            const SizedBox(height: 13),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 17,
+              ),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8F5EF),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Text(
+                text,
+                textAlign: TextAlign.center,
+                textDirection: TextDirection.rtl,
+                style: const TextStyle(
+                  color: _darkText,
+                  fontSize: 20,
+                  height: 1.9,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
-            const SizedBox(height: 16),
-            Text(
-              'المصدر: ${hadith['source']}',
-              textAlign: TextAlign.end,
-              style: const TextStyle(
-                color: Colors.grey,
-                fontSize: 13,
-              ),
+            const SizedBox(height: 14),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(
+                  Icons.menu_book_outlined,
+                  size: 16,
+                  color: _gold,
+                ),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    'المصدر: ${hadith['source']}',
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(
+                      color: _mutedText,
+                      fontSize: 12,
+                      height: 1.6,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -496,128 +591,228 @@ class _HadithScreenState extends State<HadithScreen> {
   Widget build(BuildContext context) {
     final displayedHadiths = filteredHadiths;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('الأحاديث النبوية'),
-        backgroundColor: mainGreen,
-        foregroundColor: Colors.white,
-        actions: [
-          IconButton(
-            tooltip: 'المفضلة',
-            icon: Icon(
-              favoritesOnly
-                  ? Icons.favorite
-                  : Icons.favorite_border,
-            ),
-            onPressed: () {
-              setState(() {
-                favoritesOnly = !favoritesOnly;
-              });
-            },
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: TextField(
-              controller: searchController,
-              textDirection: TextDirection.rtl,
-              decoration: InputDecoration(
-                hintText: 'ابحث عن حديث...',
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: IconButton(
-                  tooltip: 'مسح البحث',
-                  icon: const Icon(Icons.clear),
-                  onPressed: _clearSearch,
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: _background,
+        appBar: AppBar(
+          elevation: 0,
+          centerTitle: true,
+          backgroundColor: mainGreen,
+          foregroundColor: const Color(0xFFFFF9F0),
+          title: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: const [
+              Text(
+                'الأحاديث النبوية',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
-              onChanged: (value) {
+              SizedBox(height: 2),
+              Text(
+                'من هدي النبي ﷺ',
+                style: TextStyle(
+                  color: _gold,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            IconButton(
+              tooltip: 'المفضلة',
+              icon: Icon(
+                favoritesOnly
+                    ? Icons.favorite_rounded
+                    : Icons.favorite_border_rounded,
+                color: favoritesOnly ? _gold : const Color(0xFFFFF9F0),
+              ),
+              onPressed: () {
                 setState(() {
-                  searchText = value;
+                  favoritesOnly = !favoritesOnly;
                 });
               },
             ),
-          ),
-          SizedBox(
-            height: 48,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              children: categories.map((category) {
-                final selected = selectedCategory == category;
-
-                return Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
+          ],
+        ),
+        body: Column(
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+              decoration: const BoxDecoration(
+                color: mainGreen,
+                borderRadius: BorderRadius.vertical(
+                  bottom: Radius.circular(26),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'اقرأ وتدبّر من السنة النبوية',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Color(0xFFFFF9F0),
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                  child: ChoiceChip(
-                    label: Text(category),
-                    selected: selected,
-                    selectedColor: lightGreen,
-                    onSelected: (_) {
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: searchController,
+                    textDirection: TextDirection.rtl,
+                    style: const TextStyle(color: _darkText),
+                    decoration: InputDecoration(
+                      hintText: 'ابحث عن حديث...',
+                      hintStyle: const TextStyle(color: _mutedText),
+                      prefixIcon: const Icon(
+                        Icons.search_rounded,
+                        color: mainGreen,
+                      ),
+                      suffixIcon: IconButton(
+                        tooltip: 'مسح البحث',
+                        icon: const Icon(
+                          Icons.close_rounded,
+                          color: _mutedText,
+                        ),
+                        onPressed: _clearSearch,
+                      ),
+                      filled: true,
+                      fillColor: _cardWhite,
+                      contentPadding: const EdgeInsets.symmetric(
+                        vertical: 13,
+                        horizontal: 14,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: BorderSide.none,
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: BorderSide.none,
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: const BorderSide(
+                          color: _gold,
+                          width: 1.4,
+                        ),
+                      ),
+                    ),
+                    onChanged: (value) {
                       setState(() {
-                        selectedCategory = category;
+                        searchText = value;
                       });
                     },
                   ),
-                );
-              }).toList(),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
+            const SizedBox(height: 13),
+            SizedBox(
+              height: 43,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                children: categories.map((category) {
+                  final selected = selectedCategory == category;
 
-          if (_favoritesSaveFailed)
-            Material(
-              color: const Color(0xFFFFF3E0),
-              child: Padding(
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: ChoiceChip(
+                      label: Text(category),
+                      selected: selected,
+                      showCheckmark: false,
+                      backgroundColor: _cardWhite,
+                      selectedColor: mainGreen,
+                      labelStyle: TextStyle(
+                        color: selected ? _gold : _darkText,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      shape: StadiumBorder(
+                        side: BorderSide(
+                          color: selected
+                              ? mainGreen
+                              : const Color(0xFFEAE3E7),
+                        ),
+                      ),
+                      onSelected: (_) {
+                        setState(() {
+                          selectedCategory = category;
+                        });
+                      },
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+            const SizedBox(height: 7),
+            if (_favoritesSaveFailed)
+              Container(
+                margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
+                  horizontal: 13,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF3E0),
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(color: const Color(0xFFEAD7B9)),
                 ),
                 child: Row(
                   children: [
                     const Expanded(
                       child: Text(
                         'تعذر حفظ آخر تعديل للمفضلة.',
-                        style: TextStyle(fontSize: 13),
+                        style: TextStyle(
+                          color: _darkText,
+                          fontSize: 12,
+                        ),
                       ),
                     ),
                     TextButton(
                       onPressed: _retrySavingFavorites,
+                      style: TextButton.styleFrom(
+                        foregroundColor: mainGreen,
+                      ),
                       child: const Text('إعادة الحفظ'),
                     ),
                   ],
                 ),
               ),
+            Expanded(
+              child: _favoritesLoading
+                  ? const Center(
+                      child: CircularProgressIndicator(
+                        color: mainGreen,
+                      ),
+                    )
+                  : _favoritesLoadFailed
+                      ? _buildLoadError()
+                      : displayedHadiths.isEmpty
+                          ? _buildEmptyResults()
+                          : ListView.builder(
+                              padding: const EdgeInsets.fromLTRB(
+                                16,
+                                12,
+                                16,
+                                24,
+                              ),
+                              itemCount: displayedHadiths.length,
+                              itemBuilder: (context, index) {
+                                return _buildHadithCard(
+                                  displayedHadiths[index],
+                                );
+                              },
+                            ),
             ),
-
-          Expanded(
-            child: _favoritesLoading
-                ? const Center(
-                    child: CircularProgressIndicator(
-                      color: mainGreen,
-                    ),
-                  )
-                : _favoritesLoadFailed
-                    ? _buildLoadError()
-                    : displayedHadiths.isEmpty
-                        ? _buildEmptyResults()
-                        : ListView.builder(
-                            padding: const EdgeInsets.all(16),
-                            itemCount: displayedHadiths.length,
-                            itemBuilder: (context, index) {
-                              return _buildHadithCard(
-                                displayedHadiths[index],
-                              );
-                            },
-                          ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
