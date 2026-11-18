@@ -14,9 +14,9 @@ class AdhkarScreen extends StatefulWidget {
 }
 
 class _AdhkarScreenState extends State<AdhkarScreen> {
-  static const Color _primaryGreen = Color(0xFF10533F);
-  static const Color _lightGreen = Color(0xFFEAF4EF);
-  static const Color _pageBackground = Color(0xFFF7F9F7);
+  static const Color _primaryGreen = Color(0xFF3A2543);
+  static const Color _lightGreen = Color(0xFFF1EAF2);
+  static const Color _pageBackground = Color(0xFFF8F5EF);
 
   final Map<String, int> _counts = <String, int>{};
 
@@ -420,8 +420,13 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: _primaryGreen,
-        borderRadius: BorderRadius.circular(18),
+        gradient: const LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [Color(0xFF523559), Color(0xFF2C1C34)],
+        ),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: Color(0x66E5C891)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -429,7 +434,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
           Text(
             category.title,
             style: const TextStyle(
-              color: Colors.white,
+              color: Color(0xFFFFF9F0),
               fontSize: 21,
               fontWeight: FontWeight.bold,
             ),
@@ -438,7 +443,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
           Text(
             'اختر الذكر، واقرأه، ثم اضغط على زر التسبيح لتسجيل العدد.',
             style: TextStyle(
-              color: Colors.white.withOpacity(0.9),
+              color: Color(0xFFE9DCE9),
               fontSize: 13,
               height: 1.6,
             ),
@@ -456,7 +461,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
         labelText: 'قسم الأذكار',
         prefixIcon: const Icon(Icons.menu_book_rounded),
         filled: true,
-        fillColor: Colors.white,
+        fillColor: const Color(0xFFFFFDFA),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide.none,
@@ -464,7 +469,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
           borderSide: const BorderSide(
-            color: Color(0xFFE1E9E3),
+            color: Color(0xFFEAE3E7),
           ),
         ),
         contentPadding: const EdgeInsets.symmetric(
@@ -498,15 +503,15 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
         : null;
 
     return Card(
-      elevation: 1.5,
+      elevation: 1.0,
       margin: const EdgeInsets.only(bottom: 14),
-      color: Colors.white,
+      color: const Color(0xFFFFFDFA),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
         side: BorderSide(
           color: completed
-              ? const Color(0xFFB9D8C5)
-              : const Color(0xFFE8EEE9),
+              ? const Color(0xFFE5C891)
+              : const Color(0xFFEAE3E7),
         ),
       ),
       child: Padding(
@@ -550,7 +555,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                 if (completed)
                   const Icon(
                     Icons.check_circle,
-                    color: Colors.green,
+                    color: const Color(0xFFB58A45),
                   ),
                 IconButton(
                   tooltip: 'تصفير عداد هذا الذكر',
@@ -558,7 +563,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                       ? null
                       : () => _resetItem(item),
                   icon: const Icon(Icons.refresh_rounded),
-                  color: Colors.blueGrey,
+                  color: const Color(0xFF847581),
                 ),
               ],
             ),
@@ -571,7 +576,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                 style: const TextStyle(
                   fontSize: 20,
                   height: 2.0,
-                  color: Color(0xFF26332B),
+                  color: Color(0xFF34233B),
                 ),
               ),
             ),
@@ -582,7 +587,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                 vertical: 10,
               ),
               decoration: BoxDecoration(
-                color: const Color(0xFFF5F8F5),
+                color: const Color(0xFFF4EEF3),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Column(
@@ -593,7 +598,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                       const Icon(
                         Icons.menu_book_outlined,
                         size: 16,
-                        color: Colors.blueGrey,
+                        color: const Color(0xFF847581),
                       ),
                       const SizedBox(width: 6),
                       const Text(
@@ -610,7 +615,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                           textAlign: TextAlign.start,
                           style: const TextStyle(
                             fontSize: 12,
-                            color: Color(0xFF53645A),
+                            color: Color(0xFF847581),
                             height: 1.5,
                           ),
                         ),
@@ -646,7 +651,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                       child: LinearProgressIndicator(
                         value: progress,
                         minHeight: 7,
-                        backgroundColor: const Color(0xFFDCE8DF),
+                        backgroundColor: const Color(0xFFE8DDE9),
                         valueColor:
                             const AlwaysStoppedAnimation<Color>(
                           _primaryGreen,
@@ -659,7 +664,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                       'لا يوجد عدد محدد في هذا العنصر؛ يمكنك الاستمرار دون حد.',
                       style: TextStyle(
                         fontSize: 11,
-                        color: Colors.blueGrey,
+                        color: const Color(0xFF847581),
                       ),
                     ),
                   ],
@@ -676,7 +681,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                 style: FilledButton.styleFrom(
                   backgroundColor: _primaryGreen,
                   disabledBackgroundColor:
-                      const Color(0xFFDDE8E0),
+                      const Color(0xFFE9E1E9),
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(13),
@@ -713,7 +718,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
             const Icon(
               Icons.cloud_off_rounded,
               size: 42,
-              color: Colors.blueGrey,
+              color: const Color(0xFF847581),
             ),
             const SizedBox(height: 12),
             Text(
@@ -839,7 +844,9 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
       backgroundColor: _pageBackground,
       appBar: AppBar(
         title: const Text(
@@ -852,8 +859,14 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
         backgroundColor: _primaryGreen,
         foregroundColor: Colors.white,
         elevation: 0,
+        titleTextStyle: const TextStyle(
+          color: Color(0xFFFFF9F0),
+          fontSize: 20,
+          fontWeight: FontWeight.bold,
+        ),
       ),
       body: _buildContent(),
+      ),
     );
   }
 }
