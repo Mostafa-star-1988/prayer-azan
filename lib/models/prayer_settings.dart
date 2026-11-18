@@ -1,3 +1,4 @@
+```dart
 class PrayerSettings {
   final double latitude;
   final double longitude;
@@ -6,10 +7,14 @@ class PrayerSettings {
   final String calculationMethod;
   final String madhab;
 
-  // إعدادات تنبيه اقتراب الصلاة
+  // تنبيهات اقتراب الصلاة
   final bool approachNotificationsEnabled;
   final int approachMinutes;
   final String approachSound;
+
+  // إعدادات الإقامة التلقائية
+  final bool automaticIqamaEnabled;
+  final int iqamaDelayMinutes;
 
   const PrayerSettings({
     this.latitude = 30.0444,
@@ -21,6 +26,8 @@ class PrayerSettings {
     this.approachNotificationsEnabled = true,
     this.approachMinutes = 10,
     this.approachSound = 'system',
+    this.automaticIqamaEnabled = false,
+    this.iqamaDelayMinutes = 10,
   });
 
   PrayerSettings copyWith({
@@ -33,6 +40,8 @@ class PrayerSettings {
     bool? approachNotificationsEnabled,
     int? approachMinutes,
     String? approachSound,
+    bool? automaticIqamaEnabled,
+    int? iqamaDelayMinutes,
   }) {
     return PrayerSettings(
       latitude: latitude ?? this.latitude,
@@ -48,6 +57,10 @@ class PrayerSettings {
       approachMinutes:
           approachMinutes ?? this.approachMinutes,
       approachSound: approachSound ?? this.approachSound,
+      automaticIqamaEnabled:
+          automaticIqamaEnabled ?? this.automaticIqamaEnabled,
+      iqamaDelayMinutes:
+          iqamaDelayMinutes ?? this.iqamaDelayMinutes,
     );
   }
 
@@ -63,6 +76,8 @@ class PrayerSettings {
           approachNotificationsEnabled,
       'approachMinutes': approachMinutes,
       'approachSound': approachSound,
+      'automaticIqamaEnabled': automaticIqamaEnabled,
+      'iqamaDelayMinutes': iqamaDelayMinutes,
     };
   }
 
@@ -97,6 +112,11 @@ class PrayerSettings {
 
     final soundValue = json['approachSound'] as String?;
 
+    final iqamaDelayValue = json['iqamaDelayMinutes'];
+    final iqamaDelay = iqamaDelayValue is num
+        ? iqamaDelayValue.toInt()
+        : 10;
+
     return PrayerSettings(
       latitude: validLatitude ? latitude : 30.0444,
       longitude: validLongitude ? longitude : 31.2357,
@@ -111,6 +131,11 @@ class PrayerSettings {
       approachMinutes: minutes.clamp(1, 60).toInt(),
       approachSound:
           soundValue == 'silent' ? 'silent' : 'system',
+      automaticIqamaEnabled:
+          json['automaticIqamaEnabled'] as bool? ?? false,
+      iqamaDelayMinutes:
+          iqamaDelay.clamp(1, 60).toInt(),
     );
   }
 }
+```
