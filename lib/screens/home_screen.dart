@@ -1,9 +1,10 @@
-
+```dart
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:adhan/adhan.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -14,6 +15,7 @@ import '../services/settings_service.dart';
 import '../services/location_service.dart';
 import '../services/notification_service.dart';
 import '../services/prayer_audio_scheduler.dart';
+import '../services/quran_audio_handler.dart';
 
 import 'adhan_screen.dart';
 import 'adhkar_screen.dart';
@@ -60,8 +62,9 @@ class _HomeScreenState extends State<HomeScreen>
   bool _scheduleAgain = false;
   bool _isRefreshingSettings = false;
   bool _isLoadingHijriDate = false;
-
   bool _isCheckingPrayerAudio = false;
+
+  bool _isPlayingIqama = false;
 
   int _selectedAdhanVoiceIndex = 0;
 
@@ -74,6 +77,9 @@ class _HomeScreenState extends State<HomeScreen>
   Timer? _countdownTimer;
   DateTime? _lastCalculatedDate;
   DateTime? _lastHijriDateLoaded;
+
+  static const String _iqamaAssetPath =
+      'assets/audio/iqama/iqama.mp3';
 
   static const List<String> _prayerNames = [
     'الفجر',
@@ -163,10 +169,6 @@ class _HomeScreenState extends State<HomeScreen>
     super.dispose();
   }
 
-  // =========================================================
-  // INITIALIZATION
-  // =========================================================
-
   Future<void> _initializeHome() async {
     try {
       final settings = await _settingsService.loadSettings();
@@ -187,7 +189,6 @@ class _HomeScreenState extends State<HomeScreen>
 
       unawaited(_loadHijriDate());
       unawaited(_initializeNotifications());
-
       unawaited(_checkAndPlayDuePrayerAudio());
     } catch (error) {
       debugPrint('Home initialization error: $error');
@@ -218,6 +219,87 @@ class _HomeScreenState extends State<HomeScreen>
     } catch (error) {
       debugPrint('Audio preferences error: $error');
     }
+  }
+
+  // =========================================================
+  // MANUAL IQAMA
+  // =========================================================
+
+  Future<void> _playIqamaManually() async {
+    if (_isPlayingIqama || !mounted) return;
+
+    setState(() {
+      _isPlayingIqama = true;
+    });
+
+    try {
+      // التحقق من وجود ملف الإقامة.
+      await rootBundle.load(_iqamaAssetPath);
+
+      if (!mounted) return;
+
+      await QuranAudioHandler.instance.playPrayerAudio(
+        adhanAssetPath: _iqamaAssetPath,
+        duaAssetPath: null,
+        autoPlay: true,
+      );
+    } catch (error, stackTrace) {
+      debugPrint('Iqama playback error: $error');
+      debugPrintStack(stackTrace: stackTrace);
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'ملف الإقامة غير موجود أو تعذر تشغيله.',
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isPlayingIqama = false;
+        });
+      }
+    }
+  }
+
+  Widget _buildIqamaButton() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
+      child: SizedBox(
+        width: double.infinity,
+        height: 54,
+        child: ElevatedButton.icon(
+          onPressed:
+              _isPlayingIqama ? null : _playIqamaManually,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: _purple,
+            foregroundColor: _gold,
+            disabledBackgroundColor: _purpleLight,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+          ),
+          icon: Icon(
+            _isPlayingIqama
+                ? Icons.volume_up_rounded
+                : Icons.campaign_rounded,
+          ),
+          label: Text(
+            _isPlayingIqama
+                ? 'جارٍ تشغيل الإقامة...'
+                : 'تشغيل قد قامت الصلاة',
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   // =========================================================
@@ -256,11 +338,8 @@ class _HomeScreenState extends State<HomeScreen>
 
         final difference = now.difference(prayerTime);
 
-        if (difference.isNegative) {
-          continue;
-        }
-
-        if (difference > const Duration(minutes: 2)) {
+        if (difference.isNegative ||
+            difference > const Duration(minutes: 2)) {
           continue;
         }
 
@@ -303,7 +382,8 @@ class _HomeScreenState extends State<HomeScreen>
   // =========================================================
 
   Future<void> _initializeNotifications() async {
-    if (_notificationsInitialized || _isInitializingNotifications) {
+    if (_notificationsInitialized ||
+        _isInitializingNotifications) {
       return;
     }
 
@@ -1621,6 +1701,7 @@ class _HomeScreenState extends State<HomeScreen>
               _buildHeader(),
               _buildNextPrayerCard(),
               _buildPrayerTimes(),
+              _buildIqamaButton(),
               _buildServices(),
               _buildAyahCard(),
               if (_locationMessage != null)
@@ -1694,3 +1775,4 @@ class _MihrabPainter extends CustomPainter {
     return false;
   }
 }
+```
