@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:adhan/adhan.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:just_audio/just_audio.dart';
 
 import '../models/prayer_settings.dart';
 import '../services/prayer_service.dart';
@@ -231,16 +232,39 @@ class _HomeScreenState extends State<HomeScreen>
       _isPlayingIqama = true;
     });
 
+    StreamSubscription<ProcessingState>? subscription;
+
     try {
       await rootBundle.load(_iqamaAssetPath);
 
       if (!mounted) return;
+
+      final player = QuranAudioHandler.instance.player;
+      final playbackCompleted = Completer<void>();
+
+      // نبدأ متابعة انتهاء الصوت قبل تشغيل الملف.
+      subscription = player.processingStateStream.listen(
+        (state) {
+          if (state == ProcessingState.completed &&
+              !playbackCompleted.isCompleted) {
+            playbackCompleted.complete();
+          }
+        },
+        onError: (Object error, StackTrace stackTrace) {
+          if (!playbackCompleted.isCompleted) {
+            playbackCompleted.completeError(error, stackTrace);
+          }
+        },
+      );
 
       await QuranAudioHandler.instance.playPrayerAudio(
         adhanAssetPath: _iqamaAssetPath,
         duaAssetPath: null,
         autoPlay: true,
       );
+
+      // يظل الزر في حالة التشغيل حتى ينتهي ملف الإقامة.
+      await playbackCompleted.future;
     } catch (error, stackTrace) {
       debugPrint('Iqama playback error: $error');
       debugPrintStack(stackTrace: stackTrace);
@@ -256,6 +280,8 @@ class _HomeScreenState extends State<HomeScreen>
         ),
       );
     } finally {
+      await subscription?.cancel();
+
       if (mounted) {
         setState(() {
           _isPlayingIqama = false;
@@ -374,7 +400,8 @@ class _HomeScreenState extends State<HomeScreen>
       _isCheckingPrayerAudio = false;
     }
   }
-    // =========================================================
+
+  // =========================================================
   // NOTIFICATIONS
   // =========================================================
 
@@ -562,7 +589,11 @@ class _HomeScreenState extends State<HomeScreen>
             newSettings.approachNotificationsEnabled ||
         oldSettings.approachMinutes !=
             newSettings.approachMinutes ||
-        oldSettings.approachSound != newSettings.approachSound;
+        oldSettings.approachSound != newSettings.approachSound ||
+        oldSettings.automaticIqamaEnabled !=
+            newSettings.automaticIqamaEnabled ||
+        oldSettings.iqamaDelayMinutes !=
+            newSettings.iqamaDelayMinutes;
   }
 
   // =========================================================
@@ -829,7 +860,8 @@ class _HomeScreenState extends State<HomeScreen>
 
     return '$_nextPrayerName ${_formatTime(_nextPrayerTime)}';
   }
-    // =========================================================
+
+  // =========================================================
   // NAVIGATION
   // =========================================================
 
@@ -1245,7 +1277,8 @@ class _HomeScreenState extends State<HomeScreen>
       ),
     );
   }
-    // =========================================================
+
+  // =========================================================
   // PRAYER TIME CARD
   // =========================================================
 
