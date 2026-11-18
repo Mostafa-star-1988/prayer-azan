@@ -7,12 +7,10 @@ class PrayerSettings {
   final String calculationMethod;
   final String madhab;
 
-  // تنبيهات اقتراب الصلاة
   final bool approachNotificationsEnabled;
   final int approachMinutes;
   final String approachSound;
 
-  // إعدادات الإقامة التلقائية
   final bool automaticIqamaEnabled;
   final int iqamaDelayMinutes;
 
