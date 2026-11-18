@@ -1,4 +1,3 @@
-```dart
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ui';
@@ -233,7 +232,6 @@ class _HomeScreenState extends State<HomeScreen>
     });
 
     try {
-      // التحقق من وجود ملف الإقامة.
       await rootBundle.load(_iqamaAssetPath);
 
       if (!mounted) return;
@@ -376,8 +374,7 @@ class _HomeScreenState extends State<HomeScreen>
       _isCheckingPrayerAudio = false;
     }
   }
-
-  // =========================================================
+    // =========================================================
   // NOTIFICATIONS
   // =========================================================
 
@@ -832,8 +829,7 @@ class _HomeScreenState extends State<HomeScreen>
 
     return '$_nextPrayerName ${_formatTime(_nextPrayerTime)}';
   }
-
-  // =========================================================
+    // =========================================================
   // NAVIGATION
   // =========================================================
 
@@ -1249,8 +1245,7 @@ class _HomeScreenState extends State<HomeScreen>
       ),
     );
   }
-
-  // =========================================================
+    // =========================================================
   // PRAYER TIME CARD
   // =========================================================
 
@@ -1775,4 +1770,3 @@ class _MihrabPainter extends CustomPainter {
     return false;
   }
 }
-```
