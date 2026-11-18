@@ -1,4 +1,4 @@
-```dart
+
 class PrayerSettings {
   final double latitude;
   final double longitude;
@@ -135,5 +135,4 @@ class PrayerSettings {
           iqamaDelay.clamp(1, 60).toInt(),
     );
   }
-}
-```
+
