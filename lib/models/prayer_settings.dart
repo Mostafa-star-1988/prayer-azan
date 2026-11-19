@@ -135,4 +135,4 @@ class PrayerSettings {
           iqamaDelay.clamp(1, 60).toInt(),
     );
   }
-
+}
