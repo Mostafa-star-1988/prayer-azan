@@ -100,6 +100,9 @@ class _AdhanScreenState extends State<AdhanScreen> {
   bool _isStartingPreview = false;
   bool _isPreviewAudio = false;
 
+  int? _activeVoiceIndex;
+  int? _loadingVoiceIndex;
+
   String _previewType = '';
 
   StreamSubscription<PlaybackState>? _playbackSubscription;
@@ -156,6 +159,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
       if (!mounted) return;
 
       final audioType = item?.extras?['audio_type'];
+      final voiceIndexValue = item?.extras?['voice_index'];
 
       final isPreview =
           audioType == 'adhan_preview' ||
@@ -167,9 +171,13 @@ class _AdhanScreenState extends State<AdhanScreen> {
         if (!isPreview) {
           _isPlaying = false;
           _isStartingPreview = false;
+          _activeVoiceIndex = null;
+          _loadingVoiceIndex = null;
           _previewType = '';
         } else {
           _previewType = audioType.toString();
+          _activeVoiceIndex =
+              voiceIndexValue is int ? voiceIndexValue : null;
         }
       });
     });
@@ -187,6 +195,8 @@ class _AdhanScreenState extends State<AdhanScreen> {
 
         if (completed) {
           _isStartingPreview = false;
+          _activeVoiceIndex = null;
+          _loadingVoiceIndex = null;
         }
       });
     });
@@ -220,19 +230,21 @@ class _AdhanScreenState extends State<AdhanScreen> {
   }
 
   // --------------------------------------------------
-  // تشغيل معاينة صوت
+  // تشغيل صوت من قائمة المؤذنين
   // --------------------------------------------------
 
   Future<void> _playPreview({
     required String assetPath,
     required String title,
     required String audioType,
+    int? voiceIndex,
   }) async {
     if (_isLoading || _isStartingPreview) return;
 
     setState(() {
       _isStartingPreview = true;
       _isPlaying = false;
+      _loadingVoiceIndex = voiceIndex;
     });
 
     try {
@@ -242,13 +254,15 @@ class _AdhanScreenState extends State<AdhanScreen> {
         artist: 'PRAYER AZAN',
         album: audioType == 'dua_preview'
             ? 'دعاء بعد الأذان'
-            : 'معاينة الأذان',
+            : 'الأذان',
         extras: {
           'audio_type': audioType,
+          if (voiceIndex != null) 'voice_index': voiceIndex,
         },
       );
 
       // نستخدم نفس مشغل القرآن والأذان والدعاء.
+      // تشغيل صوت جديد يستبدل الصوت السابق تلقائياً.
       await _handler.loadPlaylist(
         items: [item],
         initialIndex: 0,
@@ -260,11 +274,13 @@ class _AdhanScreenState extends State<AdhanScreen> {
       setState(() {
         _isPreviewAudio = true;
         _previewType = audioType;
+        _activeVoiceIndex = voiceIndex;
+        _loadingVoiceIndex = null;
         _isStartingPreview = false;
         _isPlaying = true;
       });
     } catch (error) {
-      debugPrint('Preview playback error: $error');
+      debugPrint('Audio playback error: $error');
 
       if (!mounted) return;
 
@@ -272,6 +288,8 @@ class _AdhanScreenState extends State<AdhanScreen> {
         _isPreviewAudio = false;
         _isPlaying = false;
         _isStartingPreview = false;
+        _activeVoiceIndex = null;
+        _loadingVoiceIndex = null;
         _previewType = '';
       });
 
@@ -282,16 +300,28 @@ class _AdhanScreenState extends State<AdhanScreen> {
   }
 
   // --------------------------------------------------
-  // تشغيل الأذان المختار
+  // تشغيل أو إيقاف صوت المؤذن من نفس السطر
   // --------------------------------------------------
 
-  Future<void> _playAdhanPreview() async {
-    final voice = _voices[_selectedVoice];
+  Future<void> _toggleVoicePreview(int index) async {
+    if (index < 0 || index >= _voices.length || _isStartingPreview) {
+      return;
+    }
+
+    if (_activeVoiceIndex == index &&
+        _previewType == 'adhan_preview' &&
+        _isPlaying) {
+      await _stopAudio();
+      return;
+    }
+
+    final voice = _voices[index];
 
     await _playPreview(
       assetPath: voice['file']!,
       title: 'أذان ${voice['name']}',
       audioType: 'adhan_preview',
+      voiceIndex: index,
     );
   }
 
@@ -323,6 +353,8 @@ class _AdhanScreenState extends State<AdhanScreen> {
         _isPlaying = false;
         _isPreviewAudio = false;
         _isStartingPreview = false;
+        _activeVoiceIndex = null;
+        _loadingVoiceIndex = null;
         _previewType = '';
       });
     } catch (error) {
@@ -393,8 +425,6 @@ class _AdhanScreenState extends State<AdhanScreen> {
                     _buildHeader(),
                     const SizedBox(height: 24),
                     _buildVoiceSelection(),
-                    const SizedBox(height: 20),
-                    _buildPlaybackControls(),
                     const SizedBox(height: 20),
                     _buildDuaSection(),
                     const SizedBox(height: 20),
@@ -505,9 +535,39 @@ class _AdhanScreenState extends State<AdhanScreen> {
                       selected ? FontWeight.bold : FontWeight.normal,
                 ),
               ),
-              secondary: Icon(
-                Icons.volume_up_rounded,
-                color: selected ? accentGold : Colors.grey,
+              secondary: IconButton(
+                tooltip: _loadingVoiceIndex == index
+                    ? 'جارٍ تحميل الأذان'
+                    : (_activeVoiceIndex == index &&
+                            _previewType == 'adhan_preview' &&
+                            _isPlaying)
+                        ? 'إيقاف الأذان'
+                        : 'استماع للأذان',
+                onPressed: _isStartingPreview
+                    ? null
+                    : () => _toggleVoicePreview(index),
+                icon: _loadingVoiceIndex == index
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: primaryPurple,
+                        ),
+                      )
+                    : Icon(
+                        _activeVoiceIndex == index &&
+                                _previewType == 'adhan_preview' &&
+                                _isPlaying
+                            ? Icons.stop_circle_rounded
+                            : Icons.play_circle_fill_rounded,
+                        color: _activeVoiceIndex == index &&
+                                _previewType == 'adhan_preview' &&
+                                _isPlaying
+                            ? Colors.redAccent
+                            : (selected ? accentGold : primaryPurple),
+                        size: 30,
+                      ),
               ),
               onChanged: _isStartingPreview
                   ? null
@@ -518,86 +578,6 @@ class _AdhanScreenState extends State<AdhanScreen> {
                     },
             );
           }),
-        ],
-      ),
-    );
-  }
-
-  // --------------------------------------------------
-  // معاينة الأذان
-  // --------------------------------------------------
-
-  Widget _buildPlaybackControls() {
-    final busy = _isStartingPreview;
-    final playingAdhan =
-        _isPlaying && _previewType == 'adhan_preview';
-
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Column(
-        children: [
-          const Text(
-            'معاينة صوت الأذان',
-            style: TextStyle(
-              color: primaryPurple,
-              fontSize: 17,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            _voices[_selectedVoice]['name']!,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Colors.black54,
-            ),
-          ),
-          const SizedBox(height: 18),
-          ElevatedButton.icon(
-            onPressed: busy
-                ? null
-                : playingAdhan
-                    ? _stopAudio
-                    : _playAdhanPreview,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: primaryPurple,
-              foregroundColor: Colors.white,
-              disabledBackgroundColor:
-                  primaryPurple.withValues(alpha: 0.5),
-              padding: const EdgeInsets.symmetric(
-                horizontal: 25,
-                vertical: 14,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
-            icon: busy
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : Icon(
-                    playingAdhan
-                        ? Icons.stop_rounded
-                        : Icons.play_arrow_rounded,
-                  ),
-            label: Text(
-              busy
-                  ? 'جارٍ التحميل'
-                  : playingAdhan
-                      ? 'إيقاف الأذان'
-                      : 'تشغيل الأذان',
-            ),
-          ),
         ],
       ),
     );
@@ -699,8 +679,9 @@ class _AdhanScreenState extends State<AdhanScreen> {
           Expanded(
             child: Text(
               'يتم حفظ صوت المؤذن المختار لاستخدامه '
-              'في تشغيل الأذان. ويمكنك معاينة دعاء الشيخ '
-              'الشعراوي بشكل منفصل.',
+              'في تشغيل الأذان وقت الصلاة. ويمكنك الاستماع '
+              'إلى كل صوت من الزر الموجود بجانبه، كما يمكنك '
+              'معاينة دعاء الشيخ الشعراوي بشكل منفصل.',
               style: TextStyle(
                 color: primaryPurple,
                 height: 1.6,
