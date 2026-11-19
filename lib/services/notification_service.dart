@@ -1,4 +1,5 @@
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
@@ -31,7 +32,7 @@ class NotificationService {
   static const int _approachNotificationIdBase = 2000000;
 
   // 6 أيام × 5 صلوات × إشعارين = 60 إشعاراً.
-  // نترك مساحة إضافية لحد iOS للإشعارات المعلقة.
+  // مناسب لحد iOS البالغ 64 إشعاراً معلّقاً.
   static const int _daysToSchedule = 6;
 
   static const String _channelId = 'prayer_notifications';
@@ -105,29 +106,87 @@ class NotificationService {
   }
 
   // =========================================================
-  // PERMISSIONS
+  // CHECK NOTIFICATION PERMISSIONS
   // =========================================================
 
-  // لا يتم طلب الإذن تلقائياً عند فتح التطبيق.
-  // يستدعى هذا الأسلوب من صفحة الإعدادات فقط.
-  Future<void> requestPermissions() async {
+  /// يتحقق هل التطبيق يستطيع إرسال إشعارات الصلاة بصوت وتنبيه.
+  ///
+  /// على iOS يشترط السماح بالتنبيهات والصوت.
+  /// على Android يتحقق من السماح بإرسال الإشعارات.
+  Future<bool> areNotificationsEnabled() async {
     await _ensureInitialized();
 
-    final ios = _notifications
-        .resolvePlatformSpecificImplementation<
-            IOSFlutterLocalNotificationsPlugin>();
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      final ios = _notifications
+          .resolvePlatformSpecificImplementation<
+              IOSFlutterLocalNotificationsPlugin>();
 
-    await ios?.requestPermissions(
-      alert: true,
-      badge: true,
-      sound: true,
-    );
+      if (ios == null) return false;
 
-    final android = _notifications
-        .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>();
+      final permissions = await ios.checkPermissions();
 
-    await android?.requestNotificationsPermission();
+      if (permissions == null) return false;
+
+      return permissions.isEnabled &&
+          permissions.isAlertEnabled &&
+          permissions.isSoundEnabled;
+    }
+
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      final android = _notifications
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>();
+
+      if (android == null) return false;
+
+      return await android.areNotificationsEnabled() ?? false;
+    }
+
+    return false;
+  }
+
+  // =========================================================
+  // REQUEST PERMISSIONS
+  // =========================================================
+
+  /// يطلب إذن الإشعارات من المستخدم.
+  ///
+  /// يجب استدعاء هذه الدالة من تفاعل المستخدم،
+  /// مثل الضغط على زر حفظ الإعدادات.
+  ///
+  /// ترجع true إذا كانت الإشعارات والتنبيهات الصوتية مسموحة.
+  Future<bool> requestPermissions() async {
+    await _ensureInitialized();
+
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      final ios = _notifications
+          .resolvePlatformSpecificImplementation<
+              IOSFlutterLocalNotificationsPlugin>();
+
+      if (ios == null) return false;
+
+      await ios.requestPermissions(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+
+      return await areNotificationsEnabled();
+    }
+
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      final android = _notifications
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>();
+
+      if (android == null) return false;
+
+      await android.requestNotificationsPermission();
+
+      return await areNotificationsEnabled();
+    }
+
+    return false;
   }
 
   // =========================================================
@@ -283,8 +342,9 @@ class NotificationService {
 
     final isFriday = date.weekday == DateTime.friday;
 
-    final approachMinutes =
-        settings.approachMinutes.clamp(1, 60);
+    // تحويل النتيجة إلى int لتوافق Duration.
+    final int approachMinutes =
+        settings.approachMinutes.clamp(1, 60).toInt();
 
     for (int i = 0; i < _prayerNames.length; i++) {
       final originalPrayerName = _prayerNames[i];
@@ -379,6 +439,14 @@ class NotificationService {
   }) async {
     await _ensureInitialized();
 
+    final enabled = await areNotificationsEnabled();
+
+    if (!enabled) {
+      throw StateError(
+        'إشعارات التطبيق أو صوتها غير مسموح بها من إعدادات الجهاز.',
+      );
+    }
+
     await _notifications.show(
       id,
       'حان موعد صلاة $prayerName',
@@ -386,6 +454,25 @@ class NotificationService {
       _notificationDetails(),
       payload: 'prayer:manual:$prayerName',
     );
+  }
+
+  // =========================================================
+  // GET PENDING NOTIFICATIONS
+  // =========================================================
+
+  /// عدد الإشعارات التي ما زالت مجدولة ولم يصل موعدها.
+  Future<int> getPendingNotificationsCount() async {
+    await _ensureInitialized();
+
+    final pending =
+        await _notifications.pendingNotificationRequests();
+
+    return pending.where((notification) {
+      final payload = notification.payload ?? '';
+
+      return payload.startsWith('prayer:') ||
+          payload.startsWith('approach:');
+    }).length;
   }
 
   // =========================================================
