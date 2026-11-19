@@ -1702,6 +1702,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                           ),
                         ),
 
+                      // أزرار التنقل:
+                      // التالي على اليمين والسابق على اليسار.
                       Padding(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
@@ -1711,10 +1713,11 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             IconButton(
-                              tooltip: 'الصفحة السابقة',
-                              onPressed: currentPage > 1
-                                  ? () => _goToPage(currentPage - 1)
-                                  : null,
+                              tooltip: 'الصفحة التالية',
+                              onPressed:
+                                  currentPage < _totalMushafPages
+                                      ? () => _goToPage(currentPage + 1)
+                                      : null,
                               icon: const Icon(
                                 Icons.arrow_forward_ios,
                                 color: _quranPurple,
@@ -1728,11 +1731,10 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                               ),
                             ),
                             IconButton(
-                              tooltip: 'الصفحة التالية',
-                              onPressed:
-                                  currentPage < _totalMushafPages
-                                      ? () => _goToPage(currentPage + 1)
-                                      : null,
+                              tooltip: 'الصفحة السابقة',
+                              onPressed: currentPage > 1
+                                  ? () => _goToPage(currentPage - 1)
+                                  : null,
                               icon: const Icon(
                                 Icons.arrow_back_ios,
                                 color: _quranPurple,
@@ -1742,15 +1744,19 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                         ),
                       ),
 
+                      // تقليب صفحات المصحف من اليمين إلى اليسار.
                       Expanded(
-                        child: PageView.builder(
-                          controller: _pageController,
-                          reverse: true,
-                          itemCount: _totalMushafPages,
-                          onPageChanged: _onPageChanged,
-                          itemBuilder: (context, index) {
-                            return _buildMushafPage(index + 1);
-                          },
+                        child: Directionality(
+                          textDirection: TextDirection.rtl,
+                          child: PageView.builder(
+                            controller: _pageController,
+                            reverse: false,
+                            itemCount: _totalMushafPages,
+                            onPageChanged: _onPageChanged,
+                            itemBuilder: (context, index) {
+                              return _buildMushafPage(index + 1);
+                            },
+                          ),
                         ),
                       ),
 
