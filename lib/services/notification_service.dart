@@ -17,7 +17,6 @@ class NotificationService {
   bool _initialized = false;
   Future<void>? _initializing;
 
-  // تنظيم عمليات الجدولة ومنع تداخلها.
   Future<void> _scheduleQueue = Future<void>.value();
 
   static const List<String> _prayerNames = [
@@ -30,10 +29,14 @@ class NotificationService {
 
   static const int _notificationIdBase = 1000;
   static const int _approachNotificationIdBase = 2000000;
+  static const int _prophetReminderIdBase = 3000000;
+  static const int _nightPrayerReminderIdBase = 4000000;
 
-  // 6 أيام × 5 صلوات × إشعارين = 60 إشعاراً.
-  // مناسب لحد iOS البالغ 64 إشعاراً معلّقاً.
-  static const int _daysToSchedule = 6;
+  // ثلاثة أيام لتوفير مساحة احتياطية لإشعارات iOS.
+  static const int _daysToSchedule = 3;
+
+  // أقصى عدد من مواعيد الصلاة على النبي يومياً.
+  static const int _maxProphetReminderTimes = 5;
 
   static const String _channelId = 'prayer_notifications';
   static const String _channelName = 'إشعارات الصلاة';
@@ -106,13 +109,9 @@ class NotificationService {
   }
 
   // =========================================================
-  // CHECK NOTIFICATION PERMISSIONS
+  // PERMISSIONS
   // =========================================================
 
-  /// يتحقق هل التطبيق يستطيع إرسال إشعارات الصلاة بصوت وتنبيه.
-  ///
-  /// على iOS يشترط السماح بالتنبيهات والصوت.
-  /// على Android يتحقق من السماح بإرسال الإشعارات.
   Future<bool> areNotificationsEnabled() async {
     await _ensureInitialized();
 
@@ -145,16 +144,6 @@ class NotificationService {
     return false;
   }
 
-  // =========================================================
-  // REQUEST PERMISSIONS
-  // =========================================================
-
-  /// يطلب إذن الإشعارات من المستخدم.
-  ///
-  /// يجب استدعاء هذه الدالة من تفاعل المستخدم،
-  /// مثل الضغط على زر حفظ الإعدادات.
-  ///
-  /// ترجع true إذا كانت الإشعارات والتنبيهات الصوتية مسموحة.
   Future<bool> requestPermissions() async {
     await _ensureInitialized();
 
@@ -198,16 +187,12 @@ class NotificationService {
   }) async {
     final operation = _scheduleQueue.then((_) async {
       await _ensureInitialized();
-
       await _replacePrayerNotifications(settings);
     });
 
-    // لا تسمح لفشل عملية سابقة بتعطيل عمليات الجدولة القادمة.
     _scheduleQueue = operation.then<void>(
       (_) {},
-      onError: (Object error, StackTrace stackTrace) {
-        // الخطأ يصل إلى مستدعي العملية الأصلية.
-      },
+      onError: (Object error, StackTrace stackTrace) {},
     );
 
     return operation;
@@ -222,7 +207,6 @@ class NotificationService {
   ) async {
     final now = DateTime.now();
 
-    // نحسب الجدول الجديد قبل إلغاء الجدول القديم.
     final scheduledDays = <_ScheduledPrayerDay>[];
 
     for (int day = 0; day < _daysToSchedule; day++) {
@@ -245,10 +229,8 @@ class NotificationService {
       );
     }
 
-    // إلغاء الإشعارات القديمة التابعة لهذا التطبيق.
     await _cancelPrayerNotifications();
 
-    // إنشاء الجدول الجديد.
     for (final day in scheduledDays) {
       await _scheduleDay(
         prayers: day.prayers,
@@ -256,6 +238,45 @@ class NotificationService {
         settings: settings,
       );
     }
+
+    await _schedulePersonalReminders(settings);
+  }
+
+  // =========================================================
+  // DATE HELPERS
+  // =========================================================
+
+  String _dateKey(DateTime date) {
+    return '${date.year.toString().padLeft(4, '0')}'
+        '${date.month.toString().padLeft(2, '0')}'
+        '${date.day.toString().padLeft(2, '0')}';
+  }
+
+  int _dateNumber(DateTime date) {
+    return int.parse(_dateKey(date)) % 100000;
+  }
+
+  tz.TZDateTime? _createScheduledTime(
+    DateTime date,
+    String time,
+  ) {
+    final match = RegExp(
+      r'^([01]\d|2[0-3]):([0-5]\d)$',
+    ).firstMatch(time);
+
+    if (match == null) return null;
+
+    final hour = int.parse(match.group(1)!);
+    final minute = int.parse(match.group(2)!);
+
+    return tz.TZDateTime(
+      tz.local,
+      date.year,
+      date.month,
+      date.day,
+      hour,
+      minute,
+    );
   }
 
   // =========================================================
@@ -270,12 +291,14 @@ class NotificationService {
       final payload = notification.payload ?? '';
 
       if (payload.startsWith('prayer:') ||
-          payload.startsWith('approach:')) {
+          payload.startsWith('approach:') ||
+          payload.startsWith('prophet:') ||
+          payload.startsWith('night_prayer:')) {
         await _notifications.cancel(notification.id);
       }
     }
 
-    // إلغاء المعرفات القديمة من الإصدارات السابقة.
+    // معرفات قديمة من إصدارات سابقة.
     for (int id = 1; id <= 10; id++) {
       await _notifications.cancel(id);
     }
@@ -304,7 +327,7 @@ class NotificationService {
       androidChannelName,
       channelDescription: approach
           ? 'تنبيه قبل موعد الصلاة'
-          : 'تنبيهات مواقيت الصلاة',
+          : 'تنبيهات مواقيت الصلاة والتذكيرات',
       importance: Importance.max,
       priority: Priority.high,
       playSound: playSound,
@@ -323,7 +346,7 @@ class NotificationService {
   }
 
   // =========================================================
-  // SCHEDULE ONE DAY
+  // SCHEDULE PRAYER NOTIFICATIONS
   // =========================================================
 
   Future<void> _scheduleDay({
@@ -333,16 +356,11 @@ class NotificationService {
   }) async {
     final now = tz.TZDateTime.now(tz.local);
 
-    final dateKey =
-        '${date.year.toString().padLeft(4, '0')}'
-        '${date.month.toString().padLeft(2, '0')}'
-        '${date.day.toString().padLeft(2, '0')}';
-
-    final dateNumber = int.parse(dateKey) % 100000;
+    final dateNumber = _dateNumber(date);
+    final dateKey = _dateKey(date);
 
     final isFriday = date.weekday == DateTime.friday;
 
-    // تحويل النتيجة إلى int لتوافق Duration.
     final int approachMinutes =
         settings.approachMinutes.clamp(1, 60).toInt();
 
@@ -363,10 +381,7 @@ class NotificationService {
         tz.local,
       );
 
-      // -----------------------------------------------------
-      // PRAYER NOTIFICATION
-      // -----------------------------------------------------
-
+      // إشعار موعد الصلاة.
       if (scheduledTime.isAfter(now)) {
         final prayerId =
             _notificationIdBase + dateNumber * 10 + i;
@@ -385,10 +400,7 @@ class NotificationService {
         );
       }
 
-      // -----------------------------------------------------
-      // APPROACH NOTIFICATION
-      // -----------------------------------------------------
-
+      // إشعار اقتراب الصلاة.
       if (!settings.approachNotificationsEnabled) {
         continue;
       }
@@ -430,6 +442,106 @@ class NotificationService {
   }
 
   // =========================================================
+  // PERSONAL REMINDERS
+  // =========================================================
+
+  Future<void> _schedulePersonalReminders(
+    PrayerSettings settings,
+  ) async {
+    final now = tz.TZDateTime.now(tz.local);
+
+    final reminderTimes = settings.prophetReminderTimes
+        .where((time) {
+          return RegExp(
+            r'^([01]\d|2[0-3]):([0-5]\d)$',
+          ).hasMatch(time);
+        })
+        .toSet()
+        .toList()
+      ..sort();
+
+    final selectedTimes = reminderTimes
+        .take(_maxProphetReminderTimes)
+        .toList();
+
+    for (int day = 0; day < _daysToSchedule; day++) {
+      final date = DateTime(
+        now.year,
+        now.month,
+        now.day + day,
+      );
+
+      final dateNumber = _dateNumber(date);
+      final dateKey = _dateKey(date);
+
+      // -----------------------------------------------------
+      // SALAT ALAN NABI REMINDERS
+      // -----------------------------------------------------
+
+      if (settings.prophetReminderEnabled) {
+        for (int i = 0; i < selectedTimes.length; i++) {
+          final scheduledTime = _createScheduledTime(
+            date,
+            selectedTimes[i],
+          );
+
+          if (scheduledTime == null ||
+              !scheduledTime.isAfter(now)) {
+            continue;
+          }
+
+          final notificationId =
+              _prophetReminderIdBase +
+              dateNumber * 10 +
+              i;
+
+          await _notifications.zonedSchedule(
+            notificationId,
+            'الصلاة على النبي ﷺ',
+            'لا تنسَ الصلاة والسلام على رسول الله ﷺ',
+            scheduledTime,
+            _notificationDetails(),
+            androidScheduleMode:
+                AndroidScheduleMode.inexactAllowWhileIdle,
+            uiLocalNotificationDateInterpretation:
+                UILocalNotificationDateInterpretation.absoluteTime,
+            payload: 'prophet:$dateKey:${selectedTimes[i]}',
+          );
+        }
+      }
+
+      // -----------------------------------------------------
+      // NIGHT PRAYER REMINDER
+      // -----------------------------------------------------
+
+      if (settings.nightPrayerReminderEnabled) {
+        final nightTime = _createScheduledTime(
+          date,
+          settings.nightPrayerReminderTime,
+        );
+
+        if (nightTime != null && nightTime.isAfter(now)) {
+          final notificationId =
+              _nightPrayerReminderIdBase + dateNumber;
+
+          await _notifications.zonedSchedule(
+            notificationId,
+            'تذكير بقيام الليل',
+            'اجعل لك نصيباً من قيام الليل وذكر الله',
+            nightTime,
+            _notificationDetails(),
+            androidScheduleMode:
+                AndroidScheduleMode.inexactAllowWhileIdle,
+            uiLocalNotificationDateInterpretation:
+                UILocalNotificationDateInterpretation.absoluteTime,
+            payload: 'night_prayer:$dateKey',
+          );
+        }
+      }
+    }
+  }
+
+  // =========================================================
   // SHOW IMMEDIATE NOTIFICATION
   // =========================================================
 
@@ -460,7 +572,6 @@ class NotificationService {
   // GET PENDING NOTIFICATIONS
   // =========================================================
 
-  /// عدد الإشعارات التي ما زالت مجدولة ولم يصل موعدها.
   Future<int> getPendingNotificationsCount() async {
     await _ensureInitialized();
 
@@ -471,7 +582,9 @@ class NotificationService {
       final payload = notification.payload ?? '';
 
       return payload.startsWith('prayer:') ||
-          payload.startsWith('approach:');
+          payload.startsWith('approach:') ||
+          payload.startsWith('prophet:') ||
+          payload.startsWith('night_prayer:');
     }).length;
   }
 
