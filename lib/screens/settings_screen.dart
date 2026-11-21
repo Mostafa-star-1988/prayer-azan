@@ -25,7 +25,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _isLoading = true;
   bool _isSaving = false;
   bool _isLocating = false;
-
   bool _postAdhanDuaEnabled = false;
 
   static const Color mainPurple = Color(0xFF3A2543);
@@ -35,69 +34,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
   static const String _duaAssetPath =
       'assets/audio/dua_shaarawy.mp3';
 
-  static const int _maxProphetReminderTimes = 5;
-
   static const List<Map<String, dynamic>> _cities = [
-    {
-      'name': 'القاهرة',
-      'latitude': 30.0444,
-      'longitude': 31.2357,
-    },
-    {
-      'name': 'الإسكندرية',
-      'latitude': 31.2001,
-      'longitude': 29.9187,
-    },
-    {
-      'name': 'الجيزة',
-      'latitude': 30.0131,
-      'longitude': 31.2089,
-    },
-    {
-      'name': 'مدينة الشروق',
-      'latitude': 30.1392,
-      'longitude': 31.6285,
-    },
-    {
-      'name': 'طنطا',
-      'latitude': 30.7865,
-      'longitude': 31.0004,
-    },
-    {
-      'name': 'المنصورة',
-      'latitude': 31.0409,
-      'longitude': 31.3785,
-    },
-    {
-      'name': 'دمنهور',
-      'latitude': 31.0341,
-      'longitude': 30.4682,
-    },
-    {
-      'name': 'أسيوط',
-      'latitude': 27.1809,
-      'longitude': 31.1837,
-    },
-    {
-      'name': 'الأقصر',
-      'latitude': 25.6872,
-      'longitude': 32.6396,
-    },
-    {
-      'name': 'أسوان',
-      'latitude': 24.0889,
-      'longitude': 32.8998,
-    },
-    {
-      'name': 'بورسعيد',
-      'latitude': 31.2653,
-      'longitude': 32.3019,
-    },
-    {
-      'name': 'السويس',
-      'latitude': 29.9668,
-      'longitude': 32.5498,
-    },
+    {'name': 'القاهرة', 'latitude': 30.0444, 'longitude': 31.2357},
+    {'name': 'الإسكندرية', 'latitude': 31.2001, 'longitude': 29.9187},
+    {'name': 'الجيزة', 'latitude': 30.0131, 'longitude': 31.2089},
+    {'name': 'مدينة الشروق', 'latitude': 30.1392, 'longitude': 31.6285},
+    {'name': 'طنطا', 'latitude': 30.7865, 'longitude': 31.0004},
+    {'name': 'المنصورة', 'latitude': 31.0409, 'longitude': 31.3785},
+    {'name': 'دمنهور', 'latitude': 31.0341, 'longitude': 30.4682},
+    {'name': 'أسيوط', 'latitude': 27.1809, 'longitude': 31.1837},
+    {'name': 'الأقصر', 'latitude': 25.6872, 'longitude': 32.6396},
+    {'name': 'أسوان', 'latitude': 24.0889, 'longitude': 32.8998},
+    {'name': 'بورسعيد', 'latitude': 31.2653, 'longitude': 32.3019},
+    {'name': 'السويس', 'latitude': 29.9668, 'longitude': 32.5498},
   ];
 
   @override
@@ -137,15 +86,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   // =========================================================
-  // SAVE SETTINGS
+  // SAVE
   // =========================================================
 
   Future<void> _saveSettings() async {
     if (_isSaving) return;
 
-    setState(() {
-      _isSaving = true;
-    });
+    setState(() => _isSaving = true);
 
     bool settingsSaved = false;
     bool duaSaved = false;
@@ -169,7 +116,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (!mounted) return;
 
       _showMessage('تم حفظ الإعدادات وتحديث التنبيهات');
-
       Navigator.of(context).pop(true);
     } catch (error) {
       debugPrint('Settings saving error: $error');
@@ -189,19 +135,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
       }
     } finally {
       if (mounted) {
-        setState(() {
-          _isSaving = false;
-        });
+        setState(() => _isSaving = false);
       }
     }
   }
 
   void _updateSettings(PrayerSettings updated) {
     if (!mounted) return;
-
-    setState(() {
-      _settings = updated;
-    });
+    setState(() => _settings = updated);
   }
 
   // =========================================================
@@ -228,9 +169,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _useCurrentLocation() async {
     if (_isLocating) return;
 
-    setState(() {
-      _isLocating = true;
-    });
+    setState(() => _isLocating = true);
 
     try {
       final position =
@@ -256,9 +195,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
     } finally {
       if (mounted) {
-        setState(() {
-          _isLocating = false;
-        });
+        setState(() => _isLocating = false);
       }
     }
   }
@@ -271,7 +208,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final parts = value.split(':');
 
     if (parts.length != 2) {
-      return const TimeOfDay(hour: 22, minute: 0);
+      return const TimeOfDay(hour: 9, minute: 0);
     }
 
     final hour = int.tryParse(parts[0]);
@@ -283,7 +220,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         hour > 23 ||
         minute < 0 ||
         minute > 59) {
-      return const TimeOfDay(hour: 22, minute: 0);
+      return const TimeOfDay(hour: 9, minute: 0);
     }
 
     return TimeOfDay(hour: hour, minute: minute);
@@ -296,14 +233,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   String _formatTime(String value) {
     final time = _parseTime(value);
-
-    final hour = time.hourOfPeriod == 0
-        ? 12
-        : time.hourOfPeriod;
-
+    final hour =
+        time.hourOfPeriod == 0 ? 12 : time.hourOfPeriod;
     final minute = time.minute.toString().padLeft(2, '0');
-
-    final period = time.period == DayPeriod.am ? 'صباحاً' : 'مساءً';
+    final period =
+        time.period == DayPeriod.am ? 'صباحاً' : 'مساءً';
 
     return '$hour:$minute $period';
   }
@@ -339,404 +273,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  // =========================================================
-  // PROPHET REMINDER TIMES
-  // =========================================================
-
-  Future<void> _addProphetReminderTime() async {
-    final currentTimes =
-        List<String>.from(_settings.prophetReminderTimes);
-
-    if (currentTimes.length >= _maxProphetReminderTimes) {
-      _showMessage('يمكنك إضافة خمسة مواعيد كحد أقصى يومياً');
-      return;
-    }
-
-    final selectedTime = await _showArabicTimePicker(
-      initialTime: const TimeOfDay(hour: 9, minute: 0),
-      helpText: 'اختر موعد الصلاة على النبي ﷺ',
+  Future<void> _selectProphetStartTime() async {
+    final selected = await _showArabicTimePicker(
+      initialTime: _parseTime(
+        _settings.prophetReminderStartTime,
+      ),
+      helpText: 'اختر بداية التذكير بالصلاة على النبي ﷺ',
     );
 
-    if (selectedTime == null || !mounted) return;
-
-    final timeString = _timeToString(selectedTime);
-
-    if (currentTimes.contains(timeString)) {
-      _showMessage('هذا الموعد مضاف بالفعل');
-      return;
-    }
-
-    currentTimes.add(timeString);
-    currentTimes.sort();
+    if (selected == null || !mounted) return;
 
     _updateSettings(
       _settings.copyWith(
-        prophetReminderTimes: currentTimes,
+        prophetReminderStartTime: _timeToString(selected),
       ),
     );
   }
-
-  void _removeProphetReminderTime(String time) {
-    final updatedTimes =
-        List<String>.from(_settings.prophetReminderTimes);
-
-    updatedTimes.remove(time);
-
-    _updateSettings(
-      _settings.copyWith(
-        prophetReminderTimes: updatedTimes,
-      ),
-    );
-  }
-
-  Future<void> _editProphetReminderTime(String oldTime) async {
-    final selectedTime = await _showArabicTimePicker(
-      initialTime: _parseTime(oldTime),
-      helpText: 'تعديل موعد الصلاة على النبي ﷺ',
-    );
-
-    if (selectedTime == null || !mounted) return;
-
-    final newTime = _timeToString(selectedTime);
-
-    final updatedTimes =
-        List<String>.from(_settings.prophetReminderTimes);
-
-    if (newTime != oldTime && updatedTimes.contains(newTime)) {
-      _showMessage('هذا الموعد موجود بالفعل');
-      return;
-    }
-
-    final index = updatedTimes.indexOf(oldTime);
-
-    if (index == -1) return;
-
-    updatedTimes[index] = newTime;
-    updatedTimes.sort();
-
-    _updateSettings(
-      _settings.copyWith(
-        prophetReminderTimes: updatedTimes,
-      ),
-    );
-  }
-
-  Widget _buildProphetReminderSettings() {
-    final times = List<String>.from(
-      _settings.prophetReminderTimes,
-    )..sort();
-
-    return Card(
-      color: Colors.white,
-      elevation: 1,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: goldColor.withValues(alpha: 0.55),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(15),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _settings.prophetReminderEnabled,
-              activeColor: mainPurple,
-              secondary: const Icon(
-                Icons.favorite_rounded,
-                color: mainPurple,
-                size: 28,
-              ),
-              title: const Text(
-                'تفعيل التذكير بالصلاة على النبي ﷺ',
-                style: TextStyle(
-                  color: mainPurple,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              subtitle: const Text(
-                'تذكيرات يومية في المواعيد التي تختارها',
-              ),
-              onChanged: (value) {
-                _updateSettings(
-                  _settings.copyWith(
-                    prophetReminderEnabled: value,
-                  ),
-                );
-              },
-            ),
-
-            const Divider(height: 22),
-
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'مواعيد التذكير اليومية',
-                    style: TextStyle(
-                      color: mainPurple,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                Text(
-                  '${times.length}/$_maxProphetReminderTimes',
-                  style: const TextStyle(
-                    color: Colors.black54,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 8),
-
-            if (times.isEmpty)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: backgroundColor,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Text(
-                  'لم تتم إضافة مواعيد بعد. أضف موعداً ليصلك التذكير فيه.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Colors.black54,
-                    height: 1.5,
-                  ),
-                ),
-              )
-            else
-              ...times.map(
-                (time) => Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  decoration: BoxDecoration(
-                    color: backgroundColor,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: ListTile(
-                    dense: true,
-                    leading: const Icon(
-                      Icons.notifications_active_outlined,
-                      color: mainPurple,
-                    ),
-                    title: Text(
-                      _formatTime(time),
-                      style: const TextStyle(
-                        color: mainPurple,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    subtitle: Text(
-                      time,
-                      style: const TextStyle(fontSize: 11),
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          tooltip: 'تعديل الموعد',
-                          onPressed: _isSaving
-                              ? null
-                              : () => _editProphetReminderTime(time),
-                          icon: const Icon(
-                            Icons.edit_outlined,
-                            color: mainPurple,
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'حذف الموعد',
-                          onPressed: _isSaving
-                              ? null
-                              : () => _removeProphetReminderTime(time),
-                          icon: const Icon(
-                            Icons.delete_outline,
-                            color: Colors.redAccent,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-
-            const SizedBox(height: 8),
-
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: _isSaving ||
-                        times.length >= _maxProphetReminderTimes
-                    ? null
-                    : _addProphetReminderTime,
-                icon: const Icon(Icons.add_alarm),
-                label: const Text('إضافة موعد جديد'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: mainPurple,
-                  side: const BorderSide(color: mainPurple),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 8),
-
-            const Text(
-              'يمكنك اختيار حتى خمسة مواعيد مختلفة يومياً. '
-              'تُحدّث التذكيرات بعد الضغط على حفظ الإعدادات.',
-              style: TextStyle(
-                color: Colors.black54,
-                fontSize: 12,
-                height: 1.5,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // =========================================================
-  // NIGHT PRAYER REMINDER
-  // =========================================================
 
   Future<void> _selectNightPrayerTime() async {
-    final selectedTime = await _showArabicTimePicker(
+    final selected = await _showArabicTimePicker(
       initialTime: _parseTime(
         _settings.nightPrayerReminderTime,
       ),
       helpText: 'اختر موعد تذكير قيام الليل',
     );
 
-    if (selectedTime == null || !mounted) return;
+    if (selected == null || !mounted) return;
 
     _updateSettings(
       _settings.copyWith(
-        nightPrayerReminderTime: _timeToString(selectedTime),
-      ),
-    );
-  }
-
-  Widget _buildNightPrayerSettings() {
-    return Card(
-      color: Colors.white,
-      elevation: 1,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: goldColor.withValues(alpha: 0.55),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(15),
-        child: Column(
-          children: [
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _settings.nightPrayerReminderEnabled,
-              activeColor: mainPurple,
-              secondary: const Icon(
-                Icons.nightlight_round,
-                color: mainPurple,
-                size: 29,
-              ),
-              title: const Text(
-                'تفعيل تذكير قيام الليل',
-                style: TextStyle(
-                  color: mainPurple,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              subtitle: const Text(
-                'تذكير يومي بالقيام والذكر والدعاء',
-              ),
-              onChanged: (value) {
-                _updateSettings(
-                  _settings.copyWith(
-                    nightPrayerReminderEnabled: value,
-                  ),
-                );
-              },
-            ),
-
-            const Divider(height: 22),
-
-            InkWell(
-              onTap: _isSaving ? null : _selectNightPrayerTime,
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(15),
-                decoration: BoxDecoration(
-                  color: backgroundColor,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.access_time_rounded,
-                      color: mainPurple,
-                      size: 27,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'موعد تذكير قيام الليل',
-                            style: TextStyle(
-                              color: mainPurple,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 5),
-                          Text(
-                            _formatTime(
-                              _settings.nightPrayerReminderTime,
-                            ),
-                            style: const TextStyle(
-                              color: Colors.black54,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Icon(
-                      Icons.edit_outlined,
-                      color: mainPurple,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 10),
-
-            const Align(
-              alignment: Alignment.centerRight,
-              child: Text(
-                'يمكنك تغيير الموعد إلى الوقت المناسب لك، '
-                'وسيتم تحديث التذكير بعد الحفظ.',
-                style: TextStyle(
-                  color: Colors.black54,
-                  fontSize: 12,
-                  height: 1.5,
-                ),
-              ),
-            ),
-          ],
-        ),
+        nightPrayerReminderTime: _timeToString(selected),
       ),
     );
   }
 
   // =========================================================
-  // MESSAGES AND UI HELPERS
+  // UI HELPERS
   // =========================================================
 
   void _showMessage(String message) {
@@ -799,21 +371,272 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Widget _settingsCard({
+    required Widget child,
+  }) {
+    return Card(
+      color: Colors.white,
+      elevation: 1,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: goldColor.withValues(alpha: 0.45),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: child,
+      ),
+    );
+  }
+
+  Widget _timeTile({
+    required String title,
+    required String value,
+    required VoidCallback onTap,
+    IconData icon = Icons.access_time_rounded,
+  }) {
+    return InkWell(
+      onTap: _isSaving ? null : onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: backgroundColor,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: mainPurple, size: 26),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: mainPurple,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    _formatTime(value),
+                    style: const TextStyle(color: Colors.black54),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.edit_outlined, color: mainPurple),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // =========================================================
+  // PROPHET REMINDER
+  // =========================================================
+
+  Widget _buildProphetReminderSettings() {
+    return _settingsCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _settings.prophetReminderEnabled,
+            activeColor: mainPurple,
+            secondary: const Icon(
+              Icons.favorite_rounded,
+              color: mainPurple,
+              size: 28,
+            ),
+            title: const Text(
+              'تفعيل التذكير بالصلاة على النبي ﷺ',
+              style: TextStyle(
+                color: mainPurple,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            subtitle: const Text(
+              'تذكير متكرر يبدأ في الوقت الذي تختاره',
+            ),
+            onChanged: (value) {
+              _updateSettings(
+                _settings.copyWith(
+                  prophetReminderEnabled: value,
+                ),
+              );
+            },
+          ),
+          const Divider(height: 22),
+          Opacity(
+            opacity: _settings.prophetReminderEnabled ? 1 : 0.45,
+            child: IgnorePointer(
+              ignoring: !_settings.prophetReminderEnabled,
+              child: Column(
+                children: [
+                  _timeTile(
+                    title: 'وقت بداية التذكير',
+                    value: _settings.prophetReminderStartTime,
+                    onTap: _selectProphetStartTime,
+                    icon: Icons.play_circle_outline,
+                  ),
+                  const SizedBox(height: 18),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      'الفاصل الزمني بين التذكيرات',
+                      style: const TextStyle(
+                        color: mainPurple,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.repeat_rounded,
+                        color: mainPurple,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'كل ${_settings.prophetReminderIntervalMinutes} دقيقة',
+                          style: const TextStyle(
+                            color: mainPurple,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Slider(
+                    value: _settings
+                        .prophetReminderIntervalMinutes
+                        .clamp(1, 1440)
+                        .toDouble(),
+                    min: 1,
+                    max: 1440,
+                    divisions: 1439,
+                    activeColor: mainPurple,
+                    inactiveColor: goldColor,
+                    label:
+                        '${_settings.prophetReminderIntervalMinutes} دقيقة',
+                    onChanged: (value) {
+                      _updateSettings(
+                        _settings.copyWith(
+                          prophetReminderIntervalMinutes:
+                              value.round(),
+                        ),
+                      );
+                    },
+                  ),
+                  const Align(
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      'يمكن اختيار فاصل من دقيقة واحدة إلى 24 ساعة.',
+                      style: TextStyle(
+                        color: Colors.black54,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFF9ED),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.info_outline, color: mainPurple),
+                SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    'يتم جدولة عدد محدود من التذكيرات مسبقاً '
+                    'لمراعاة قيود إشعارات iPhone. اختيار دقيقة '
+                    'واحدة لا يضمن إشعاراً كل دقيقة طوال اليوم.',
+                    style: TextStyle(
+                      color: mainPurple,
+                      height: 1.5,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // =========================================================
+  // NIGHT PRAYER
+  // =========================================================
+
+  Widget _buildNightPrayerSettings() {
+    return _settingsCard(
+      child: Column(
+        children: [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _settings.nightPrayerReminderEnabled,
+            activeColor: mainPurple,
+            secondary: const Icon(
+              Icons.nightlight_round,
+              color: mainPurple,
+              size: 28,
+            ),
+            title: const Text(
+              'تفعيل تذكير قيام الليل',
+              style: TextStyle(
+                color: mainPurple,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            subtitle: const Text(
+              'تذكير يومي بالقيام والذكر والدعاء',
+            ),
+            onChanged: (value) {
+              _updateSettings(
+                _settings.copyWith(
+                  nightPrayerReminderEnabled: value,
+                ),
+              );
+            },
+          ),
+          const Divider(height: 22),
+          _timeTile(
+            title: 'موعد تذكير قيام الليل',
+            value: _settings.nightPrayerReminderTime,
+            onTap: _selectNightPrayerTime,
+            icon: Icons.nightlight_outlined,
+          ),
+        ],
+      ),
+    );
+  }
+
   // =========================================================
   // POST ADHAN DUA
   // =========================================================
 
   Widget _buildDuaSettings() {
-    return Card(
-      color: Colors.white,
-      elevation: 1,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(
-          color: goldColor.withValues(alpha: 0.55),
-        ),
-      ),
+    return _settingsCard(
       child: SwitchListTile(
+        contentPadding: EdgeInsets.zero,
         value: _postAdhanDuaEnabled,
         activeColor: mainPurple,
         secondary: const Icon(
@@ -828,19 +651,225 @@ class _SettingsScreenState extends State<SettingsScreen> {
             fontWeight: FontWeight.bold,
           ),
         ),
-        subtitle: const Padding(
-          padding: EdgeInsets.only(top: 6),
-          child: Text(
-            'يعمل الدعاء بعد انتهاء الأذان تلقائياً، '
-            'ويمكنك إيقافه في أي وقت.',
-            style: TextStyle(height: 1.5),
-          ),
+        subtitle: const Text(
+          'تشغيل الدعاء بعد انتهاء الأذان تلقائياً.',
         ),
         onChanged: (value) {
-          setState(() {
-            _postAdhanDuaEnabled = value;
-          });
+          setState(() => _postAdhanDuaEnabled = value);
         },
+      ),
+    );
+  }
+
+  // =========================================================
+  // APPROACH NOTIFICATIONS
+  // =========================================================
+
+  Widget _buildApproachSettings() {
+    final soundValue =
+        _settings.approachSound == 'silent' ? 'silent' : 'custom';
+
+    return Column(
+      children: [
+        _settingsCard(
+          child: SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _settings.approachNotificationsEnabled,
+            activeColor: mainPurple,
+            secondary: const Icon(
+              Icons.notifications_active,
+              color: mainPurple,
+            ),
+            title: const Text(
+              'تفعيل تنبيه اقتراب الصلاة',
+              style: TextStyle(
+                color: mainPurple,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            subtitle: const Text(
+              'إشعار قبل موعد الصلاة',
+            ),
+            onChanged: (value) {
+              _updateSettings(
+                _settings.copyWith(
+                  approachNotificationsEnabled: value,
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 12),
+        _settingsCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'وقت التنبيه قبل الصلاة',
+                style: TextStyle(
+                  color: mainPurple,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              Row(
+                children: [
+                  const Icon(Icons.access_time, color: mainPurple),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${_settings.approachMinutes} دقيقة قبل الصلاة',
+                    style: const TextStyle(
+                      color: mainPurple,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+              Slider(
+                value: _settings.approachMinutes
+                    .clamp(1, 60)
+                    .toDouble(),
+                min: 1,
+                max: 60,
+                divisions: 59,
+                activeColor: mainPurple,
+                inactiveColor: goldColor,
+                onChanged: _settings.approachNotificationsEnabled
+                    ? (value) {
+                        _updateSettings(
+                          _settings.copyWith(
+                            approachMinutes: value.round(),
+                          ),
+                        );
+                      }
+                    : null,
+              ),
+              const Text(
+                'يمكنك اختيار مدة من دقيقة واحدة إلى 60 دقيقة.',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Colors.black54,
+                ),
+              ),
+              const Divider(height: 24),
+              DropdownButtonFormField<String>(
+                value: soundValue,
+                decoration: _decoration(
+                  label: 'صوت تنبيه الاقتراب',
+                  icon: Icons.volume_up_outlined,
+                ),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'custom',
+                    child: Text('صوت إشعار الجهاز'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'silent',
+                    child: Text('بدون صوت'),
+                  ),
+                ],
+                onChanged:
+                    _settings.approachNotificationsEnabled
+                        ? (value) {
+                            if (value != null) {
+                              _updateSettings(
+                                _settings.copyWith(
+                                  approachSound: value,
+                                ),
+                              );
+                            }
+                          }
+                        : null,
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'تنبيه الجمعة يظهر باسم "اقتربت صلاة الجمعة" '
+                'بدلاً من تنبيه الظهر.',
+                style: TextStyle(
+                  color: Colors.black54,
+                  fontSize: 12,
+                  height: 1.5,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  // =========================================================
+  // IQAMA
+  // =========================================================
+
+  Widget _buildIqamaSettings() {
+    return _settingsCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _settings.automaticIqamaEnabled,
+            activeColor: mainPurple,
+            secondary: const Icon(
+              Icons.mosque_outlined,
+              color: mainPurple,
+              size: 28,
+            ),
+            title: const Text(
+              'تفعيل حساب وقت الإقامة',
+              style: TextStyle(
+                color: mainPurple,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            subtitle: const Text(
+              'تحديد مدة بعد الأذان لحساب وقت الإقامة',
+            ),
+            onChanged: (value) {
+              _updateSettings(
+                _settings.copyWith(
+                  automaticIqamaEnabled: value,
+                ),
+              );
+            },
+          ),
+          const Divider(height: 20),
+          Text(
+            'المدة بعد الأذان: ${_settings.iqamaDelayMinutes} دقيقة',
+            style: const TextStyle(
+              color: mainPurple,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          Slider(
+            value: _settings.iqamaDelayMinutes
+                .clamp(1, 60)
+                .toDouble(),
+            min: 1,
+            max: 60,
+            divisions: 59,
+            activeColor: mainPurple,
+            inactiveColor: goldColor,
+            onChanged: _settings.automaticIqamaEnabled
+                ? (value) {
+                    _updateSettings(
+                      _settings.copyWith(
+                        iqamaDelayMinutes: value.round(),
+                      ),
+                    );
+                  }
+                : null,
+          ),
+          const Text(
+            'هذا الإعداد يحسب وقتاً تقديرياً بعد الأذان، '
+            'ولا يستبدل وقت الإقامة الرسمي للمسجد.',
+            style: TextStyle(
+              color: Colors.black54,
+              fontSize: 12,
+              height: 1.5,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -904,13 +933,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
             const SizedBox(height: 12),
 
-            Card(
-              color: Colors.white,
-              elevation: 1,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
+            _settingsCard(
               child: ListTile(
+                contentPadding: EdgeInsets.zero,
                 leading: const Icon(
                   Icons.location_on,
                   color: mainPurple,
@@ -955,18 +980,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
 
-            // CALCULATION METHOD
-
-            _sectionTitle(
-              'طريقة حساب مواقيت الصلاة',
-              Icons.calculate_outlined,
-            ),
+            const SizedBox(height: 12),
 
             DropdownButtonFormField<String>(
               value: _settings.calculationMethod,
               decoration: _decoration(
-                label: 'طريقة الحساب',
-                icon: Icons.calculate,
+                label: 'طريقة حساب مواقيت الصلاة',
+                icon: Icons.calculate_outlined,
               ),
               items: const [
                 DropdownMenuItem(
@@ -1001,7 +1021,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
             ),
 
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
 
             DropdownButtonFormField<String>(
               value: _settings.madhab,
@@ -1028,236 +1048,72 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
             ),
 
-            // ADHAN AND DUA
+            // ADHAN
 
             _sectionTitle(
-              'صوت الأذان والدعاء',
-              Icons.volume_up_outlined,
+              'الأذان والتنبيهات',
+              Icons.notifications_active_outlined,
             ),
 
             _buildDuaSettings(),
 
-            const SizedBox(height: 8),
-
-            Card(
-              color: const Color(0xFFFFF9ED),
-              elevation: 0,
-              child: const Padding(
-                padding: EdgeInsets.all(13),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      Icons.info_outline,
-                      color: mainPurple,
-                    ),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'عند تفعيل هذا الخيار، يُضاف دعاء الشيخ '
-                        'الشعراوي إلى قائمة التشغيل بعد انتهاء '
-                        'الأذان، ولا يُفترض تشغيلهما معاً.',
-                        style: TextStyle(
-                          color: mainPurple,
-                          height: 1.5,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            // APPROACH NOTIFICATIONS
-
-            _sectionTitle(
-              'تنبيهات اقتراب الصلاة',
-              Icons.notifications_active_outlined,
-            ),
-
-            Card(
-              color: Colors.white,
-              elevation: 1,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: SwitchListTile(
-                value: _settings.approachNotificationsEnabled,
-                activeColor: mainPurple,
-                title: const Text(
-                  'تفعيل تنبيه اقتراب الصلاة',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: mainPurple,
-                  ),
-                ),
-                subtitle: const Text(
-                  'يصلك إشعار قبل موعد الصلاة',
-                ),
-                secondary: const Icon(
-                  Icons.notifications_active,
-                  color: mainPurple,
-                ),
-                onChanged: (value) {
-                  _updateSettings(
-                    _settings.copyWith(
-                      approachNotificationsEnabled: value,
-                    ),
-                  );
-                },
-              ),
-            ),
-
             const SizedBox(height: 12),
 
-            Card(
-              color: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'وقت التنبيه قبل الصلاة',
-                      style: TextStyle(
-                        color: mainPurple,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.access_time,
-                          color: mainPurple,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '${_settings.approachMinutes} دقائق قبل الصلاة',
-                          style: const TextStyle(
-                            color: mainPurple,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                    Slider(
-                      value: _settings.approachMinutes
-                          .clamp(1, 60)
-                          .toDouble(),
-                      min: 1,
-                      max: 60,
-                      divisions: 59,
-                      activeColor: mainPurple,
-                      inactiveColor: goldColor,
-                      label: '${_settings.approachMinutes} دقائق',
-                      onChanged:
-                          _settings.approachNotificationsEnabled
-                              ? (value) {
-                                  _updateSettings(
-                                    _settings.copyWith(
-                                      approachMinutes:
-                                          value.round(),
-                                    ),
-                                  );
-                                }
-                              : null,
-                    ),
-                    const Text(
-                      'يمكنك اختيار مدة من دقيقة واحدة إلى 60 دقيقة.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.black54,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            _buildApproachSettings(),
 
-            const SizedBox(height: 12),
-
-            DropdownButtonFormField<String>(
-              value: _settings.approachSound,
-              decoration: _decoration(
-                label: 'صوت تنبيه الاقتراب',
-                icon: Icons.volume_up_outlined,
-              ),
-              items: const [
-                DropdownMenuItem(
-                  value: 'system',
-                  child: Text('صوت إشعار النظام'),
-                ),
-                DropdownMenuItem(
-                  value: 'silent',
-                  child: Text('بدون صوت'),
-                ),
-              ],
-              onChanged: _settings.approachNotificationsEnabled
-                  ? (value) {
-                      if (value != null) {
-                        _updateSettings(
-                          _settings.copyWith(
-                            approachSound: value,
-                          ),
-                        );
-                      }
-                    }
-                  : null,
-            ),
-
-            const SizedBox(height: 10),
-
-            Card(
-              color: const Color(0xFFFFF9ED),
-              elevation: 0,
-              child: const Padding(
-                padding: EdgeInsets.all(13),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      Icons.info_outline,
-                      color: mainPurple,
-                    ),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'يوم الجمعة سيظهر تنبيه "اقتربت صلاة الجمعة" '
-                        'بدل تنبيه الظهر. صوت التنبيه مستقل عن ملفات الأذان.',
-                        style: TextStyle(
-                          color: mainPurple,
-                          height: 1.5,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            // PROPHET REMINDERS
+            // IQAMA
 
             _sectionTitle(
-              'التذكير بالصلاة على النبي ﷺ',
+              'الإقامة والصوتيات',
+              Icons.mosque_outlined,
+            ),
+
+            _buildIqamaSettings(),
+
+            // REMINDERS
+
+            _sectionTitle(
+              'الأذكار والتذكيرات',
               Icons.favorite_outline_rounded,
             ),
 
             _buildProphetReminderSettings(),
 
-            // NIGHT PRAYER
-
-            _sectionTitle(
-              'تذكير قيام الليل',
-              Icons.nightlight_round,
-            ),
+            const SizedBox(height: 12),
 
             _buildNightPrayerSettings(),
 
-            // SAVE BUTTON
+            // ABOUT
+
+            _sectionTitle(
+              'حول التطبيق',
+              Icons.info_outline,
+            ),
+
+            _settingsCard(
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'PRAYER AZAN',
+                    style: TextStyle(
+                      color: mainPurple,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 17,
+                    ),
+                  ),
+                  SizedBox(height: 7),
+                  Text(
+                    'تطبيق لمواقيت الصلاة والأذان والتذكيرات '
+                    'والأذكار والمحتوى الإسلامي.',
+                    style: TextStyle(
+                      color: Colors.black54,
+                      height: 1.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
 
             const SizedBox(height: 28),
 
@@ -1277,7 +1133,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     : const Icon(Icons.save),
                 label: Text(
                   _isSaving
-                      ? 'جارٍ حفظ الإعدادات وتحديث التنبيهات...'
+                      ? 'جارٍ حفظ الإعدادات...'
                       : 'حفظ الإعدادات',
                 ),
                 style: ElevatedButton.styleFrom(
