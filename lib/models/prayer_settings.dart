@@ -119,7 +119,9 @@ class PrayerSettings {
         latitude.isFinite && latitude >= -90 && latitude <= 90;
 
     final validLongitude =
-        longitude.isFinite && longitude >= -180 && longitude <= 180;
+        longitude.isFinite &&
+            longitude >= -180 &&
+            longitude <= 180;
 
     const validMethods = {
       'egyptian',
@@ -145,13 +147,14 @@ class PrayerSettings {
         : 10;
 
     final rawTimes = json['prophetReminderTimes'];
+
     final reminderTimes = rawTimes is List
-        ? rawTimes
+        ? (rawTimes
             .whereType<String>()
             .where(_isValidTime)
             .toSet()
             .toList()
-          ..sort()
+          ..sort())
         : <String>[];
 
     final rawNightTime =
