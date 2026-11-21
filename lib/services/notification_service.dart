@@ -32,11 +32,13 @@ class NotificationService {
   static const int _prophetReminderIdBase = 3000000;
   static const int _nightPrayerReminderIdBase = 4000000;
 
-  // ثلاثة أيام لتوفير مساحة احتياطية لإشعارات iOS.
+  // جدولة ثلاثة أيام مع مراعاة حدود إشعارات iOS.
   static const int _daysToSchedule = 3;
 
-  // أقصى عدد من مواعيد الصلاة على النبي يومياً.
-  static const int _maxProphetReminderTimes = 5;
+  // حد أقصى لعشرة تذكيرات بالصلاة على النبي يومياً.
+  // مع إشعارات الصلوات والتنبيهات الأخرى نحافظ على
+  // عدد الإشعارات المجدولة ضمن الحد العملي لنظام iOS.
+  static const int _maxProphetRemindersPerDay = 10;
 
   static const String _channelId = 'prayer_notifications';
   static const String _channelName = 'إشعارات الصلاة';
@@ -450,20 +452,6 @@ class NotificationService {
   ) async {
     final now = tz.TZDateTime.now(tz.local);
 
-    final reminderTimes = settings.prophetReminderTimes
-        .where((time) {
-          return RegExp(
-            r'^([01]\d|2[0-3]):([0-5]\d)$',
-          ).hasMatch(time);
-        })
-        .toSet()
-        .toList()
-      ..sort();
-
-    final selectedTimes = reminderTimes
-        .take(_maxProphetReminderTimes)
-        .toList();
-
     for (int day = 0; day < _daysToSchedule; day++) {
       final date = DateTime(
         now.year,
@@ -479,34 +467,54 @@ class NotificationService {
       // -----------------------------------------------------
 
       if (settings.prophetReminderEnabled) {
-        for (int i = 0; i < selectedTimes.length; i++) {
-          final scheduledTime = _createScheduledTime(
-            date,
-            selectedTimes[i],
-          );
+        final startTime = _createScheduledTime(
+          date,
+          settings.prophetReminderStartTime,
+        );
 
-          if (scheduledTime == null ||
-              !scheduledTime.isAfter(now)) {
-            continue;
+        final intervalMinutes =
+            settings.prophetReminderIntervalMinutes
+                .clamp(1, 1440)
+                .toInt();
+
+        if (startTime != null) {
+          for (int i = 0;
+              i < _maxProphetRemindersPerDay;
+              i++) {
+            final scheduledTime = startTime.add(
+              Duration(minutes: intervalMinutes * i),
+            );
+
+            // لا نرسل التذكير بعد منتصف الليل.
+            if (scheduledTime.year != date.year ||
+                scheduledTime.month != date.month ||
+                scheduledTime.day != date.day) {
+              break;
+            }
+
+            if (!scheduledTime.isAfter(now)) {
+              continue;
+            }
+
+            final notificationId =
+                _prophetReminderIdBase +
+                dateNumber * 20 +
+                i;
+
+            await _notifications.zonedSchedule(
+              notificationId,
+              'الصلاة على النبي ﷺ',
+              'لا تنسَ الصلاة والسلام على رسول الله ﷺ',
+              scheduledTime,
+              _notificationDetails(),
+              androidScheduleMode:
+                  AndroidScheduleMode.inexactAllowWhileIdle,
+              uiLocalNotificationDateInterpretation:
+                  UILocalNotificationDateInterpretation.absoluteTime,
+              payload:
+                  'prophet:$dateKey:${scheduledTime.hour.toString().padLeft(2, '0')}:${scheduledTime.minute.toString().padLeft(2, '0')}',
+            );
           }
-
-          final notificationId =
-              _prophetReminderIdBase +
-              dateNumber * 10 +
-              i;
-
-          await _notifications.zonedSchedule(
-            notificationId,
-            'الصلاة على النبي ﷺ',
-            'لا تنسَ الصلاة والسلام على رسول الله ﷺ',
-            scheduledTime,
-            _notificationDetails(),
-            androidScheduleMode:
-                AndroidScheduleMode.inexactAllowWhileIdle,
-            uiLocalNotificationDateInterpretation:
-                UILocalNotificationDateInterpretation.absoluteTime,
-            payload: 'prophet:$dateKey:${selectedTimes[i]}',
-          );
         }
       }
 
