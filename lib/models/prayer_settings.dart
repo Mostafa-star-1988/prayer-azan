@@ -14,6 +14,14 @@ class PrayerSettings {
   final bool automaticIqamaEnabled;
   final int iqamaDelayMinutes;
 
+  // التذكير بالصلاة على النبي ﷺ
+  final bool prophetReminderEnabled;
+  final List<String> prophetReminderTimes;
+
+  // تذكير قيام الليل
+  final bool nightPrayerReminderEnabled;
+  final String nightPrayerReminderTime;
+
   const PrayerSettings({
     this.latitude = 30.0444,
     this.longitude = 31.2357,
@@ -26,6 +34,10 @@ class PrayerSettings {
     this.approachSound = 'system',
     this.automaticIqamaEnabled = false,
     this.iqamaDelayMinutes = 10,
+    this.prophetReminderEnabled = false,
+    this.prophetReminderTimes = const [],
+    this.nightPrayerReminderEnabled = true,
+    this.nightPrayerReminderTime = '22:00',
   });
 
   PrayerSettings copyWith({
@@ -40,6 +52,10 @@ class PrayerSettings {
     String? approachSound,
     bool? automaticIqamaEnabled,
     int? iqamaDelayMinutes,
+    bool? prophetReminderEnabled,
+    List<String>? prophetReminderTimes,
+    bool? nightPrayerReminderEnabled,
+    String? nightPrayerReminderTime,
   }) {
     return PrayerSettings(
       latitude: latitude ?? this.latitude,
@@ -59,6 +75,15 @@ class PrayerSettings {
           automaticIqamaEnabled ?? this.automaticIqamaEnabled,
       iqamaDelayMinutes:
           iqamaDelayMinutes ?? this.iqamaDelayMinutes,
+      prophetReminderEnabled:
+          prophetReminderEnabled ?? this.prophetReminderEnabled,
+      prophetReminderTimes:
+          prophetReminderTimes ?? this.prophetReminderTimes,
+      nightPrayerReminderEnabled:
+          nightPrayerReminderEnabled ??
+              this.nightPrayerReminderEnabled,
+      nightPrayerReminderTime:
+          nightPrayerReminderTime ?? this.nightPrayerReminderTime,
     );
   }
 
@@ -76,6 +101,10 @@ class PrayerSettings {
       'approachSound': approachSound,
       'automaticIqamaEnabled': automaticIqamaEnabled,
       'iqamaDelayMinutes': iqamaDelayMinutes,
+      'prophetReminderEnabled': prophetReminderEnabled,
+      'prophetReminderTimes': prophetReminderTimes,
+      'nightPrayerReminderEnabled': nightPrayerReminderEnabled,
+      'nightPrayerReminderTime': nightPrayerReminderTime,
     };
   }
 
@@ -115,6 +144,19 @@ class PrayerSettings {
         ? iqamaDelayValue.toInt()
         : 10;
 
+    final rawTimes = json['prophetReminderTimes'];
+    final reminderTimes = rawTimes is List
+        ? rawTimes
+            .whereType<String>()
+            .where(_isValidTime)
+            .toSet()
+            .toList()
+          ..sort()
+        : <String>[];
+
+    final rawNightTime =
+        json['nightPrayerReminderTime'] as String?;
+
     return PrayerSettings(
       latitude: validLatitude ? latitude : 30.0444,
       longitude: validLongitude ? longitude : 31.2357,
@@ -135,6 +177,22 @@ class PrayerSettings {
           json['automaticIqamaEnabled'] as bool? ?? false,
       iqamaDelayMinutes:
           iqamaDelay.clamp(1, 60).toInt(),
+      prophetReminderEnabled:
+          json['prophetReminderEnabled'] as bool? ?? false,
+      prophetReminderTimes: reminderTimes,
+      nightPrayerReminderEnabled:
+          json['nightPrayerReminderEnabled'] as bool? ?? true,
+      nightPrayerReminderTime:
+          rawNightTime != null && _isValidTime(rawNightTime)
+              ? rawNightTime
+              : '22:00',
     );
+  }
+
+  static bool _isValidTime(String value) {
+    final match = RegExp(r'^([01]\d|2[0-3]):([0-5]\d)$')
+        .firstMatch(value);
+
+    return match != null;
   }
 }
