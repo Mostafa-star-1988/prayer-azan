@@ -128,7 +128,9 @@ class PrayerSettings {
           json['approachNotificationsEnabled'] as bool? ?? true,
       approachMinutes: minutes.clamp(1, 60).toInt(),
       approachSound:
-          soundValue == 'silent' ? 'silent' : 'system',
+          soundValue == 'silent' || soundValue == 'custom'
+              ? soundValue!
+              : 'system',
       automaticIqamaEnabled:
           json['automaticIqamaEnabled'] as bool? ?? false,
       iqamaDelayMinutes:
