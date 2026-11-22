@@ -431,7 +431,7 @@ class NotificationService {
   // SCHEDULE IQAMA ANNOUNCEMENT
   // =========================================================
 
-  Future<void> _scheduleIqamaAnnouncement({
+    Future<void> _scheduleIqamaAnnouncement({
     required DateTime prayerTime,
     required DateTime date,
     required String prayerName,
@@ -439,7 +439,8 @@ class NotificationService {
     required PrayerSettings settings,
     required bool isFriday,
   }) async {
-    if (!settings.iqamaAnnouncementEnabled) return;
+    // التفعيل الموحد لحساب الإقامة وتنبيه قد قامت الصلاة.
+    if (!settings.automaticIqamaEnabled) return;
 
     final int iqamaDelayMinutes =
         settings.iqamaDelayMinutes.clamp(1, 60).toInt();
@@ -509,7 +510,6 @@ class NotificationService {
           'iqama_announcement:${_dateKey(date)}:$displayPrayerName',
     );
   }
-
   // =========================================================
   // SCHEDULE PRAYER NOTIFICATIONS
   // =========================================================
