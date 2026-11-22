@@ -62,6 +62,9 @@ class _HomeScreenState extends State<HomeScreen>
   bool _isLoadingHijriDate = false;
   bool _isCheckingPrayerAudio = false;
 
+  // إذا وصل طلب فحص جديد أثناء فحص قائم، نعيد الفحص بعد انتهائه.
+  bool _prayerAudioCheckAgain = false;
+
   // جميع المستدعين ينتظرون نفس عملية تهيئة الإشعارات.
   Future<void>? _notificationsInitializationFuture;
 
@@ -106,7 +109,7 @@ class _HomeScreenState extends State<HomeScreen>
   };
 
   // قائمة المؤذنين الموحدة مع شاشة إعدادات الأذان.
-  // حافظنا على أول صوتين بنفس الترتيب للحفاظ على الاختيار القديم.
+  // حافظنا على ترتيب الأصوات ومساراتها كما هي.
   static const List<Map<String, String>> _adhanVoices = [
     {
       'name': 'محمد رفعت - الأول',
@@ -295,74 +298,90 @@ class _HomeScreenState extends State<HomeScreen>
   // =========================================================
 
   Future<void> _checkAndPlayDuePrayerAudio() async {
-    if (!mounted ||
-        _isLoading ||
-        _isCheckingPrayerAudio ||
-        _prayerTimes.isEmpty) {
+    if (!mounted || _isLoading || _prayerTimes.isEmpty) {
+      return;
+    }
+
+    // لا نهمل طلب الفحص الجديد؛ نضع علامة لإعادة الفحص.
+    if (_isCheckingPrayerAudio) {
+      _prayerAudioCheckAgain = true;
       return;
     }
 
     _isCheckingPrayerAudio = true;
 
     try {
-      final now = DateTime.now();
+      do {
+        _prayerAudioCheckAgain = false;
 
-      final voiceIndex = _selectedAdhanVoiceIndex
-          .clamp(0, _adhanVoices.length - 1)
-          .toInt();
+        if (!mounted || _isLoading) break;
 
-      final selectedVoice = _adhanVoices[voiceIndex];
-      final adhanPath = selectedVoice['file']!;
+        final now = DateTime.now();
 
-      for (final prayerName in _obligatoryPrayerNames) {
-        if (!mounted) return;
+        final voiceIndex = _selectedAdhanVoiceIndex
+            .clamp(0, _adhanVoices.length - 1)
+            .toInt();
 
-        final prayerTime = _prayerTimes[prayerName];
-        final prayerId = _prayerIds[prayerName];
+        final selectedVoice = _adhanVoices[voiceIndex];
+        final adhanPath = selectedVoice['file']!;
 
-        if (prayerTime == null || prayerId == null) {
-          continue;
-        }
+        for (final prayerName in _obligatoryPrayerNames) {
+          if (!mounted) break;
 
-        final difference = now.difference(prayerTime);
+          final prayerTime = _prayerTimes[prayerName];
+          final prayerId = _prayerIds[prayerName];
 
-        if (difference.isNegative ||
-            difference > const Duration(minutes: 2)) {
-          continue;
-        }
+          if (prayerTime == null || prayerId == null) {
+            continue;
+          }
 
-        final dateKey =
-            '${prayerTime.year.toString().padLeft(4, '0')}'
-            '${prayerTime.month.toString().padLeft(2, '0')}'
-            '${prayerTime.day.toString().padLeft(2, '0')}';
+          final difference = now.difference(prayerTime);
 
-        final eventKey = '${prayerId}_$dateKey';
+          if (difference.isNegative ||
+              difference > const Duration(minutes: 2)) {
+            continue;
+          }
 
-        if (_audioTriggeredEvents.contains(eventKey)) {
-          continue;
-        }
+          final dateKey =
+              '${prayerTime.year.toString().padLeft(4, '0')}'
+              '${prayerTime.month.toString().padLeft(2, '0')}'
+              '${prayerTime.day.toString().padLeft(2, '0')}';
 
-        final played =
-            await PrayerAudioScheduler.instance.checkAndPlay(
-          prayerId: prayerId,
-          prayerTime: prayerTime,
-          adhanAssetPath: adhanPath,
-        );
+          final eventKey = '${prayerId}_$dateKey';
 
-        if (played) {
-          _audioTriggeredEvents.add(eventKey);
+          if (_audioTriggeredEvents.contains(eventKey)) {
+            continue;
+          }
 
-          debugPrint(
-            'PRAYER AZAN: Adhan started for $prayerName '
-            'using ${selectedVoice['name']}',
+          final played =
+              await PrayerAudioScheduler.instance.checkAndPlay(
+            prayerId: prayerId,
+            prayerTime: prayerTime,
+            adhanAssetPath: adhanPath,
           );
+
+          if (played) {
+            _audioTriggeredEvents.add(eventKey);
+
+            debugPrint(
+              'PRAYER AZAN: Adhan started for $prayerName '
+              'using ${selectedVoice['name']}',
+            );
+          }
         }
-      }
+      } while (_prayerAudioCheckAgain && mounted && !_isLoading);
     } catch (error, stackTrace) {
       debugPrint('Prayer audio check error: $error');
       debugPrintStack(stackTrace: stackTrace);
     } finally {
       _isCheckingPrayerAudio = false;
+    }
+
+    // إذا وصل طلب في اللحظة الأخيرة أثناء إنهاء الفحص،
+    // ننفذ فحصاً إضافياً بعد تحرير القفل.
+    if (_prayerAudioCheckAgain && mounted && !_isLoading) {
+      _prayerAudioCheckAgain = false;
+      unawaited(_checkAndPlayDuePrayerAudio());
     }
   }
 
