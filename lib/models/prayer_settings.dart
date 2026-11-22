@@ -11,11 +11,11 @@ class PrayerSettings {
   final int approachMinutes;
   final String approachSound;
 
+  // مفتاح واحد لتفعيل حساب وقت الإقامة وتنبيه قد قامت الصلاة
   final bool automaticIqamaEnabled;
   final int iqamaDelayMinutes;
 
-  // تنبيه قد قامت الصلاة
-  final bool iqamaAnnouncementEnabled;
+  // إعدادات صوت وموعد تنبيه قد قامت الصلاة
   final String iqamaAnnouncementSoundPath;
   final int iqamaAnnouncementMinutesBefore;
 
@@ -39,12 +39,9 @@ class PrayerSettings {
     this.approachSound = 'custom',
     this.automaticIqamaEnabled = false,
     this.iqamaDelayMinutes = 10,
-
-    this.iqamaAnnouncementEnabled = false,
     this.iqamaAnnouncementSoundPath =
         'assets/audio/Timesalla.mp3',
     this.iqamaAnnouncementMinutesBefore = 5,
-
     this.prophetReminderEnabled = false,
     this.prophetReminderTimes = const [],
     this.prophetReminderStartTime = '09:00',
@@ -65,11 +62,8 @@ class PrayerSettings {
     String? approachSound,
     bool? automaticIqamaEnabled,
     int? iqamaDelayMinutes,
-
-    bool? iqamaAnnouncementEnabled,
     String? iqamaAnnouncementSoundPath,
     int? iqamaAnnouncementMinutesBefore,
-
     bool? prophetReminderEnabled,
     List<String>? prophetReminderTimes,
     String? prophetReminderStartTime,
@@ -90,24 +84,21 @@ class PrayerSettings {
               this.approachNotificationsEnabled,
       approachMinutes:
           approachMinutes ?? this.approachMinutes,
-      approachSound: approachSound ?? this.approachSound,
+      approachSound:
+          approachSound ?? this.approachSound,
       automaticIqamaEnabled:
           automaticIqamaEnabled ?? this.automaticIqamaEnabled,
       iqamaDelayMinutes:
           iqamaDelayMinutes ?? this.iqamaDelayMinutes,
-
-      iqamaAnnouncementEnabled:
-          iqamaAnnouncementEnabled ??
-              this.iqamaAnnouncementEnabled,
       iqamaAnnouncementSoundPath:
           iqamaAnnouncementSoundPath ??
               this.iqamaAnnouncementSoundPath,
       iqamaAnnouncementMinutesBefore:
           iqamaAnnouncementMinutesBefore ??
               this.iqamaAnnouncementMinutesBefore,
-
       prophetReminderEnabled:
-          prophetReminderEnabled ?? this.prophetReminderEnabled,
+          prophetReminderEnabled ??
+              this.prophetReminderEnabled,
       prophetReminderTimes:
           prophetReminderTimes ?? this.prophetReminderTimes,
       prophetReminderStartTime:
@@ -139,14 +130,10 @@ class PrayerSettings {
       'approachSound': approachSound,
       'automaticIqamaEnabled': automaticIqamaEnabled,
       'iqamaDelayMinutes': iqamaDelayMinutes,
-
-      'iqamaAnnouncementEnabled':
-          iqamaAnnouncementEnabled,
       'iqamaAnnouncementSoundPath':
           iqamaAnnouncementSoundPath,
       'iqamaAnnouncementMinutesBefore':
           iqamaAnnouncementMinutesBefore,
-
       'prophetReminderEnabled': prophetReminderEnabled,
       'prophetReminderTimes': prophetReminderTimes,
       'prophetReminderStartTime':
@@ -220,6 +207,13 @@ class PrayerSettings {
             ? rawAnnouncementSound
             : 'assets/audio/Timesalla.mp3';
 
+    // ترحيل الإعدادات القديمة:
+    // إذا كان أي من المفتاحين القديمين مفعلاً،
+    // يصبح مفتاح الإقامة الموحد مفعلاً.
+    final automaticIqama =
+        json['automaticIqamaEnabled'] == true ||
+        json['iqamaAnnouncementEnabled'] == true;
+
     return PrayerSettings(
       latitude: latitude.isFinite &&
               latitude >= -90 &&
@@ -246,17 +240,13 @@ class PrayerSettings {
               .toInt(),
       approachSound:
           rawSound == 'silent' ? 'silent' : 'custom',
-      automaticIqamaEnabled:
-          json['automaticIqamaEnabled'] as bool? ?? false,
+      automaticIqamaEnabled: automaticIqama,
       iqamaDelayMinutes:
           (rawIqamaMinutes is num
                   ? rawIqamaMinutes.toInt()
                   : 10)
               .clamp(1, 60)
               .toInt(),
-
-      iqamaAnnouncementEnabled:
-          json['iqamaAnnouncementEnabled'] as bool? ?? false,
       iqamaAnnouncementSoundPath: announcementSound,
       iqamaAnnouncementMinutesBefore:
           (rawAnnouncementMinutes is num
@@ -264,7 +254,6 @@ class PrayerSettings {
                   : 5)
               .clamp(1, 60)
               .toInt(),
-
       prophetReminderEnabled:
           json['prophetReminderEnabled'] as bool? ?? false,
       prophetReminderTimes: oldTimes,
