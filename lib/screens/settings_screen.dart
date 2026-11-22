@@ -1,5 +1,8 @@
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:audioplayers/audioplayers.dart';
 
 import '../models/prayer_settings.dart';
 import '../services/settings_service.dart';
@@ -20,12 +23,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final NotificationService _notificationService =
       NotificationService();
 
+  // مشغل مستقل لمعاينة تسجيلات قد قامت الصلاة.
+  final AudioPlayer _previewPlayer = AudioPlayer();
+
+  StreamSubscription<void>? _previewCompleteSubscription;
+
   PrayerSettings _settings = const PrayerSettings();
 
   bool _isLoading = true;
   bool _isSaving = false;
   bool _isLocating = false;
   bool _postAdhanDuaEnabled = false;
+  bool _isPreviewing = false;
 
   static const Color mainPurple = Color(0xFF3A2543);
   static const Color backgroundColor = Color(0xFFF8F5EF);
@@ -33,6 +42,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   static const String _duaAssetPath =
       'assets/audio/dua_shaarawy.mp3';
+
+  static const List<Map<String, String>> _iqamaAnnouncementSounds = [
+    {
+      'path': 'assets/audio/Timesalla.mp3',
+      'name': 'التسجيل الأول',
+    },
+    {
+      'path': 'assets/audio/Timesalla1.mp3',
+      'name': 'التسجيل الثاني',
+    },
+    {
+      'path': 'assets/audio/Timesalla2.mp3',
+      'name': 'التسجيل الثالث',
+    },
+  ];
 
   static const List<Map<String, dynamic>> _cities = [
     {'name': 'القاهرة', 'latitude': 30.0444, 'longitude': 31.2357},
@@ -52,7 +76,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
+
+    _previewCompleteSubscription =
+        _previewPlayer.onPlayerComplete.listen((_) {
+      if (!mounted) return;
+
+      setState(() => _isPreviewing = false);
+    });
+
     _loadSettings();
+  }
+
+  @override
+  void dispose() {
+    _previewCompleteSubscription?.cancel();
+    _previewPlayer.dispose();
+    super.dispose();
   }
 
   Future<void> _loadSettings() async {
@@ -143,6 +182,88 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void _updateSettings(PrayerSettings updated) {
     if (!mounted) return;
     setState(() => _settings = updated);
+  }
+
+  // =========================================================
+  // IQAMA ANNOUNCEMENT AUDIO PREVIEW
+  // =========================================================
+
+  Future<void> _previewIqamaAnnouncement() async {
+    if (_isSaving) return;
+
+    if (_isPreviewing) {
+      await _stopIqamaPreview();
+      return;
+    }
+
+    try {
+      await _previewPlayer.stop();
+
+      final assetPath =
+          _settings.iqamaAnnouncementSoundPath;
+
+      // AssetSource يأخذ المسار بعد مجلد assets/.
+      final sourcePath = assetPath.startsWith('assets/')
+          ? assetPath.substring('assets/'.length)
+          : assetPath;
+
+      await _previewPlayer.play(
+        AssetSource(sourcePath),
+      );
+
+      if (!mounted) return;
+
+      setState(() => _isPreviewing = true);
+    } catch (error) {
+      debugPrint('Iqama preview error: $error');
+
+      if (!mounted) return;
+
+      setState(() => _isPreviewing = false);
+
+      _showMessage(
+        'تعذر تشغيل التسجيل. تأكد من وجود ملف الصوت داخل assets/audio/',
+      );
+    }
+  }
+
+  Future<void> _stopIqamaPreview() async {
+    try {
+      await _previewPlayer.stop();
+    } catch (error) {
+      debugPrint('Stopping preview error: $error');
+    }
+
+    if (!mounted) return;
+
+    setState(() => _isPreviewing = false);
+  }
+
+  Future<void> _selectIqamaAnnouncementSound(
+    String? soundPath,
+  ) async {
+    if (soundPath == null) return;
+
+    if (_isPreviewing) {
+      await _stopIqamaPreview();
+    }
+
+    _updateSettings(
+      _settings.copyWith(
+        iqamaAnnouncementSoundPath: soundPath,
+      ),
+    );
+  }
+
+  String _selectedIqamaSoundName() {
+    final selected = _iqamaAnnouncementSounds.firstWhere(
+      (item) =>
+          item['path'] ==
+          _settings.iqamaAnnouncementSoundPath,
+      orElse: () => _iqamaAnnouncementSounds.first,
+    );
+
+    return selected['name']!;
   }
 
   // =========================================================
@@ -486,11 +607,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     icon: Icons.play_circle_outline,
                   ),
                   const SizedBox(height: 18),
-                  Align(
+                  const Align(
                     alignment: Alignment.centerRight,
                     child: Text(
                       'الفاصل الزمني بين التذكيرات',
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: mainPurple,
                         fontWeight: FontWeight.bold,
                       ),
@@ -798,7 +919,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   // =========================================================
-  // IQAMA
+  // AUTOMATIC IQAMA SETTINGS
   // =========================================================
 
   Widget _buildIqamaSettings() {
@@ -867,6 +988,232 @@ class _SettingsScreenState extends State<SettingsScreen> {
               color: Colors.black54,
               fontSize: 12,
               height: 1.5,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // =========================================================
+  // IQAMA ANNOUNCEMENT SETTINGS
+  // =========================================================
+
+  Widget _buildIqamaAnnouncementSettings() {
+    final enabled = _settings.iqamaAnnouncementEnabled;
+
+    final selectedSound =
+        _iqamaAnnouncementSounds.any(
+      (item) =>
+          item['path'] ==
+          _settings.iqamaAnnouncementSoundPath,
+    )
+            ? _settings.iqamaAnnouncementSoundPath
+            : _iqamaAnnouncementSounds.first['path']!;
+
+    return _settingsCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: enabled,
+            activeColor: mainPurple,
+            secondary: const Icon(
+              Icons.campaign_rounded,
+              color: mainPurple,
+              size: 29,
+            ),
+            title: const Text(
+              'تفعيل تنبيه قد قامت الصلاة',
+              style: TextStyle(
+                color: mainPurple,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            subtitle: const Text(
+              'تنبيه صوتي قبل موعد الإقامة المحسوب',
+            ),
+            onChanged: (value) async {
+              if (!value && _isPreviewing) {
+                await _stopIqamaPreview();
+              }
+
+              if (!mounted) return;
+
+              _updateSettings(
+                _settings.copyWith(
+                  iqamaAnnouncementEnabled: value,
+                ),
+              );
+            },
+          ),
+
+          const Divider(height: 22),
+
+          Opacity(
+            opacity: enabled ? 1 : 0.45,
+            child: IgnorePointer(
+              ignoring: !enabled,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'اختيار صوت التنبيه',
+                    style: TextStyle(
+                      color: mainPurple,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+
+                  const SizedBox(height: 10),
+
+                  DropdownButtonFormField<String>(
+                    value: selectedSound,
+                    isExpanded: true,
+                    decoration: _decoration(
+                      label: 'التسجيل الصوتي',
+                      icon: Icons.record_voice_over_rounded,
+                    ),
+                    items: _iqamaAnnouncementSounds.map((sound) {
+                      return DropdownMenuItem<String>(
+                        value: sound['path'],
+                        child: Text(sound['name']!),
+                      );
+                    }).toList(),
+                    onChanged: _selectIqamaAnnouncementSound,
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: enabled
+                          ? _previewIqamaAnnouncement
+                          : null,
+                      icon: Icon(
+                        _isPreviewing
+                            ? Icons.stop_circle_outlined
+                            : Icons.play_circle_outline,
+                      ),
+                      label: Text(
+                        _isPreviewing
+                            ? 'إيقاف معاينة الصوت'
+                            : 'معاينة ${_selectedIqamaSoundName()}',
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: mainPurple,
+                        side: const BorderSide(
+                          color: mainPurple,
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 13,
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 22),
+
+                  const Text(
+                    'وقت التنبيه قبل الإقامة',
+                    style: TextStyle(
+                      color: mainPurple,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+
+                  const SizedBox(height: 8),
+
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.access_time_rounded,
+                        color: mainPurple,
+                      ),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: Text(
+                          '${_settings.iqamaAnnouncementMinutesBefore} دقائق قبل الإقامة',
+                          style: const TextStyle(
+                            color: mainPurple,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  Slider(
+                    value: _settings
+                        .iqamaAnnouncementMinutesBefore
+                        .clamp(1, 60)
+                        .toDouble(),
+                    min: 1,
+                    max: 60,
+                    divisions: 59,
+                    activeColor: mainPurple,
+                    inactiveColor: goldColor,
+                    label:
+                        '${_settings.iqamaAnnouncementMinutesBefore} دقيقة',
+                    onChanged: enabled
+                        ? (value) {
+                            _updateSettings(
+                              _settings.copyWith(
+                                iqamaAnnouncementMinutesBefore:
+                                    value.round(),
+                              ),
+                            );
+                          }
+                        : null,
+                  ),
+
+                  const Text(
+                    'حدد المدة التي تريد أن يصلك فيها التنبيه '
+                    'قبل موعد الإقامة المحسوب.',
+                    style: TextStyle(
+                      color: Colors.black54,
+                      fontSize: 12,
+                      height: 1.5,
+                    ),
+                  ),
+
+                  const SizedBox(height: 14),
+
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF9ED),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.info_outline,
+                          color: mainPurple,
+                        ),
+                        SizedBox(width: 9),
+                        Expanded(
+                          child: Text(
+                            'موعد الإقامة المستخدم في الحساب هو '
+                            'موعد الأذان مضافاً إليه مدة تأخير الإقامة '
+                            'المحددة في إعدادات الإقامة. هذا تنبيه '
+                            'تقديري وليس موعداً رسمياً من المسجد.',
+                            style: TextStyle(
+                              color: mainPurple,
+                              fontSize: 12,
+                              height: 1.6,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -1069,6 +1416,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
 
             _buildIqamaSettings(),
+
+            const SizedBox(height: 12),
+
+            _buildIqamaAnnouncementSettings(),
 
             // REMINDERS
 
