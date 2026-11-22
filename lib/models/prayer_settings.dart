@@ -11,11 +11,11 @@ class PrayerSettings {
   final int approachMinutes;
   final String approachSound;
 
-  // مفتاح واحد لتفعيل حساب وقت الإقامة وتنبيه قد قامت الصلاة
+  // مفتاح موحد لحساب وقت الإقامة وتنبيه قد قامت الصلاة.
   final bool automaticIqamaEnabled;
   final int iqamaDelayMinutes;
 
-  // إعدادات صوت وموعد تنبيه قد قامت الصلاة
+  // إعدادات صوت وموعد تنبيه قد قامت الصلاة.
   final String iqamaAnnouncementSoundPath;
   final int iqamaAnnouncementMinutesBefore;
 
@@ -83,19 +83,25 @@ class PrayerSettings {
           approachNotificationsEnabled ??
               this.approachNotificationsEnabled,
       approachMinutes:
-          approachMinutes ?? this.approachMinutes,
+          (approachMinutes ?? this.approachMinutes)
+              .clamp(1, 60)
+              .toInt(),
       approachSound:
           approachSound ?? this.approachSound,
       automaticIqamaEnabled:
           automaticIqamaEnabled ?? this.automaticIqamaEnabled,
       iqamaDelayMinutes:
-          iqamaDelayMinutes ?? this.iqamaDelayMinutes,
+          (iqamaDelayMinutes ?? this.iqamaDelayMinutes)
+              .clamp(1, 60)
+              .toInt(),
       iqamaAnnouncementSoundPath:
           iqamaAnnouncementSoundPath ??
               this.iqamaAnnouncementSoundPath,
       iqamaAnnouncementMinutesBefore:
-          iqamaAnnouncementMinutesBefore ??
-              this.iqamaAnnouncementMinutesBefore,
+          (iqamaAnnouncementMinutesBefore ??
+                  this.iqamaAnnouncementMinutesBefore)
+              .clamp(1, 60)
+              .toInt(),
       prophetReminderEnabled:
           prophetReminderEnabled ??
               this.prophetReminderEnabled,
@@ -105,8 +111,10 @@ class PrayerSettings {
           prophetReminderStartTime ??
               this.prophetReminderStartTime,
       prophetReminderIntervalMinutes:
-          prophetReminderIntervalMinutes ??
-              this.prophetReminderIntervalMinutes,
+          (prophetReminderIntervalMinutes ??
+                  this.prophetReminderIntervalMinutes)
+              .clamp(1, 1440)
+              .toInt(),
       nightPrayerReminderEnabled:
           nightPrayerReminderEnabled ??
               this.nightPrayerReminderEnabled,
@@ -128,7 +136,13 @@ class PrayerSettings {
           approachNotificationsEnabled,
       'approachMinutes': approachMinutes,
       'approachSound': approachSound,
+
+      // حفظ المفتاح الموحد.
       'automaticIqamaEnabled': automaticIqamaEnabled,
+
+      // توافق مؤقت مع الإصدارات القديمة.
+      'iqamaAnnouncementEnabled': automaticIqamaEnabled,
+
       'iqamaDelayMinutes': iqamaDelayMinutes,
       'iqamaAnnouncementSoundPath':
           iqamaAnnouncementSoundPath,
@@ -207,12 +221,12 @@ class PrayerSettings {
             ? rawAnnouncementSound
             : 'assets/audio/Timesalla.mp3';
 
-    // ترحيل الإعدادات القديمة:
-    // إذا كان أي من المفتاحين القديمين مفعلاً،
-    // يصبح مفتاح الإقامة الموحد مفعلاً.
+    // ترحيل الإعدادات القديمة إلى المفتاح الموحد.
+    // إذا كان المفتاح الموحد موجودًا، تكون له الأولوية.
     final automaticIqama =
-        json['automaticIqamaEnabled'] == true ||
-        json['iqamaAnnouncementEnabled'] == true;
+        json['automaticIqamaEnabled'] is bool
+            ? json['automaticIqamaEnabled'] as bool
+            : json['iqamaAnnouncementEnabled'] == true;
 
     return PrayerSettings(
       latitude: latitude.isFinite &&
