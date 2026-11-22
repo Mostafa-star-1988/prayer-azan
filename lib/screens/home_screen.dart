@@ -56,12 +56,14 @@ class _HomeScreenState extends State<HomeScreen>
   bool _isLoading = true;
   bool _isUpdatingLocation = false;
   bool _notificationsInitialized = false;
-  bool _isInitializingNotifications = false;
   bool _isSchedulingNotifications = false;
   bool _scheduleAgain = false;
   bool _isRefreshingSettings = false;
   bool _isLoadingHijriDate = false;
   bool _isCheckingPrayerAudio = false;
+
+  // جميع المستدعين ينتظرون نفس عملية تهيئة الإشعارات.
+  Future<void>? _notificationsInitializationFuture;
 
   int _selectedAdhanVoiceIndex = 0;
 
@@ -212,8 +214,9 @@ class _HomeScreenState extends State<HomeScreen>
     if (state == AppLifecycleState.resumed && !_isLoading) {
       unawaited(_refreshSettings());
       unawaited(_loadHijriDate());
-      unawaited(_loadAudioPreferences());
-      unawaited(_checkAndPlayDuePrayerAudio());
+
+      // تحميل اختيار المؤذن أولاً، ثم فحص موعد الأذان.
+      unawaited(_refreshAudioPreferencesAndCheck());
     }
   }
 
@@ -243,7 +246,10 @@ class _HomeScreenState extends State<HomeScreen>
       });
 
       unawaited(_loadHijriDate());
-      unawaited(_initializeNotifications());
+
+      // الجدولة نفسها تتولى انتظار اكتمال التهيئة.
+      unawaited(_schedulePrayerNotifications());
+
       unawaited(_checkAndPlayDuePrayerAudio());
     } catch (error) {
       debugPrint('Home initialization error: $error');
@@ -274,6 +280,14 @@ class _HomeScreenState extends State<HomeScreen>
     } catch (error) {
       debugPrint('Audio preferences error: $error');
     }
+  }
+
+  Future<void> _refreshAudioPreferencesAndCheck() async {
+    await _loadAudioPreferences();
+
+    if (!mounted) return;
+
+    await _checkAndPlayDuePrayerAudio();
   }
 
   // =========================================================
@@ -357,55 +371,68 @@ class _HomeScreenState extends State<HomeScreen>
   // =========================================================
 
   Future<void> _initializeNotifications() async {
-    if (_notificationsInitialized ||
-        _isInitializingNotifications) {
+    if (_notificationsInitialized) return;
+
+    // إذا كانت هناك تهيئة جارية، انتظر نفس العملية.
+    final existingFuture = _notificationsInitializationFuture;
+
+    if (existingFuture != null) {
+      await existingFuture;
       return;
     }
 
-    _isInitializingNotifications = true;
+    final initializationFuture = _notificationService.initialize();
+
+    _notificationsInitializationFuture = initializationFuture;
 
     try {
-      await _notificationService.initialize();
-
-      if (!mounted) return;
+      await initializationFuture;
 
       _notificationsInitialized = true;
-
-      await _schedulePrayerNotifications();
     } catch (error) {
       debugPrint('Notification initialization error: $error');
+      rethrow;
     } finally {
-      _isInitializingNotifications = false;
+      if (identical(
+        _notificationsInitializationFuture,
+        initializationFuture,
+      )) {
+        _notificationsInitializationFuture = null;
+      }
     }
   }
 
   Future<void> _schedulePrayerNotifications() async {
     if (!mounted) return;
 
-    if (!_notificationsInitialized) {
-      await _initializeNotifications();
-      return;
-    }
-
-    if (_isSchedulingNotifications) {
-      _scheduleAgain = true;
-      return;
-    }
-
-    _isSchedulingNotifications = true;
-
     try {
-      do {
-        _scheduleAgain = false;
+      // لا تبدأ الجدولة قبل انتهاء التهيئة.
+      await _initializeNotifications();
 
-        await _notificationService.schedulePrayerNotifications(
-          settings: _settings,
-        );
-      } while (_scheduleAgain && mounted);
+      if (!mounted || !_notificationsInitialized) return;
+
+      // إذا كانت الجدولة جارية، اطلب إعادة تشغيلها
+      // بعد انتهاء العملية الحالية بأحدث الإعدادات.
+      if (_isSchedulingNotifications) {
+        _scheduleAgain = true;
+        return;
+      }
+
+      _isSchedulingNotifications = true;
+
+      try {
+        do {
+          _scheduleAgain = false;
+
+          await _notificationService.schedulePrayerNotifications(
+            settings: _settings,
+          );
+        } while (_scheduleAgain && mounted);
+      } finally {
+        _isSchedulingNotifications = false;
+      }
     } catch (error) {
       debugPrint('Notification scheduling error: $error');
-    } finally {
-      _isSchedulingNotifications = false;
     }
   }
 
@@ -544,7 +571,25 @@ class _HomeScreenState extends State<HomeScreen>
         oldSettings.automaticIqamaEnabled !=
             newSettings.automaticIqamaEnabled ||
         oldSettings.iqamaDelayMinutes !=
-            newSettings.iqamaDelayMinutes;
+            newSettings.iqamaDelayMinutes ||
+        oldSettings.iqamaAnnouncementEnabled !=
+            newSettings.iqamaAnnouncementEnabled ||
+        oldSettings.iqamaAnnouncementSoundPath !=
+            newSettings.iqamaAnnouncementSoundPath ||
+        oldSettings.iqamaAnnouncementMinutesBefore !=
+            newSettings.iqamaAnnouncementMinutesBefore ||
+        oldSettings.prophetReminderEnabled !=
+            newSettings.prophetReminderEnabled ||
+        oldSettings.prophetReminderTimes.toString() !=
+            newSettings.prophetReminderTimes.toString() ||
+        oldSettings.prophetReminderStartTime !=
+            newSettings.prophetReminderStartTime ||
+        oldSettings.prophetReminderIntervalMinutes !=
+            newSettings.prophetReminderIntervalMinutes ||
+        oldSettings.nightPrayerReminderEnabled !=
+            newSettings.nightPrayerReminderEnabled ||
+        oldSettings.nightPrayerReminderTime !=
+            newSettings.nightPrayerReminderTime;
   }
 
   // =========================================================
@@ -834,6 +879,10 @@ class _HomeScreenState extends State<HomeScreen>
     }
 
     await _loadAudioPreferences();
+
+    if (!mounted) return;
+
+    await _checkAndPlayDuePrayerAudio();
   }
 
   Future<void> _refreshSettings() async {
@@ -861,11 +910,10 @@ class _HomeScreenState extends State<HomeScreen>
         }
       });
 
-      if (_notificationsInitialized) {
+      // أعد الجدولة عند وجود تغيير في الإعدادات.
+      if (changed) {
         await _schedulePrayerNotifications();
       }
-
-      await _checkAndPlayDuePrayerAudio();
     } catch (error) {
       debugPrint('Settings refresh error: $error');
 
