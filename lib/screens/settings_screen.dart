@@ -1,3 +1,4 @@
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -135,29 +136,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
     bool notificationsAllowed = true;
 
     try {
-      // حفظ إعدادات التطبيق
       await _settingsService.saveSettings(_settings);
       settingsSaved = true;
 
-      // حفظ إعداد دعاء الشيخ الشعراوي
       await PrayerAudioScheduler.instance.setPostAdhanDua(
         enabled: _postAdhanDuaEnabled,
         assetPath: _duaAssetPath,
       );
       duaSaved = true;
 
-      // فحص صلاحية الإشعارات أولاً.
-      // لا نطلب الإذن مرة أخرى إذا كانت الإشعارات مفعلة بالفعل.
       notificationsAllowed =
           await _notificationService.areNotificationsEnabled();
 
-      // طلب الإذن فقط إذا لم تكن الإشعارات مفعلة.
       if (!notificationsAllowed) {
         notificationsAllowed =
             await _notificationService.requestPermissions();
       }
 
-      // تحديث جدول الإشعارات بعد حفظ الإعدادات.
       await _notificationService.schedulePrayerNotifications(
         settings: _settings,
       );
@@ -683,20 +678,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _styledSwitch({
-    required bool value,
-    required ValueChanged<bool>? onChanged,
-  }) {
-    return Switch.adaptive(
-      value: value,
-      activeTrackColor: mainPurple,
-      activeThumbColor: goldColor,
-      inactiveThumbColor: Colors.white,
-      inactiveTrackColor: Colors.black12,
-      onChanged: onChanged,
-    );
-  }
-
   // =========================================================
   // PROPHET REMINDER
   // =========================================================
@@ -1043,87 +1024,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   // =========================================================
-  // AUTOMATIC IQAMA SETTINGS
+  // IQAMA SETTINGS
+  // مفتاح واحد لحساب الإقامة وتنبيه قد قامت الصلاة
   // =========================================================
 
   Widget _buildIqamaSettings() {
-    return _settingsCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            value: _settings.automaticIqamaEnabled,
-            activeColor: mainPurple,
-            secondary: const Icon(
-              Icons.mosque_outlined,
-              color: mainPurple,
-              size: 28,
-            ),
-            title: const Text(
-              'تفعيل حساب وقت الإقامة',
-              style: TextStyle(
-                color: mainPurple,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            subtitle: const Text(
-              'تحديد مدة بعد الأذان لحساب وقت الإقامة',
-              style: TextStyle(fontSize: 12),
-            ),
-            onChanged: (value) {
-              _updateSettings(
-                _settings.copyWith(
-                  automaticIqamaEnabled: value,
-                ),
-              );
-            },
-          ),
-          const Divider(height: 22),
-          Text(
-            'المدة بعد الأذان: ${_settings.iqamaDelayMinutes} دقيقة',
-            style: const TextStyle(
-              color: mainPurple,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          _styledSlider(
-            value: _settings.iqamaDelayMinutes
-                .clamp(1, 60)
-                .toDouble(),
-            min: 1,
-            max: 60,
-            divisions: 59,
-            onChanged: _settings.automaticIqamaEnabled
-                ? (value) {
-                    _updateSettings(
-                      _settings.copyWith(
-                        iqamaDelayMinutes: value.round(),
-                      ),
-                    );
-                  }
-                : null,
-          ),
-          const Text(
-            'هذا الإعداد يحسب وقتاً تقديرياً بعد الأذان، '
-            'ولا يستبدل وقت الإقامة الرسمي للمسجد.',
-            style: TextStyle(
-              color: mutedColor,
-              fontSize: 12,
-              height: 1.5,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // =========================================================
-  // IQAMA ANNOUNCEMENT SETTINGS
-  // =========================================================
-
-  Widget _buildIqamaAnnouncementSettings() {
-    final enabled = _settings.iqamaAnnouncementEnabled;
+    final enabled = _settings.automaticIqamaEnabled;
 
     final selectedSound = _iqamaAnnouncementSounds.any(
       (item) =>
@@ -1141,19 +1047,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
             value: enabled,
             activeColor: mainPurple,
             secondary: const Icon(
-              Icons.campaign_rounded,
+              Icons.mosque_outlined,
               color: mainPurple,
-              size: 29,
+              size: 28,
             ),
             title: const Text(
-              'تفعيل تنبيه قد قامت الصلاة',
+              'تفعيل حساب وقت الإقامة',
               style: TextStyle(
                 color: mainPurple,
                 fontWeight: FontWeight.bold,
               ),
             ),
             subtitle: const Text(
-              'تنبيه صوتي قبل موعد الإقامة المحسوب',
+              'حساب موعد الإقامة وتفعيل تنبيه قد قامت الصلاة',
               style: TextStyle(fontSize: 12),
             ),
             onChanged: (value) async {
@@ -1165,12 +1071,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
               _updateSettings(
                 _settings.copyWith(
-                  iqamaAnnouncementEnabled: value,
+                  automaticIqamaEnabled: value,
                 ),
               );
             },
           ),
+
           const Divider(height: 25),
+
           Opacity(
             opacity: enabled ? 1 : 0.45,
             child: IgnorePointer(
@@ -1178,6 +1086,68 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Text(
+                    'المدة بعد الأذان: ${_settings.iqamaDelayMinutes} دقيقة',
+                    style: const TextStyle(
+                      color: mainPurple,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+
+                  _styledSlider(
+                    value: _settings.iqamaDelayMinutes
+                        .clamp(1, 60)
+                        .toDouble(),
+                    min: 1,
+                    max: 60,
+                    divisions: 59,
+                    label:
+                        '${_settings.iqamaDelayMinutes} دقيقة',
+                    onChanged: enabled
+                        ? (value) {
+                            _updateSettings(
+                              _settings.copyWith(
+                                iqamaDelayMinutes: value.round(),
+                              ),
+                            );
+                          }
+                        : null,
+                  ),
+
+                  const Text(
+                    'هذا الإعداد يحسب وقتاً تقديرياً بعد الأذان، '
+                    'ولا يستبدل وقت الإقامة الرسمي للمسجد.',
+                    style: TextStyle(
+                      color: mutedColor,
+                      fontSize: 12,
+                      height: 1.5,
+                    ),
+                  ),
+
+                  const Divider(height: 28),
+
+                  const Text(
+                    'تنبيه قد قامت الصلاة',
+                    style: TextStyle(
+                      color: mainPurple,
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+
+                  const SizedBox(height: 6),
+
+                  const Text(
+                    'يتم تفعيل هذا التنبيه تلقائياً مع تفعيل حساب وقت الإقامة.',
+                    style: TextStyle(
+                      color: mutedColor,
+                      fontSize: 12,
+                      height: 1.5,
+                    ),
+                  ),
+
+                  const SizedBox(height: 18),
+
                   const Text(
                     'اختيار صوت التنبيه',
                     style: TextStyle(
@@ -1185,7 +1155,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       fontWeight: FontWeight.bold,
                     ),
                   ),
+
                   const SizedBox(height: 10),
+
                   DropdownButtonFormField<String>(
                     value: selectedSound,
                     isExpanded: true,
@@ -1199,9 +1171,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         child: Text(sound['name']!),
                       );
                     }).toList(),
-                    onChanged: _selectIqamaAnnouncementSound,
+                    onChanged: enabled
+                        ? _selectIqamaAnnouncementSound
+                        : null,
                   ),
+
                   const SizedBox(height: 13),
+
                   SizedBox(
                     width: double.infinity,
                     child: OutlinedButton.icon(
@@ -1229,7 +1205,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     ),
                   ),
+
                   const SizedBox(height: 22),
+
                   const Text(
                     'وقت التنبيه قبل الإقامة',
                     style: TextStyle(
@@ -1237,7 +1215,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       fontWeight: FontWeight.bold,
                     ),
                   ),
+
                   const SizedBox(height: 8),
+
                   Row(
                     children: [
                       const Icon(
@@ -1256,6 +1236,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     ],
                   ),
+
                   _styledSlider(
                     value: _settings
                         .iqamaAnnouncementMinutesBefore
@@ -1277,6 +1258,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           }
                         : null,
                   ),
+
                   const Text(
                     'حدد المدة التي تريد أن يصلك فيها التنبيه '
                     'قبل موعد الإقامة المحسوب.',
@@ -1286,12 +1268,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       height: 1.5,
                     ),
                   ),
+
                   const SizedBox(height: 14),
+
                   _infoBox(
                     'موعد الإقامة المستخدم في الحساب هو '
                     'موعد الأذان مضافاً إليه مدة تأخير الإقامة '
-                    'المحددة في إعدادات الإقامة. هذا تنبيه '
-                    'تقديري وليس موعداً رسمياً من المسجد.',
+                    'المحددة أعلاه. يتم استخدام المفتاح نفسه '
+                    'لتفعيل حساب الإقامة وتنبيه قد قامت الصلاة.',
                   ),
                 ],
               ),
@@ -1589,11 +1573,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Icons.mosque_outlined,
             ),
 
+            // قسم واحد فقط يجمع حساب الإقامة وتنبيه قد قامت الصلاة.
             _buildIqamaSettings(),
-
-            const SizedBox(height: 12),
-
-            _buildIqamaAnnouncementSettings(),
 
             _sectionTitle(
               'الأذكار والتذكيرات',
