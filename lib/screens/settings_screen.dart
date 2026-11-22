@@ -23,9 +23,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final NotificationService _notificationService =
       NotificationService();
 
-  // مشغل مستقل لمعاينة تسجيلات قد قامت الصلاة.
   final AudioPlayer _previewPlayer = AudioPlayer();
-
   StreamSubscription<void>? _previewCompleteSubscription;
 
   PrayerSettings _settings = const PrayerSettings();
@@ -39,6 +37,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   static const Color mainPurple = Color(0xFF3A2543);
   static const Color backgroundColor = Color(0xFFF8F5EF);
   static const Color goldColor = Color(0xFFE5C891);
+  static const Color cardColor = Color(0xFFFFFDFA);
+  static const Color mutedColor = Color(0xFF827785);
 
   static const String _duaAssetPath =
       'assets/audio/dua_shaarawy.mp3';
@@ -80,7 +80,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _previewCompleteSubscription =
         _previewPlayer.onPlayerComplete.listen((_) {
       if (!mounted) return;
-
       setState(() => _isPreviewing = false);
     });
 
@@ -99,8 +98,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final settings = await _settingsService.loadSettings();
 
       final duaEnabled =
-          await PrayerAudioScheduler.instance
-              .isPostAdhanDuaEnabled();
+          await PrayerAudioScheduler.instance.isPostAdhanDuaEnabled();
 
       if (!mounted) return;
 
@@ -125,7 +123,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   // =========================================================
-  // SAVE
+  // SAVE SETTINGS
   // =========================================================
 
   Future<void> _saveSettings() async {
@@ -185,7 +183,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   // =========================================================
-  // IQAMA ANNOUNCEMENT AUDIO PREVIEW
+  // IQAMA AUDIO PREVIEW
   // =========================================================
 
   Future<void> _previewIqamaAnnouncement() async {
@@ -199,20 +197,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       await _previewPlayer.stop();
 
-      final assetPath =
-          _settings.iqamaAnnouncementSoundPath;
+      final assetPath = _settings.iqamaAnnouncementSoundPath;
 
-      // AssetSource يأخذ المسار بعد مجلد assets/.
       final sourcePath = assetPath.startsWith('assets/')
           ? assetPath.substring('assets/'.length)
           : assetPath;
 
-      await _previewPlayer.play(
-        AssetSource(sourcePath),
-      );
+      await _previewPlayer.play(AssetSource(sourcePath));
 
       if (!mounted) return;
-
       setState(() => _isPreviewing = true);
     } catch (error) {
       debugPrint('Iqama preview error: $error');
@@ -235,7 +228,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
 
     if (!mounted) return;
-
     setState(() => _isPreviewing = false);
   }
 
@@ -258,8 +250,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _selectedIqamaSoundName() {
     final selected = _iqamaAnnouncementSounds.firstWhere(
       (item) =>
-          item['path'] ==
-          _settings.iqamaAnnouncementSoundPath,
+          item['path'] == _settings.iqamaAnnouncementSoundPath,
       orElse: () => _iqamaAnnouncementSounds.first,
     );
 
@@ -429,7 +420,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   // =========================================================
-  // UI HELPERS
+  // DESIGN HELPERS
   // =========================================================
 
   void _showMessage(String message) {
@@ -440,23 +431,49 @@ class _SettingsScreenState extends State<SettingsScreen> {
         content: Text(message),
         behavior: SnackBarBehavior.floating,
         backgroundColor: mainPurple,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+        ),
+        margin: const EdgeInsets.all(14),
       ),
     );
   }
 
   Widget _sectionTitle(String title, IconData icon) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12, top: 20),
+      padding: const EdgeInsets.only(top: 25, bottom: 13),
       child: Row(
         children: [
-          Icon(icon, color: mainPurple),
-          const SizedBox(width: 9),
-          Text(
-            title,
-            style: const TextStyle(
+          Container(
+            width: 43,
+            height: 43,
+            decoration: BoxDecoration(
               color: mainPurple,
-              fontSize: 17,
-              fontWeight: FontWeight.bold,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(
+              icon,
+              color: goldColor,
+              size: 22,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              title,
+              style: const TextStyle(
+                color: mainPurple,
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+          Container(
+            width: 35,
+            height: 3,
+            decoration: BoxDecoration(
+              color: goldColor,
+              borderRadius: BorderRadius.circular(5),
             ),
           ),
         ],
@@ -470,20 +487,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }) {
     return InputDecoration(
       labelText: label,
+      labelStyle: const TextStyle(color: mutedColor),
       prefixIcon: Icon(icon, color: mainPurple),
       filled: true,
-      fillColor: Colors.white,
+      fillColor: backgroundColor,
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: 14,
+        vertical: 16,
+      ),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(15),
+        borderSide: BorderSide.none,
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(15),
         borderSide: BorderSide(
-          color: mainPurple.withValues(alpha: 0.18),
+          color: mainPurple.withValues(alpha: 0.12),
         ),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(15),
         borderSide: const BorderSide(
           color: mainPurple,
           width: 1.5,
@@ -492,22 +515,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _settingsCard({
-    required Widget child,
-  }) {
-    return Card(
-      color: Colors.white,
-      elevation: 1,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
+  Widget _settingsCard({required Widget child}) {
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: cardColor,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
           color: goldColor.withValues(alpha: 0.45),
         ),
+        boxShadow: [
+          BoxShadow(
+            color: mainPurple.withValues(alpha: 0.045),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
+          ),
+        ],
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: child,
-      ),
+      padding: const EdgeInsets.all(16),
+      child: child,
     );
   }
 
@@ -519,17 +545,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }) {
     return InkWell(
       onTap: _isSaving ? null : onTap,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(15),
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: backgroundColor,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(
+            color: mainPurple.withValues(alpha: 0.08),
+          ),
         ),
         child: Row(
           children: [
-            Icon(icon, color: mainPurple, size: 26),
+            Container(
+              width: 43,
+              height: 43,
+              decoration: BoxDecoration(
+                color: goldColor.withValues(alpha: 0.30),
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: Icon(icon, color: mainPurple),
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -545,15 +582,98 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const SizedBox(height: 5),
                   Text(
                     _formatTime(value),
-                    style: const TextStyle(color: Colors.black54),
+                    style: const TextStyle(
+                      color: mutedColor,
+                      fontSize: 13,
+                    ),
                   ),
                 ],
               ),
             ),
-            const Icon(Icons.edit_outlined, color: mainPurple),
+            const Icon(
+              Icons.edit_outlined,
+              color: mainPurple,
+              size: 21,
+            ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _infoBox(String message) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF9ED),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: goldColor.withValues(alpha: 0.55),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(
+            Icons.info_outline_rounded,
+            color: mainPurple,
+            size: 20,
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(
+                color: mainPurple,
+                height: 1.6,
+                fontSize: 12,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _styledSlider({
+    required double value,
+    required double min,
+    required double max,
+    required int divisions,
+    required ValueChanged<double>? onChanged,
+    String? label,
+  }) {
+    return SliderTheme(
+      data: SliderTheme.of(context).copyWith(
+        activeTrackColor: mainPurple,
+        inactiveTrackColor: goldColor.withValues(alpha: 0.55),
+        thumbColor: mainPurple,
+        overlayColor: mainPurple.withValues(alpha: 0.10),
+        trackHeight: 4,
+      ),
+      child: Slider(
+        value: value,
+        min: min,
+        max: max,
+        divisions: divisions,
+        label: label,
+        onChanged: onChanged,
+      ),
+    );
+  }
+
+  Widget _styledSwitch({
+    required bool value,
+    required ValueChanged<bool>? onChanged,
+  }) {
+    return Switch.adaptive(
+      value: value,
+      activeTrackColor: mainPurple,
+      activeThumbColor: goldColor,
+      inactiveThumbColor: Colors.white,
+      inactiveTrackColor: Colors.black12,
+      onChanged: onChanged,
     );
   }
 
@@ -573,17 +693,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
             secondary: const Icon(
               Icons.favorite_rounded,
               color: mainPurple,
-              size: 28,
+              size: 27,
             ),
             title: const Text(
               'تفعيل التذكير بالصلاة على النبي ﷺ',
               style: TextStyle(
                 color: mainPurple,
                 fontWeight: FontWeight.bold,
+                fontSize: 14,
               ),
             ),
             subtitle: const Text(
               'تذكير متكرر يبدأ في الوقت الذي تختاره',
+              style: TextStyle(fontSize: 12),
             ),
             onChanged: (value) {
               _updateSettings(
@@ -593,7 +715,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               );
             },
           ),
-          const Divider(height: 22),
+          const Divider(height: 25),
           Opacity(
             opacity: _settings.prophetReminderEnabled ? 1 : 0.45,
             child: IgnorePointer(
@@ -636,7 +758,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     ],
                   ),
-                  Slider(
+                  _styledSlider(
                     value: _settings
                         .prophetReminderIntervalMinutes
                         .clamp(1, 1440)
@@ -644,8 +766,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     min: 1,
                     max: 1440,
                     divisions: 1439,
-                    activeColor: mainPurple,
-                    inactiveColor: goldColor,
                     label:
                         '${_settings.prophetReminderIntervalMinutes} دقيقة',
                     onChanged: (value) {
@@ -662,7 +782,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     child: Text(
                       'يمكن اختيار فاصل من دقيقة واحدة إلى 24 ساعة.',
                       style: TextStyle(
-                        color: Colors.black54,
+                        color: mutedColor,
                         fontSize: 12,
                       ),
                     ),
@@ -672,31 +792,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: const Color(0xFFFFF9ED),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.info_outline, color: mainPurple),
-                SizedBox(width: 9),
-                Expanded(
-                  child: Text(
-                    'يتم جدولة عدد محدود من التذكيرات مسبقاً '
-                    'لمراعاة قيود إشعارات iPhone. اختيار دقيقة '
-                    'واحدة لا يضمن إشعاراً كل دقيقة طوال اليوم.',
-                    style: TextStyle(
-                      color: mainPurple,
-                      height: 1.5,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          _infoBox(
+            'يتم جدولة عدد محدود من التذكيرات مسبقاً '
+            'لمراعاة قيود إشعارات iPhone. اختيار دقيقة '
+            'واحدة لا يضمن إشعاراً كل دقيقة طوال اليوم.',
           ),
         ],
       ),
@@ -718,7 +817,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             secondary: const Icon(
               Icons.nightlight_round,
               color: mainPurple,
-              size: 28,
+              size: 27,
             ),
             title: const Text(
               'تفعيل تذكير قيام الليل',
@@ -729,6 +828,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             subtitle: const Text(
               'تذكير يومي بالقيام والذكر والدعاء',
+              style: TextStyle(fontSize: 12),
             ),
             onChanged: (value) {
               _updateSettings(
@@ -738,7 +838,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               );
             },
           ),
-          const Divider(height: 22),
+          const Divider(height: 25),
           _timeTile(
             title: 'موعد تذكير قيام الليل',
             value: _settings.nightPrayerReminderTime,
@@ -763,7 +863,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         secondary: const Icon(
           Icons.record_voice_over_rounded,
           color: mainPurple,
-          size: 29,
+          size: 28,
         ),
         title: const Text(
           'دعاء الشيخ الشعراوي بعد الأذان',
@@ -774,6 +874,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         subtitle: const Text(
           'تشغيل الدعاء بعد انتهاء الأذان تلقائياً.',
+          style: TextStyle(fontSize: 12),
         ),
         onChanged: (value) {
           setState(() => _postAdhanDuaEnabled = value);
@@ -810,6 +911,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             subtitle: const Text(
               'إشعار قبل موعد الصلاة',
+              style: TextStyle(fontSize: 12),
             ),
             onChanged: (value) {
               _updateSettings(
@@ -832,9 +934,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   fontWeight: FontWeight.bold,
                 ),
               ),
+              const SizedBox(height: 8),
               Row(
                 children: [
-                  const Icon(Icons.access_time, color: mainPurple),
+                  const Icon(
+                    Icons.access_time,
+                    color: mainPurple,
+                  ),
                   const SizedBox(width: 8),
                   Text(
                     '${_settings.approachMinutes} دقيقة قبل الصلاة',
@@ -845,15 +951,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ],
               ),
-              Slider(
+              _styledSlider(
                 value: _settings.approachMinutes
                     .clamp(1, 60)
                     .toDouble(),
                 min: 1,
                 max: 60,
                 divisions: 59,
-                activeColor: mainPurple,
-                inactiveColor: goldColor,
                 onChanged: _settings.approachNotificationsEnabled
                     ? (value) {
                         _updateSettings(
@@ -868,10 +972,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 'يمكنك اختيار مدة من دقيقة واحدة إلى 60 دقيقة.',
                 style: TextStyle(
                   fontSize: 12,
-                  color: Colors.black54,
+                  color: mutedColor,
                 ),
               ),
-              const Divider(height: 24),
+              const Divider(height: 25),
               DropdownButtonFormField<String>(
                 value: soundValue,
                 decoration: _decoration(
@@ -906,7 +1010,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 'تنبيه الجمعة يظهر باسم "اقتربت صلاة الجمعة" '
                 'بدلاً من تنبيه الظهر.',
                 style: TextStyle(
-                  color: Colors.black54,
+                  color: mutedColor,
                   fontSize: 12,
                   height: 1.5,
                 ),
@@ -945,6 +1049,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             subtitle: const Text(
               'تحديد مدة بعد الأذان لحساب وقت الإقامة',
+              style: TextStyle(fontSize: 12),
             ),
             onChanged: (value) {
               _updateSettings(
@@ -954,7 +1059,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               );
             },
           ),
-          const Divider(height: 20),
+          const Divider(height: 22),
           Text(
             'المدة بعد الأذان: ${_settings.iqamaDelayMinutes} دقيقة',
             style: const TextStyle(
@@ -962,15 +1067,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
               fontWeight: FontWeight.w600,
             ),
           ),
-          Slider(
+          _styledSlider(
             value: _settings.iqamaDelayMinutes
                 .clamp(1, 60)
                 .toDouble(),
             min: 1,
             max: 60,
             divisions: 59,
-            activeColor: mainPurple,
-            inactiveColor: goldColor,
             onChanged: _settings.automaticIqamaEnabled
                 ? (value) {
                     _updateSettings(
@@ -985,7 +1088,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             'هذا الإعداد يحسب وقتاً تقديرياً بعد الأذان، '
             'ولا يستبدل وقت الإقامة الرسمي للمسجد.',
             style: TextStyle(
-              color: Colors.black54,
+              color: mutedColor,
               fontSize: 12,
               height: 1.5,
             ),
@@ -1002,14 +1105,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _buildIqamaAnnouncementSettings() {
     final enabled = _settings.iqamaAnnouncementEnabled;
 
-    final selectedSound =
-        _iqamaAnnouncementSounds.any(
+    final selectedSound = _iqamaAnnouncementSounds.any(
       (item) =>
-          item['path'] ==
-          _settings.iqamaAnnouncementSoundPath,
+          item['path'] == _settings.iqamaAnnouncementSoundPath,
     )
-            ? _settings.iqamaAnnouncementSoundPath
-            : _iqamaAnnouncementSounds.first['path']!;
+        ? _settings.iqamaAnnouncementSoundPath
+        : _iqamaAnnouncementSounds.first['path']!;
 
     return _settingsCard(
       child: Column(
@@ -1033,6 +1134,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             subtitle: const Text(
               'تنبيه صوتي قبل موعد الإقامة المحسوب',
+              style: TextStyle(fontSize: 12),
             ),
             onChanged: (value) async {
               if (!value && _isPreviewing) {
@@ -1048,9 +1150,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               );
             },
           ),
-
-          const Divider(height: 22),
-
+          const Divider(height: 25),
           Opacity(
             opacity: enabled ? 1 : 0.45,
             child: IgnorePointer(
@@ -1065,9 +1165,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-
                   const SizedBox(height: 10),
-
                   DropdownButtonFormField<String>(
                     value: selectedSound,
                     isExpanded: true,
@@ -1083,15 +1181,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     }).toList(),
                     onChanged: _selectIqamaAnnouncementSound,
                   ),
-
-                  const SizedBox(height: 12),
-
+                  const SizedBox(height: 13),
                   SizedBox(
                     width: double.infinity,
                     child: OutlinedButton.icon(
-                      onPressed: enabled
-                          ? _previewIqamaAnnouncement
-                          : null,
+                      onPressed:
+                          enabled ? _previewIqamaAnnouncement : null,
                       icon: Icon(
                         _isPreviewing
                             ? Icons.stop_circle_outlined
@@ -1104,18 +1199,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: mainPurple,
-                        side: const BorderSide(
-                          color: mainPurple,
-                        ),
+                        side: const BorderSide(color: mainPurple),
                         padding: const EdgeInsets.symmetric(
-                          vertical: 13,
+                          vertical: 14,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(13),
                         ),
                       ),
                     ),
                   ),
-
                   const SizedBox(height: 22),
-
                   const Text(
                     'وقت التنبيه قبل الإقامة',
                     style: TextStyle(
@@ -1123,9 +1217,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-
                   const SizedBox(height: 8),
-
                   Row(
                     children: [
                       const Icon(
@@ -1144,8 +1236,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     ],
                   ),
-
-                  Slider(
+                  _styledSlider(
                     value: _settings
                         .iqamaAnnouncementMinutesBefore
                         .clamp(1, 60)
@@ -1153,8 +1244,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     min: 1,
                     max: 60,
                     divisions: 59,
-                    activeColor: mainPurple,
-                    inactiveColor: goldColor,
                     label:
                         '${_settings.iqamaAnnouncementMinutesBefore} دقيقة',
                     onChanged: enabled
@@ -1168,52 +1257,248 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           }
                         : null,
                   ),
-
                   const Text(
                     'حدد المدة التي تريد أن يصلك فيها التنبيه '
                     'قبل موعد الإقامة المحسوب.',
                     style: TextStyle(
-                      color: Colors.black54,
+                      color: mutedColor,
                       fontSize: 12,
                       height: 1.5,
                     ),
                   ),
-
                   const SizedBox(height: 14),
-
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFF9ED),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          Icons.info_outline,
-                          color: mainPurple,
-                        ),
-                        SizedBox(width: 9),
-                        Expanded(
-                          child: Text(
-                            'موعد الإقامة المستخدم في الحساب هو '
-                            'موعد الأذان مضافاً إليه مدة تأخير الإقامة '
-                            'المحددة في إعدادات الإقامة. هذا تنبيه '
-                            'تقديري وليس موعداً رسمياً من المسجد.',
-                            style: TextStyle(
-                              color: mainPurple,
-                              fontSize: 12,
-                              height: 1.6,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                  _infoBox(
+                    'موعد الإقامة المستخدم في الحساب هو '
+                    'موعد الأذان مضافاً إليه مدة تأخير الإقامة '
+                    'المحددة في إعدادات الإقامة. هذا تنبيه '
+                    'تقديري وليس موعداً رسمياً من المسجد.',
                   ),
                 ],
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // =========================================================
+  // LOCATION SECTION
+  // =========================================================
+
+  Widget _buildLocationSection() {
+    final cityExists = _cities.any(
+      (city) => city['name'] == _settings.cityName,
+    );
+
+    return Column(
+      children: [
+        DropdownButtonFormField<String>(
+          value: cityExists ? _settings.cityName : null,
+          decoration: _decoration(
+            label: 'اختر المدينة',
+            icon: Icons.location_city,
+          ),
+          items: _cities.map((city) {
+            return DropdownMenuItem<String>(
+              value: city['name'] as String,
+              child: Text(city['name'] as String),
+            );
+          }).toList(),
+          onChanged: _selectCity,
+        ),
+        const SizedBox(height: 12),
+        _settingsCard(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 45,
+                height: 45,
+                decoration: BoxDecoration(
+                  color: goldColor.withValues(alpha: 0.3),
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: const Icon(
+                  Icons.location_on_rounded,
+                  color: mainPurple,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _settings.cityName,
+                      style: const TextStyle(
+                        color: mainPurple,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '${_settings.countryName}\n'
+                      'خط العرض: ${_settings.latitude.toStringAsFixed(4)}\n'
+                      'خط الطول: ${_settings.longitude.toStringAsFixed(4)}',
+                      style: const TextStyle(
+                        color: mutedColor,
+                        height: 1.7,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed:
+                _isLocating ? null : _useCurrentLocation,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: mainPurple,
+              side: const BorderSide(color: mainPurple),
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+            icon: _isLocating
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: mainPurple,
+                    ),
+                  )
+                : const Icon(Icons.my_location),
+            label: Text(
+              _isLocating
+                  ? 'جارٍ تحديد الموقع...'
+                  : 'استخدام موقعي الحالي',
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          value: _settings.calculationMethod,
+          decoration: _decoration(
+            label: 'طريقة حساب مواقيت الصلاة',
+            icon: Icons.calculate_outlined,
+          ),
+          items: const [
+            DropdownMenuItem(
+              value: 'egyptian',
+              child: Text('الهيئة المصرية العامة للمساحة'),
+            ),
+            DropdownMenuItem(
+              value: 'muslim_world_league',
+              child: Text('رابطة العالم الإسلامي'),
+            ),
+            DropdownMenuItem(
+              value: 'karachi',
+              child: Text('جامعة العلوم الإسلامية - كراتشي'),
+            ),
+            DropdownMenuItem(
+              value: 'umm_al_qura',
+              child: Text('أم القرى'),
+            ),
+            DropdownMenuItem(
+              value: 'north_america',
+              child: Text('أمريكا الشمالية'),
+            ),
+          ],
+          onChanged: (value) {
+            if (value != null) {
+              _updateSettings(
+                _settings.copyWith(
+                  calculationMethod: value,
+                ),
+              );
+            }
+          },
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          value: _settings.madhab,
+          decoration: _decoration(
+            label: 'المذهب لحساب صلاة العصر',
+            icon: Icons.menu_book,
+          ),
+          items: const [
+            DropdownMenuItem(
+              value: 'shafi',
+              child: Text('الشافعي'),
+            ),
+            DropdownMenuItem(
+              value: 'hanafi',
+              child: Text('الحنفي'),
+            ),
+          ],
+          onChanged: (value) {
+            if (value != null) {
+              _updateSettings(
+                _settings.copyWith(madhab: value),
+              );
+            }
+          },
+        ),
+      ],
+    );
+  }
+
+  // =========================================================
+  // ABOUT
+  // =========================================================
+
+  Widget _buildAboutSection() {
+    return _settingsCard(
+      child: Row(
+        children: [
+          Container(
+            width: 54,
+            height: 54,
+            decoration: BoxDecoration(
+              color: mainPurple,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: const Icon(
+              Icons.mosque_rounded,
+              color: goldColor,
+              size: 29,
+            ),
+          ),
+          const SizedBox(width: 14),
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'PRAYER AZAN',
+                  style: TextStyle(
+                    color: mainPurple,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 17,
+                    letterSpacing: 0.5,
+                  ),
+                ),
+                SizedBox(height: 7),
+                Text(
+                  'تطبيق لمواقيت الصلاة والأذان والتذكيرات '
+                  'والأذكار والمحتوى الإسلامي.',
+                  style: TextStyle(
+                    color: mutedColor,
+                    height: 1.5,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -1238,23 +1523,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
     }
 
-    final cityExists = _cities.any(
-      (city) => city['name'] == _settings.cityName,
-    );
-
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
         backgroundColor: backgroundColor,
         appBar: AppBar(
-          title: const Text('الإعدادات'),
           backgroundColor: mainPurple,
           foregroundColor: Colors.white,
           centerTitle: true,
           elevation: 0,
+          title: const Text(
+            'الإعدادات',
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 19,
+            ),
+          ),
+          iconTheme: const IconThemeData(
+            color: Colors.white,
+          ),
         ),
         body: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 25),
           children: [
             // LOCATION
 
@@ -1263,137 +1553,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Icons.location_on_outlined,
             ),
 
-            DropdownButtonFormField<String>(
-              value: cityExists ? _settings.cityName : null,
-              decoration: _decoration(
-                label: 'اختر المدينة',
-                icon: Icons.location_city,
-              ),
-              items: _cities.map((city) {
-                return DropdownMenuItem<String>(
-                  value: city['name'] as String,
-                  child: Text(city['name'] as String),
-                );
-              }).toList(),
-              onChanged: _selectCity,
-            ),
-
-            const SizedBox(height: 12),
-
-            _settingsCard(
-              child: ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(
-                  Icons.location_on,
-                  color: mainPurple,
-                ),
-                title: Text(
-                  _settings.cityName,
-                  style: const TextStyle(
-                    color: mainPurple,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                subtitle: Text(
-                  '${_settings.countryName}\n'
-                  'خط العرض: ${_settings.latitude.toStringAsFixed(4)}\n'
-                  'خط الطول: ${_settings.longitude.toStringAsFixed(4)}',
-                ),
-                isThreeLine: true,
-              ),
-            ),
-
-            OutlinedButton.icon(
-              onPressed:
-                  _isLocating ? null : _useCurrentLocation,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: mainPurple,
-                side: const BorderSide(color: mainPurple),
-                padding: const EdgeInsets.symmetric(vertical: 13),
-              ),
-              icon: _isLocating
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                      ),
-                    )
-                  : const Icon(Icons.my_location),
-              label: Text(
-                _isLocating
-                    ? 'جارٍ تحديد الموقع...'
-                    : 'استخدام موقعي الحالي',
-              ),
-            ),
-
-            const SizedBox(height: 12),
-
-            DropdownButtonFormField<String>(
-              value: _settings.calculationMethod,
-              decoration: _decoration(
-                label: 'طريقة حساب مواقيت الصلاة',
-                icon: Icons.calculate_outlined,
-              ),
-              items: const [
-                DropdownMenuItem(
-                  value: 'egyptian',
-                  child: Text('الهيئة المصرية العامة للمساحة'),
-                ),
-                DropdownMenuItem(
-                  value: 'muslim_world_league',
-                  child: Text('رابطة العالم الإسلامي'),
-                ),
-                DropdownMenuItem(
-                  value: 'karachi',
-                  child: Text('جامعة العلوم الإسلامية - كراتشي'),
-                ),
-                DropdownMenuItem(
-                  value: 'umm_al_qura',
-                  child: Text('أم القرى'),
-                ),
-                DropdownMenuItem(
-                  value: 'north_america',
-                  child: Text('أمريكا الشمالية'),
-                ),
-              ],
-              onChanged: (value) {
-                if (value != null) {
-                  _updateSettings(
-                    _settings.copyWith(
-                      calculationMethod: value,
-                    ),
-                  );
-                }
-              },
-            ),
-
-            const SizedBox(height: 12),
-
-            DropdownButtonFormField<String>(
-              value: _settings.madhab,
-              decoration: _decoration(
-                label: 'المذهب لحساب صلاة العصر',
-                icon: Icons.menu_book,
-              ),
-              items: const [
-                DropdownMenuItem(
-                  value: 'shafi',
-                  child: Text('الشافعي'),
-                ),
-                DropdownMenuItem(
-                  value: 'hanafi',
-                  child: Text('الحنفي'),
-                ),
-              ],
-              onChanged: (value) {
-                if (value != null) {
-                  _updateSettings(
-                    _settings.copyWith(madhab: value),
-                  );
-                }
-              },
-            ),
+            _buildLocationSection(),
 
             // ADHAN
 
@@ -1441,32 +1601,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Icons.info_outline,
             ),
 
-            _settingsCard(
-              child: const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'PRAYER AZAN',
-                    style: TextStyle(
-                      color: mainPurple,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 17,
-                    ),
-                  ),
-                  SizedBox(height: 7),
-                  Text(
-                    'تطبيق لمواقيت الصلاة والأذان والتذكيرات '
-                    'والأذكار والمحتوى الإسلامي.',
-                    style: TextStyle(
-                      color: Colors.black54,
-                      height: 1.5,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            _buildAboutSection(),
 
             const SizedBox(height: 28),
+
+            // SAVE BUTTON
 
             SizedBox(
               width: double.infinity,
@@ -1474,31 +1613,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onPressed: _isSaving ? null : _saveSettings,
                 icon: _isSaving
                     ? const SizedBox(
-                        width: 18,
-                        height: 18,
+                        width: 19,
+                        height: 19,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
                           color: Colors.white,
                         ),
                       )
-                    : const Icon(Icons.save),
+                    : const Icon(Icons.save_rounded),
                 label: Text(
                   _isSaving
                       ? 'جارٍ حفظ الإعدادات...'
                       : 'حفظ الإعدادات',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
                 ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: mainPurple,
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  disabledBackgroundColor:
+                      mainPurple.withValues(alpha: 0.6),
+                  padding: const EdgeInsets.symmetric(vertical: 17),
+                  elevation: 2,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(16),
                   ),
                 ),
               ),
             ),
 
-            const SizedBox(height: 24),
+            const SizedBox(height: 18),
           ],
         ),
       ),
