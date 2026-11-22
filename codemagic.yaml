@@ -91,6 +91,54 @@ workflows:
 
           echo "Unsigned iPhone app built successfully"
 
+      - name: Add Iqama Announcement Notification Sounds
+        script: |
+          set -e
+
+          APP_PATH="build/ios/iphoneos/Runner.app"
+          AUDIO_PATH="assets/audio"
+
+          test -d "$APP_PATH"
+          test -d "$AUDIO_PATH"
+
+          echo "Preparing Iqama announcement sounds..."
+
+          # First sound
+          test -f "$AUDIO_PATH/Timesalla.mp3"
+          afconvert \
+            -f caff \
+            -d LEI16 \
+            "$AUDIO_PATH/Timesalla.mp3" \
+            "$APP_PATH/Timesalla.caf"
+
+          # Second sound
+          test -f "$AUDIO_PATH/Timesalla1.mp3"
+          afconvert \
+            -f caff \
+            -d LEI16 \
+            "$AUDIO_PATH/Timesalla1.mp3" \
+            "$APP_PATH/Timesalla1.caf"
+
+          # Third sound
+          test -f "$AUDIO_PATH/Timesalla2.mp3"
+          afconvert \
+            -f caff \
+            -d LEI16 \
+            "$AUDIO_PATH/Timesalla2.mp3" \
+            "$APP_PATH/Timesalla2.caf"
+
+          # Verify generated files
+          test -f "$APP_PATH/Timesalla.caf"
+          test -f "$APP_PATH/Timesalla1.caf"
+          test -f "$APP_PATH/Timesalla2.caf"
+
+          echo "All three Iqama notification sounds added successfully"
+
+          ls -lh \
+            "$APP_PATH/Timesalla.caf" \
+            "$APP_PATH/Timesalla1.caf" \
+            "$APP_PATH/Timesalla2.caf"
+
       - name: Package unsigned IPA
         script: |
           set -e
