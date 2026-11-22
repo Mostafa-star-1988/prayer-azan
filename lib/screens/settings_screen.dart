@@ -581,7 +581,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _card({required Widget child, EdgeInsets padding = const EdgeInsets.all(16)}) {
+  Widget _buildcard({required Widget child, EdgeInsets padding = const EdgeInsets.all(16)}) {
     return Container(
       width: double.infinity,
       padding: padding,
