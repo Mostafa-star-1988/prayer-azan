@@ -1,7 +1,9 @@
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ui';
 
+import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:adhan/adhan.dart';
@@ -78,6 +80,9 @@ class _HomeScreenState extends State<HomeScreen>
   DateTime? _lastCalculatedDate;
   DateTime? _lastHijriDateLoaded;
 
+  static const String _adhanVoicePreferenceKey =
+      'adhan_voice_index';
+
   static const String _iqamaAssetPath =
       'assets/audio/iqama/iqama.mp3';
 
@@ -106,6 +111,8 @@ class _HomeScreenState extends State<HomeScreen>
     'العشاء': 'isha',
   };
 
+  // قائمة المؤذنين الموحدة مع شاشة إعدادات الأذان.
+  // حافظنا على أول صوتين بنفس الترتيب للحفاظ على الاختيار القديم.
   static const List<Map<String, String>> _adhanVoices = [
     {
       'name': 'محمد رفعت - الأول',
@@ -114,6 +121,62 @@ class _HomeScreenState extends State<HomeScreen>
     {
       'name': 'محمد رفعت - الثاني',
       'file': 'assets/audio/adhan_mohamed_refaat2.mp3',
+    },
+    {
+      'name': 'عبد الباسط - Abed Albase6',
+      'file': 'assets/audio/adhan_Abed Albase6.mp3',
+    },
+    {
+      'name': 'أحمد نعينع - Ahmad Nuyne3',
+      'file': 'assets/audio/adhan_Ahmad Nuyne3.mp3',
+    },
+    {
+      'name': 'أذان الفجر - Malek Chebae',
+      'file': 'assets/audio/adhan_Al-fajer - Malek chebae.mp3',
+    },
+    {
+      'name': 'غازي السعدوني',
+      'file': "assets/audio/adhan_Ghazi A-Sa'adoni.mp3",
+    },
+    {
+      'name': 'حمد دغريري',
+      'file': 'assets/audio/adhan_Hamad Deghreri.mp3',
+    },
+    {
+      'name': 'حمدان المالكي',
+      'file': 'assets/audio/adhan_Hamdan Almalki.mp3',
+    },
+    {
+      'name': 'إبراهيم الأركاني',
+      'file': 'assets/audio/adhan_Ibrahim Al-Arkani.mp3',
+    },
+    {
+      'name': 'ماجد الحمثاني',
+      'file': 'assets/audio/adhan_Majed Al-hamathani.mp3',
+    },
+    {
+      'name': 'أذان مكة',
+      'file': 'assets/audio/adhan_Makkah.mp3',
+    },
+    {
+      'name': 'منصور الزهراني',
+      'file': 'assets/audio/adhan_Mansoor Az-Zahrani.mp3',
+    },
+    {
+      'name': 'مشاري العفاسي',
+      'file': 'assets/audio/adhan_Mishary Alafasi.mp3',
+    },
+    {
+      'name': 'محمد المنشاوي',
+      'file': 'assets/audio/adhan_Mohammad Almenshawy.mp3',
+    },
+    {
+      'name': 'ناصر القطامي',
+      'file': 'assets/audio/adhan_Nasser Alqatami.mp3',
+    },
+    {
+      'name': 'صهيب خطبة',
+      'file': 'assets/audio/adhan_Suhaib Khatba.mp3',
     },
   ];
 
@@ -209,7 +272,7 @@ class _HomeScreenState extends State<HomeScreen>
       if (!mounted) return;
 
       final savedIndex =
-          preferences.getInt('adhan_voice_index') ?? 0;
+          preferences.getInt(_adhanVoicePreferenceKey) ?? 0;
 
       setState(() {
         _selectedAdhanVoiceIndex = savedIndex
@@ -232,35 +295,72 @@ class _HomeScreenState extends State<HomeScreen>
       _isPlayingIqama = true;
     });
 
-    StreamSubscription<ProcessingState>? subscription;
+    StreamSubscription<PlayerState>? subscription;
 
     try {
+      // التأكد من وجود ملف الإقامة قبل بدء التشغيل.
       await rootBundle.load(_iqamaAssetPath);
 
       if (!mounted) return;
 
-      final player = QuranAudioHandler.instance.player;
+      final handler = QuranAudioHandler.instance;
+      final player = handler.player;
+
+      // إيقاف الصوت السابق حتى لا تختلط حالة تشغيله بالإقامة.
+      await handler.stopAllAudio();
+
+      if (!mounted) return;
+
+      final playbackStarted = Completer<void>();
       final playbackCompleted = Completer<void>();
 
-      // نبدأ متابعة انتهاء الصوت قبل تشغيل الملف.
-      subscription = player.processingStateStream.listen(
+      subscription = player.playerStateStream.listen(
         (state) {
-          if (state == ProcessingState.completed &&
+          // لا نعتبر حالة completed القديمة انتهاءً للإقامة.
+          if (state.playing && !playbackStarted.isCompleted) {
+            playbackStarted.complete();
+          }
+
+          // لا نقبل completed إلا بعد التأكد من بدء الإقامة.
+          if (playbackStarted.isCompleted &&
+              state.processingState == ProcessingState.completed &&
               !playbackCompleted.isCompleted) {
             playbackCompleted.complete();
           }
         },
         onError: (Object error, StackTrace stackTrace) {
-          if (!playbackCompleted.isCompleted) {
+          if (!playbackStarted.isCompleted) {
+            playbackStarted.completeError(error, stackTrace);
+          } else if (!playbackCompleted.isCompleted) {
             playbackCompleted.completeError(error, stackTrace);
           }
         },
       );
 
-      await QuranAudioHandler.instance.playPrayerAudio(
-        adhanAssetPath: _iqamaAssetPath,
-        duaAssetPath: null,
+      final iqamaItem = MediaItem(
+        id: 'asset:$_iqamaAssetPath',
+        title: 'الإقامة',
+        artist: 'PRAYER AZAN',
+        album: 'قد قامت الصلاة',
+        extras: const {
+          'audio_type': 'iqama_manual',
+        },
+      );
+
+      await handler.loadPlaylist(
+        items: [iqamaItem],
+        initialIndex: 0,
         autoPlay: true,
+      );
+
+      // انتظار تأكيد بدء تشغيل الملف.
+      await playbackStarted.future.timeout(
+        const Duration(seconds: 20),
+        onTimeout: () {
+          throw TimeoutException(
+            'لم يبدأ تشغيل ملف الإقامة.',
+          );
+        },
       );
 
       // يظل الزر في حالة التشغيل حتى ينتهي ملف الإقامة.
@@ -389,7 +489,8 @@ class _HomeScreenState extends State<HomeScreen>
           _audioTriggeredEvents.add(eventKey);
 
           debugPrint(
-            'PRAYER AZAN: Adhan started for $prayerName',
+            'PRAYER AZAN: Adhan started for $prayerName '
+            'using ${selectedVoice['name']}',
           );
         }
       }
