@@ -591,9 +591,9 @@ class _HomeScreenState extends State<HomeScreen>
             newSettings.automaticIqamaEnabled ||
         oldSettings.iqamaDelayMinutes !=
             newSettings.iqamaDelayMinutes ||
-        oldSettings.iqamaAnnouncementEnabled !=
-            newSettings.iqamaAnnouncementEnabled ||
-        oldSettings.iqamaAnnouncementSoundPath !=
+        oldSettings.automaticIqamaEnabled !=
+    newSettings.automaticIqamaEnabled
+      oldSettings.iqamaAnnouncementSoundPath !=
             newSettings.iqamaAnnouncementSoundPath ||
         oldSettings.iqamaAnnouncementMinutesBefore !=
             newSettings.iqamaAnnouncementMinutesBefore ||
