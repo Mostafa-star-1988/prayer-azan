@@ -31,11 +31,11 @@ class NotificationService {
   static const int _approachNotificationIdBase = 2000000;
   static const int _prophetReminderIdBase = 3000000;
   static const int _nightPrayerReminderIdBase = 4000000;
-
-  // معرفات تنبيه قد قامت الصلاة.
   static const int _iqamaAnnouncementIdBase = 5000000;
 
-  static const int _daysToSchedule = 3;
+  // يومان لتقليل عدد الإشعارات المعلقة على iOS.
+  static const int _daysToSchedule = 2;
+
   static const int _maxProphetRemindersPerDay = 10;
 
   static const String _channelId = 'prayer_notifications';
@@ -126,9 +126,10 @@ class NotificationService {
 
       if (permissions == null) return false;
 
+      // السماح بالتنبيهات المرئية هو الأساس.
+      // تعطيل الصوت لا يعني أن الإشعارات ممنوعة.
       return permissions.isEnabled &&
-          permissions.isAlertEnabled &&
-          permissions.isSoundEnabled;
+          permissions.isAlertEnabled;
     }
 
     if (defaultTargetPlatform == TargetPlatform.android) {
@@ -146,6 +147,11 @@ class NotificationService {
 
   Future<bool> requestPermissions() async {
     await _ensureInitialized();
+
+    // لا نطلب الإذن مرة أخرى إذا كان متاحاً بالفعل.
+    final alreadyEnabled = await areNotificationsEnabled();
+
+    if (alreadyEnabled) return true;
 
     if (defaultTargetPlatform == TargetPlatform.iOS) {
       final ios = _notifications
@@ -354,7 +360,6 @@ class NotificationService {
         iqamaAnnouncementSoundPath != null;
 
     final String androidChannelId;
-
     final String androidChannelName;
 
     if (isIqamaAnnouncement) {
@@ -439,14 +444,15 @@ class NotificationService {
     final int iqamaDelayMinutes =
         settings.iqamaDelayMinutes.clamp(1, 60).toInt();
 
-    final int minutesBefore =
-        settings.iqamaAnnouncementMinutesBefore
-            .clamp(1, 60)
-            .toInt();
+    // لا تسمح بأن يكون التنبيه قبل وقت الأذان.
+    final int minutesBefore = settings
+        .iqamaAnnouncementMinutesBefore
+        .clamp(1, iqamaDelayMinutes)
+        .toInt();
 
     final soundPath = settings.iqamaAnnouncementSoundPath;
 
-    final allowedSounds = [
+    const allowedSounds = [
       'assets/audio/Timesalla.mp3',
       'assets/audio/Timesalla1.mp3',
       'assets/audio/Timesalla2.mp3',
@@ -485,15 +491,10 @@ class NotificationService {
             ? 'الجمعة'
             : prayerName;
 
-    final title = 'قد قامت الصلاة';
-
-    final body =
-        'اقترب موعد إقامة صلاة $displayPrayerName';
-
     await _notifications.zonedSchedule(
       notificationId,
-      title,
-      body,
+      'قد قامت الصلاة',
+      'اقترب موعد إقامة صلاة $displayPrayerName',
       announcementTime,
       _notificationDetails(
         iqamaAnnouncementSoundPath: selectedSound,
@@ -732,7 +733,7 @@ class NotificationService {
 
     if (!enabled) {
       throw StateError(
-        'إشعارات التطبيق أو صوتها غير مسموح بها من إعدادات الجهاز.',
+        'إشعارات التطبيق غير مسموح بها من إعدادات الجهاز.',
       );
     }
 
