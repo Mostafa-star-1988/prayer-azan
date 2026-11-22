@@ -14,12 +14,13 @@ class PrayerSettings {
   final bool automaticIqamaEnabled;
   final int iqamaDelayMinutes;
 
+  // تنبيه قد قامت الصلاة
+  final bool iqamaAnnouncementEnabled;
+  final String iqamaAnnouncementSoundPath;
+  final int iqamaAnnouncementMinutesBefore;
+
   final bool prophetReminderEnabled;
-
-  // الاحتفاظ بالمواعيد القديمة لضمان توافق الإعدادات السابقة.
   final List<String> prophetReminderTimes;
-
-  // إعدادات التذكير المتكرر بالصلاة على النبي ﷺ.
   final String prophetReminderStartTime;
   final int prophetReminderIntervalMinutes;
 
@@ -38,6 +39,12 @@ class PrayerSettings {
     this.approachSound = 'custom',
     this.automaticIqamaEnabled = false,
     this.iqamaDelayMinutes = 10,
+
+    this.iqamaAnnouncementEnabled = false,
+    this.iqamaAnnouncementSoundPath =
+        'assets/audio/Timesalla.mp3',
+    this.iqamaAnnouncementMinutesBefore = 5,
+
     this.prophetReminderEnabled = false,
     this.prophetReminderTimes = const [],
     this.prophetReminderStartTime = '09:00',
@@ -58,6 +65,11 @@ class PrayerSettings {
     String? approachSound,
     bool? automaticIqamaEnabled,
     int? iqamaDelayMinutes,
+
+    bool? iqamaAnnouncementEnabled,
+    String? iqamaAnnouncementSoundPath,
+    int? iqamaAnnouncementMinutesBefore,
+
     bool? prophetReminderEnabled,
     List<String>? prophetReminderTimes,
     String? prophetReminderStartTime,
@@ -83,12 +95,24 @@ class PrayerSettings {
           automaticIqamaEnabled ?? this.automaticIqamaEnabled,
       iqamaDelayMinutes:
           iqamaDelayMinutes ?? this.iqamaDelayMinutes,
+
+      iqamaAnnouncementEnabled:
+          iqamaAnnouncementEnabled ??
+              this.iqamaAnnouncementEnabled,
+      iqamaAnnouncementSoundPath:
+          iqamaAnnouncementSoundPath ??
+              this.iqamaAnnouncementSoundPath,
+      iqamaAnnouncementMinutesBefore:
+          iqamaAnnouncementMinutesBefore ??
+              this.iqamaAnnouncementMinutesBefore,
+
       prophetReminderEnabled:
           prophetReminderEnabled ?? this.prophetReminderEnabled,
       prophetReminderTimes:
           prophetReminderTimes ?? this.prophetReminderTimes,
       prophetReminderStartTime:
-          prophetReminderStartTime ?? this.prophetReminderStartTime,
+          prophetReminderStartTime ??
+              this.prophetReminderStartTime,
       prophetReminderIntervalMinutes:
           prophetReminderIntervalMinutes ??
               this.prophetReminderIntervalMinutes,
@@ -96,7 +120,8 @@ class PrayerSettings {
           nightPrayerReminderEnabled ??
               this.nightPrayerReminderEnabled,
       nightPrayerReminderTime:
-          nightPrayerReminderTime ?? this.nightPrayerReminderTime,
+          nightPrayerReminderTime ??
+              this.nightPrayerReminderTime,
     );
   }
 
@@ -114,14 +139,24 @@ class PrayerSettings {
       'approachSound': approachSound,
       'automaticIqamaEnabled': automaticIqamaEnabled,
       'iqamaDelayMinutes': iqamaDelayMinutes,
+
+      'iqamaAnnouncementEnabled':
+          iqamaAnnouncementEnabled,
+      'iqamaAnnouncementSoundPath':
+          iqamaAnnouncementSoundPath,
+      'iqamaAnnouncementMinutesBefore':
+          iqamaAnnouncementMinutesBefore,
+
       'prophetReminderEnabled': prophetReminderEnabled,
       'prophetReminderTimes': prophetReminderTimes,
-      'prophetReminderStartTime': prophetReminderStartTime,
+      'prophetReminderStartTime':
+          prophetReminderStartTime,
       'prophetReminderIntervalMinutes':
           prophetReminderIntervalMinutes,
       'nightPrayerReminderEnabled':
           nightPrayerReminderEnabled,
-      'nightPrayerReminderTime': nightPrayerReminderTime,
+      'nightPrayerReminderTime':
+          nightPrayerReminderTime,
     };
   }
 
@@ -146,25 +181,44 @@ class PrayerSettings {
     final savedStart =
         json['prophetReminderStartTime'] as String?;
 
-    final startTime = savedStart != null &&
-            _isValidTime(savedStart)
-        ? savedStart
-        : (oldTimes.isNotEmpty ? oldTimes.first : '09:00');
+    final startTime =
+        savedStart != null && _isValidTime(savedStart)
+            ? savedStart
+            : (oldTimes.isNotEmpty ? oldTimes.first : '09:00');
 
     final rawInterval =
         json['prophetReminderIntervalMinutes'];
 
-    final interval = rawInterval is num
-        ? rawInterval.toInt()
-        : 60;
+    final interval =
+        rawInterval is num ? rawInterval.toInt() : 60;
 
     final rawApproachMinutes = json['approachMinutes'];
     final rawIqamaMinutes = json['iqamaDelayMinutes'];
+
+    final rawAnnouncementMinutes =
+        json['iqamaAnnouncementMinutesBefore'];
 
     final rawNightTime =
         json['nightPrayerReminderTime'] as String?;
 
     final rawSound = json['approachSound'] as String?;
+
+    final rawAnnouncementSound =
+        json['iqamaAnnouncementSoundPath'];
+
+    const allowedAnnouncementSounds = [
+      'assets/audio/Timesalla.mp3',
+      'assets/audio/Timesalla1.mp3',
+      'assets/audio/Timesalla2.mp3',
+    ];
+
+    final announcementSound =
+        rawAnnouncementSound is String &&
+                allowedAnnouncementSounds.contains(
+                  rawAnnouncementSound,
+                )
+            ? rawAnnouncementSound
+            : 'assets/audio/Timesalla.mp3';
 
     return PrayerSettings(
       latitude: latitude.isFinite &&
@@ -200,6 +254,17 @@ class PrayerSettings {
                   : 10)
               .clamp(1, 60)
               .toInt(),
+
+      iqamaAnnouncementEnabled:
+          json['iqamaAnnouncementEnabled'] as bool? ?? false,
+      iqamaAnnouncementSoundPath: announcementSound,
+      iqamaAnnouncementMinutesBefore:
+          (rawAnnouncementMinutes is num
+                  ? rawAnnouncementMinutes.toInt()
+                  : 5)
+              .clamp(1, 60)
+              .toInt(),
+
       prophetReminderEnabled:
           json['prophetReminderEnabled'] as bool? ?? false,
       prophetReminderTimes: oldTimes,
