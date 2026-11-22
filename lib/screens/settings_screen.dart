@@ -581,7 +581,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _buildcard({required Widget child, EdgeInsets padding = const EdgeInsets.all(16)}) {
+  Widget _buildCard({required Widget child, EdgeInsets padding = const EdgeInsets.all(16)}) {
     return Container(
       width: double.infinity,
       padding: padding,
@@ -795,7 +795,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         : 'egyptian';
     final madhab = _settings.madhab == 'hanafi' ? 'hanafi' : 'shafi';
 
-    return _card(
+    return _buildCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -899,7 +899,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // ---------------------------------------------------------------------------
 
   Widget _buildAdhanSection() {
-    return _card(
+    return _buildCard(
       child: Column(
         children: [
           _switchTile(
@@ -950,7 +950,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final soundValue = _settings.approachSound == 'silent' ? 'silent' : 'custom';
     final minutes = _settings.approachMinutes.clamp(1, 60).toInt();
 
-    return _card(
+    return _buildCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1033,7 +1033,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ? _settings.iqamaAnnouncementSoundPath
         : _iqamaSounds.first['path']!;
 
-    return _card(
+    return _buildCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1166,7 +1166,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ? '${interval ~/ 60} ساعات'
                 : '$interval دقيقة';
 
-    return _card(
+    return _buildCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1228,7 +1228,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // ---------------------------------------------------------------------------
 
   Widget _buildNightPrayerSection() {
-    return _card(
+    return _buildCard(
       child: Column(
         children: [
           _switchTile(
@@ -1264,7 +1264,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _buildAboutSection() {
-    return _card(
+    return _buildCard(
       child: Row(
         children: [
           Container(
