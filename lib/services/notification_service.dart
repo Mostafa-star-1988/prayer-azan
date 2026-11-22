@@ -33,9 +33,7 @@ class NotificationService {
   static const int _nightPrayerReminderIdBase = 4000000;
   static const int _iqamaAnnouncementIdBase = 5000000;
 
-  // جدولة يومين لتقليل عدد الإشعارات المعلقة على iOS.
   static const int _daysToSchedule = 2;
-
   static const int _maxProphetRemindersPerDay = 10;
 
   static const String _channelId = 'prayer_notifications';
@@ -126,8 +124,6 @@ class NotificationService {
 
       if (permissions == null) return false;
 
-      // لا نشترط تفعيل الصوت أو الشارات.
-      // المهم أن تكون الإشعارات مسموحاً بعرضها.
       return permissions.isEnabled &&
           permissions.isAlertEnabled;
     }
@@ -195,7 +191,6 @@ class NotificationService {
       await _replacePrayerNotifications(settings);
     });
 
-    // إبقاء الطابور صالحاً حتى لو فشلت عملية جدولة سابقة.
     _scheduleQueue = operation.then<void>(
       (_) {},
       onError: (Object error, StackTrace stackTrace) {},
@@ -431,7 +426,7 @@ class NotificationService {
   // SCHEDULE IQAMA ANNOUNCEMENT
   // =========================================================
 
-    Future<void> _scheduleIqamaAnnouncement({
+  Future<void> _scheduleIqamaAnnouncement({
     required DateTime prayerTime,
     required DateTime date,
     required String prayerName,
@@ -439,27 +434,24 @@ class NotificationService {
     required PrayerSettings settings,
     required bool isFriday,
   }) async {
-    // التفعيل الموحد لحساب الإقامة وتنبيه قد قامت الصلاة.
+    // المفتاح الموحد لحساب الإقامة وتنبيه قد قامت الصلاة.
     if (!settings.automaticIqamaEnabled) return;
 
     final int iqamaDelayMinutes =
         settings.iqamaDelayMinutes.clamp(1, 60).toInt();
 
-    // لا تجعل التنبيه يقع قبل الأذان.
-    // إذا كانت مدة التنبيه أكبر من تأخير الإقامة،
-    // فسيكون التنبيه عند موعد الأذان نفسه.
     final int minutesBefore = settings
         .iqamaAnnouncementMinutesBefore
         .clamp(1, iqamaDelayMinutes)
         .toInt();
-
-    final soundPath = settings.iqamaAnnouncementSoundPath;
 
     const allowedSounds = [
       'assets/audio/Timesalla.mp3',
       'assets/audio/Timesalla1.mp3',
       'assets/audio/Timesalla2.mp3',
     ];
+
+    final soundPath = settings.iqamaAnnouncementSoundPath;
 
     final selectedSound = allowedSounds.contains(soundPath)
         ? soundPath
@@ -510,6 +502,7 @@ class NotificationService {
           'iqama_announcement:${_dateKey(date)}:$displayPrayerName',
     );
   }
+
   // =========================================================
   // SCHEDULE PRAYER NOTIFICATIONS
   // =========================================================
