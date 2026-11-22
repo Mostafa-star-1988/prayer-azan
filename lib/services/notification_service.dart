@@ -33,7 +33,7 @@ class NotificationService {
   static const int _nightPrayerReminderIdBase = 4000000;
   static const int _iqamaAnnouncementIdBase = 5000000;
 
-  // يومان لتقليل عدد الإشعارات المعلقة على iOS.
+  // جدولة يومين لتقليل عدد الإشعارات المعلقة على iOS.
   static const int _daysToSchedule = 2;
 
   static const int _maxProphetRemindersPerDay = 10;
@@ -126,8 +126,8 @@ class NotificationService {
 
       if (permissions == null) return false;
 
-      // السماح بالتنبيهات المرئية هو الأساس.
-      // تعطيل الصوت لا يعني أن الإشعارات ممنوعة.
+      // لا نشترط تفعيل الصوت أو الشارات.
+      // المهم أن تكون الإشعارات مسموحاً بعرضها.
       return permissions.isEnabled &&
           permissions.isAlertEnabled;
     }
@@ -148,7 +148,6 @@ class NotificationService {
   Future<bool> requestPermissions() async {
     await _ensureInitialized();
 
-    // لا نطلب الإذن مرة أخرى إذا كان متاحاً بالفعل.
     final alreadyEnabled = await areNotificationsEnabled();
 
     if (alreadyEnabled) return true;
@@ -196,6 +195,7 @@ class NotificationService {
       await _replacePrayerNotifications(settings);
     });
 
+    // إبقاء الطابور صالحاً حتى لو فشلت عملية جدولة سابقة.
     _scheduleQueue = operation.then<void>(
       (_) {},
       onError: (Object error, StackTrace stackTrace) {},
@@ -444,7 +444,9 @@ class NotificationService {
     final int iqamaDelayMinutes =
         settings.iqamaDelayMinutes.clamp(1, 60).toInt();
 
-    // لا تسمح بأن يكون التنبيه قبل وقت الأذان.
+    // لا تجعل التنبيه يقع قبل الأذان.
+    // إذا كانت مدة التنبيه أكبر من تأخير الإقامة،
+    // فسيكون التنبيه عند موعد الأذان نفسه.
     final int minutesBefore = settings
         .iqamaAnnouncementMinutesBefore
         .clamp(1, iqamaDelayMinutes)
@@ -467,12 +469,12 @@ class NotificationService {
       tz.local,
     );
 
-    // موعد الإقامة = موعد الأذان + مدة التأخير.
+    // موعد الإقامة التقديري.
     final iqamaTime = scheduledPrayerTime.add(
       Duration(minutes: iqamaDelayMinutes),
     );
 
-    // موعد التنبيه = موعد الإقامة - المدة المختارة.
+    // موعد التنبيه قبل الإقامة.
     final announcementTime = iqamaTime.subtract(
       Duration(minutes: minutesBefore),
     );
