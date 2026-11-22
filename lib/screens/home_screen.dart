@@ -3,13 +3,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui';
 
-import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:adhan/adhan.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:just_audio/just_audio.dart';
 
 import '../models/prayer_settings.dart';
 import '../services/prayer_service.dart';
@@ -17,7 +15,6 @@ import '../services/settings_service.dart';
 import '../services/location_service.dart';
 import '../services/notification_service.dart';
 import '../services/prayer_audio_scheduler.dart';
-import '../services/quran_audio_handler.dart';
 
 import 'adhan_screen.dart';
 import 'adhkar_screen.dart';
@@ -66,8 +63,6 @@ class _HomeScreenState extends State<HomeScreen>
   bool _isLoadingHijriDate = false;
   bool _isCheckingPrayerAudio = false;
 
-  bool _isPlayingIqama = false;
-
   int _selectedAdhanVoiceIndex = 0;
 
   final Set<String> _audioTriggeredEvents = <String>{};
@@ -82,9 +77,6 @@ class _HomeScreenState extends State<HomeScreen>
 
   static const String _adhanVoicePreferenceKey =
       'adhan_voice_index';
-
-  static const String _iqamaAssetPath =
-      'assets/audio/iqama/iqama.mp3';
 
   static const List<String> _prayerNames = [
     'الفجر',
@@ -282,148 +274,6 @@ class _HomeScreenState extends State<HomeScreen>
     } catch (error) {
       debugPrint('Audio preferences error: $error');
     }
-  }
-
-  // =========================================================
-  // MANUAL IQAMA
-  // =========================================================
-
-  Future<void> _playIqamaManually() async {
-    if (_isPlayingIqama || !mounted) return;
-
-    setState(() {
-      _isPlayingIqama = true;
-    });
-
-    StreamSubscription<PlayerState>? subscription;
-
-    try {
-      // التأكد من وجود ملف الإقامة قبل بدء التشغيل.
-      await rootBundle.load(_iqamaAssetPath);
-
-      if (!mounted) return;
-
-      final handler = QuranAudioHandler.instance;
-      final player = handler.player;
-
-      // إيقاف الصوت السابق حتى لا تختلط حالة تشغيله بالإقامة.
-      await handler.stopAllAudio();
-
-      if (!mounted) return;
-
-      final playbackStarted = Completer<void>();
-      final playbackCompleted = Completer<void>();
-
-      subscription = player.playerStateStream.listen(
-        (state) {
-          // لا نعتبر حالة completed القديمة انتهاءً للإقامة.
-          if (state.playing && !playbackStarted.isCompleted) {
-            playbackStarted.complete();
-          }
-
-          // لا نقبل completed إلا بعد التأكد من بدء الإقامة.
-          if (playbackStarted.isCompleted &&
-              state.processingState == ProcessingState.completed &&
-              !playbackCompleted.isCompleted) {
-            playbackCompleted.complete();
-          }
-        },
-        onError: (Object error, StackTrace stackTrace) {
-          if (!playbackStarted.isCompleted) {
-            playbackStarted.completeError(error, stackTrace);
-          } else if (!playbackCompleted.isCompleted) {
-            playbackCompleted.completeError(error, stackTrace);
-          }
-        },
-      );
-
-      final iqamaItem = MediaItem(
-        id: 'asset:$_iqamaAssetPath',
-        title: 'الإقامة',
-        artist: 'PRAYER AZAN',
-        album: 'قد قامت الصلاة',
-        extras: const {
-          'audio_type': 'iqama_manual',
-        },
-      );
-
-      await handler.loadPlaylist(
-        items: [iqamaItem],
-        initialIndex: 0,
-        autoPlay: true,
-      );
-
-      // انتظار تأكيد بدء تشغيل الملف.
-      await playbackStarted.future.timeout(
-        const Duration(seconds: 20),
-        onTimeout: () {
-          throw TimeoutException(
-            'لم يبدأ تشغيل ملف الإقامة.',
-          );
-        },
-      );
-
-      // يظل الزر في حالة التشغيل حتى ينتهي ملف الإقامة.
-      await playbackCompleted.future;
-    } catch (error, stackTrace) {
-      debugPrint('Iqama playback error: $error');
-      debugPrintStack(stackTrace: stackTrace);
-
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'ملف الإقامة غير موجود أو تعذر تشغيله.',
-          ),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    } finally {
-      await subscription?.cancel();
-
-      if (mounted) {
-        setState(() {
-          _isPlayingIqama = false;
-        });
-      }
-    }
-  }
-
-  Widget _buildIqamaButton() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
-      child: SizedBox(
-        width: double.infinity,
-        height: 54,
-        child: ElevatedButton.icon(
-          onPressed:
-              _isPlayingIqama ? null : _playIqamaManually,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: _purple,
-            foregroundColor: _gold,
-            disabledBackgroundColor: _purpleLight,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
-          ),
-          icon: Icon(
-            _isPlayingIqama
-                ? Icons.volume_up_rounded
-                : Icons.campaign_rounded,
-          ),
-          label: Text(
-            _isPlayingIqama
-                ? 'جارٍ تشغيل الإقامة...'
-                : 'تشغيل قد قامت الصلاة',
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ),
-      ),
-    );
   }
 
   // =========================================================
@@ -1830,7 +1680,6 @@ class _HomeScreenState extends State<HomeScreen>
               _buildHeader(),
               _buildNextPrayerCard(),
               _buildPrayerTimes(),
-              _buildIqamaButton(),
               _buildServices(),
               _buildAyahCard(),
               if (_locationMessage != null)
