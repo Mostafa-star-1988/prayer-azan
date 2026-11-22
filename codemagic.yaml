@@ -17,15 +17,6 @@ workflows:
           flutter --version
           dart --version
 
-      - name: Generate iOS project
-        script: |
-          set -e
-          flutter create \
-            --platforms=ios \
-            --org com.prayerazan \
-            --project-name islamic_app \
-            .
-
       - name: Configure iOS permissions
         script: |
           set -e
@@ -42,7 +33,12 @@ workflows:
               data = plistlib.load(f)
 
           data["CFBundleDisplayName"] = "PRAYER AZAN"
-          data["UIBackgroundModes"] = ["audio"]
+
+          modes = data.get("UIBackgroundModes", [])
+          if "audio" not in modes:
+              modes.append("audio")
+          data["UIBackgroundModes"] = modes
+
           data["NSLocationWhenInUseUsageDescription"] = (
               "يحتاج التطبيق إلى موقعك لحساب مواقيت الصلاة واتجاه القبلة."
           )
@@ -87,6 +83,7 @@ workflows:
           test -d "$APP_PATH"
 
           mkdir -p build/ios/iphoneos
+          rm -rf build/ios/iphoneos/Runner.app
           cp -R "$APP_PATH" build/ios/iphoneos/Runner.app
 
           echo "Unsigned iPhone app built successfully"
@@ -103,41 +100,45 @@ workflows:
 
           echo "Preparing Iqama announcement sounds..."
 
-          # First sound
           test -f "$AUDIO_PATH/Timesalla.mp3"
+          test -f "$AUDIO_PATH/Timesalla1.mp3"
+          test -f "$AUDIO_PATH/Timesalla2.mp3"
+
           afconvert \
             -f caff \
             -d LEI16 \
+            -r 44100 \
             "$AUDIO_PATH/Timesalla.mp3" \
             "$APP_PATH/Timesalla.caf"
 
-          # Second sound
-          test -f "$AUDIO_PATH/Timesalla1.mp3"
           afconvert \
             -f caff \
             -d LEI16 \
+            -r 44100 \
             "$AUDIO_PATH/Timesalla1.mp3" \
             "$APP_PATH/Timesalla1.caf"
 
-          # Third sound
-          test -f "$AUDIO_PATH/Timesalla2.mp3"
           afconvert \
             -f caff \
             -d LEI16 \
+            -r 44100 \
             "$AUDIO_PATH/Timesalla2.mp3" \
             "$APP_PATH/Timesalla2.caf"
 
-          # Verify generated files
-          test -f "$APP_PATH/Timesalla.caf"
-          test -f "$APP_PATH/Timesalla1.caf"
-          test -f "$APP_PATH/Timesalla2.caf"
+          test -s "$APP_PATH/Timesalla.caf"
+          test -s "$APP_PATH/Timesalla1.caf"
+          test -s "$APP_PATH/Timesalla2.caf"
 
-          echo "All three Iqama notification sounds added successfully"
-
+          echo "Generated notification sound files:"
           ls -lh \
             "$APP_PATH/Timesalla.caf" \
             "$APP_PATH/Timesalla1.caf" \
             "$APP_PATH/Timesalla2.caf"
+
+          echo "Checking generated audio formats..."
+          afinfo "$APP_PATH/Timesalla.caf"
+          afinfo "$APP_PATH/Timesalla1.caf"
+          afinfo "$APP_PATH/Timesalla2.caf"
 
       - name: Package unsigned IPA
         script: |
@@ -151,7 +152,7 @@ workflows:
 
           zip -qry PRAYER-AZAN.ipa Payload
 
-          test -f PRAYER-AZAN.ipa
+          test -s PRAYER-AZAN.ipa
           ls -lh PRAYER-AZAN.ipa
 
     artifacts:
