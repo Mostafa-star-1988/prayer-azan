@@ -1031,6 +1031,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _buildIqamaSettings() {
     final enabled = _settings.automaticIqamaEnabled;
 
+    final int maxAnnouncementMinutes =
+        _settings.iqamaDelayMinutes.clamp(1, 60).toInt();
+
+    final int selectedAnnouncementMinutes =
+        _settings.iqamaAnnouncementMinutesBefore
+            .clamp(1, maxAnnouncementMinutes)
+            .toInt();
+
     final selectedSound = _iqamaAnnouncementSounds.any(
       (item) =>
           item['path'] == _settings.iqamaAnnouncementSoundPath,
@@ -1052,14 +1060,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
               size: 28,
             ),
             title: const Text(
-              'تفعيل حساب وقت الإقامة',
+              'تفعيل حساب وقت الإقامة وتنبيه قد قامت الصلاة',
               style: TextStyle(
                 color: mainPurple,
                 fontWeight: FontWeight.bold,
+                fontSize: 14,
               ),
             ),
             subtitle: const Text(
-              'حساب موعد الإقامة وتفعيل تنبيه قد قامت الصلاة',
+              'مفتاح واحد لحساب موعد الإقامة وتفعيل التنبيه الصوتي',
               style: TextStyle(fontSize: 12),
             ),
             onChanged: (value) async {
@@ -1105,9 +1114,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         '${_settings.iqamaDelayMinutes} دقيقة',
                     onChanged: enabled
                         ? (value) {
+                            final newDelay = value.round();
+
+                            final newAnnouncementMinutes =
+                                _settings.iqamaAnnouncementMinutesBefore
+                                    .clamp(1, newDelay)
+                                    .toInt();
+
                             _updateSettings(
                               _settings.copyWith(
-                                iqamaDelayMinutes: value.round(),
+                                iqamaDelayMinutes: newDelay,
+                                iqamaAnnouncementMinutesBefore:
+                                    newAnnouncementMinutes,
                               ),
                             );
                           }
@@ -1227,7 +1245,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       const SizedBox(width: 9),
                       Expanded(
                         child: Text(
-                          '${_settings.iqamaAnnouncementMinutesBefore} دقائق قبل الإقامة',
+                          '$selectedAnnouncementMinutes دقيقة قبل الإقامة',
                           style: const TextStyle(
                             color: mainPurple,
                             fontWeight: FontWeight.w600,
@@ -1237,31 +1255,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ],
                   ),
 
-                  _styledSlider(
-                    value: _settings
-                        .iqamaAnnouncementMinutesBefore
-                        .clamp(1, 60)
-                        .toDouble(),
-                    min: 1,
-                    max: 60,
-                    divisions: 59,
-                    label:
-                        '${_settings.iqamaAnnouncementMinutesBefore} دقيقة',
-                    onChanged: enabled
-                        ? (value) {
-                            _updateSettings(
-                              _settings.copyWith(
-                                iqamaAnnouncementMinutesBefore:
-                                    value.round(),
-                              ),
-                            );
-                          }
-                        : null,
-                  ),
+                  if (maxAnnouncementMinutes > 1)
+                    _styledSlider(
+                      value: selectedAnnouncementMinutes.toDouble(),
+                      min: 1,
+                      max: maxAnnouncementMinutes.toDouble(),
+                      divisions: maxAnnouncementMinutes - 1,
+                      label:
+                          '$selectedAnnouncementMinutes دقيقة',
+                      onChanged: enabled
+                          ? (value) {
+                              _updateSettings(
+                                _settings.copyWith(
+                                  iqamaAnnouncementMinutesBefore:
+                                      value.round(),
+                                ),
+                              );
+                            }
+                          : null,
+                    )
+                  else
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 10),
+                      child: Text(
+                        'مدة الإقامة دقيقة واحدة؛ لذلك سيكون التنبيه عند موعد الأذان.',
+                        style: TextStyle(
+                          color: mutedColor,
+                          fontSize: 12,
+                          height: 1.5,
+                        ),
+                      ),
+                    ),
 
                   const Text(
                     'حدد المدة التي تريد أن يصلك فيها التنبيه '
-                    'قبل موعد الإقامة المحسوب.',
+                    'قبل موعد الإقامة المحسوب. لا يمكن أن تتجاوز '
+                    'مدة التنبيه مدة الإقامة بعد الأذان.',
                     style: TextStyle(
                       color: mutedColor,
                       fontSize: 12,
@@ -1573,7 +1602,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Icons.mosque_outlined,
             ),
 
-            // قسم واحد فقط يجمع حساب الإقامة وتنبيه قد قامت الصلاة.
+            // قسم واحد فقط لحساب الإقامة وتنبيه قد قامت الصلاة.
             _buildIqamaSettings(),
 
             _sectionTitle(
