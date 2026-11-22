@@ -1,4 +1,3 @@
-
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -133,6 +132,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     bool settingsSaved = false;
     bool duaSaved = false;
+    bool notificationsAllowed = true;
 
     try {
       // حفظ إعدادات التطبيق
@@ -146,11 +146,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
       duaSaved = true;
 
-      // طلب صلاحيات الإشعارات
-      final notificationsAllowed =
-          await _notificationService.requestPermissions();
+      // فحص صلاحية الإشعارات أولاً.
+      // لا نطلب الإذن مرة أخرى إذا كانت الإشعارات مفعلة بالفعل.
+      notificationsAllowed =
+          await _notificationService.areNotificationsEnabled();
 
-      // تحديث جدول الإشعارات
+      // طلب الإذن فقط إذا لم تكن الإشعارات مفعلة.
+      if (!notificationsAllowed) {
+        notificationsAllowed =
+            await _notificationService.requestPermissions();
+      }
+
+      // تحديث جدول الإشعارات بعد حفظ الإعدادات.
       await _notificationService.schedulePrayerNotifications(
         settings: _settings,
       );
