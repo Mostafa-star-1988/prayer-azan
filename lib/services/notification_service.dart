@@ -32,12 +32,10 @@ class NotificationService {
   static const int _prophetReminderIdBase = 3000000;
   static const int _nightPrayerReminderIdBase = 4000000;
 
-  // جدولة ثلاثة أيام مع مراعاة حدود إشعارات iOS.
-  static const int _daysToSchedule = 3;
+  // معرفات تنبيه قد قامت الصلاة.
+  static const int _iqamaAnnouncementIdBase = 5000000;
 
-  // حد أقصى لعشرة تذكيرات بالصلاة على النبي يومياً.
-  // مع إشعارات الصلوات والتنبيهات الأخرى نحافظ على
-  // عدد الإشعارات المجدولة ضمن الحد العملي لنظام iOS.
+  static const int _daysToSchedule = 3;
   static const int _maxProphetRemindersPerDay = 10;
 
   static const String _channelId = 'prayer_notifications';
@@ -282,6 +280,42 @@ class NotificationService {
   }
 
   // =========================================================
+  // IQAMA ANNOUNCEMENT SOUND
+  // =========================================================
+
+  String _announcementSoundName(String assetPath) {
+    switch (assetPath) {
+      case 'assets/audio/Timesalla1.mp3':
+        return 'timesalla1';
+
+      case 'assets/audio/Timesalla2.mp3':
+        return 'timesalla2';
+
+      case 'assets/audio/Timesalla.mp3':
+      default:
+        return 'timesalla';
+    }
+  }
+
+  String _announcementAndroidChannelId(String assetPath) {
+    return 'iqama_announcement_${_announcementSoundName(assetPath)}';
+  }
+
+  String _announcementIosSoundName(String assetPath) {
+    switch (assetPath) {
+      case 'assets/audio/Timesalla1.mp3':
+        return 'Timesalla1.caf';
+
+      case 'assets/audio/Timesalla2.mp3':
+        return 'Timesalla2.caf';
+
+      case 'assets/audio/Timesalla.mp3':
+      default:
+        return 'Timesalla.caf';
+    }
+  }
+
+  // =========================================================
   // CANCEL OLD NOTIFICATIONS
   // =========================================================
 
@@ -295,7 +329,8 @@ class NotificationService {
       if (payload.startsWith('prayer:') ||
           payload.startsWith('approach:') ||
           payload.startsWith('prophet:') ||
-          payload.startsWith('night_prayer:')) {
+          payload.startsWith('night_prayer:') ||
+          payload.startsWith('iqama_announcement:')) {
         await _notifications.cancel(notification.id);
       }
     }
@@ -313,37 +348,162 @@ class NotificationService {
   NotificationDetails _notificationDetails({
     bool approach = false,
     bool playSound = true,
+    String? iqamaAnnouncementSoundPath,
   }) {
-    final androidChannelId = approach
-        ? (playSound
-            ? 'prayer_approach_sound'
-            : 'prayer_approach_silent')
-        : _channelId;
+    final bool isIqamaAnnouncement =
+        iqamaAnnouncementSoundPath != null;
 
-    final androidChannelName = approach
-        ? 'تنبيهات اقتراب الصلاة'
-        : _channelName;
+    final String androidChannelId;
+
+    final String androidChannelName;
+
+    if (isIqamaAnnouncement) {
+      androidChannelId =
+          _announcementAndroidChannelId(
+        iqamaAnnouncementSoundPath,
+      );
+
+      androidChannelName = 'تنبيه قد قامت الصلاة';
+    } else if (approach) {
+      androidChannelId = playSound
+          ? 'prayer_approach_sound'
+          : 'prayer_approach_silent';
+
+      androidChannelName = 'تنبيهات اقتراب الصلاة';
+    } else {
+      androidChannelId = _channelId;
+      androidChannelName = _channelName;
+    }
+
+    AndroidNotificationSound? androidSound;
+
+    if (isIqamaAnnouncement && playSound) {
+      androidSound = RawResourceAndroidNotificationSound(
+        _announcementSoundName(
+          iqamaAnnouncementSoundPath,
+        ),
+      );
+    }
 
     final androidDetails = AndroidNotificationDetails(
       androidChannelId,
       androidChannelName,
-      channelDescription: approach
-          ? 'تنبيه قبل موعد الصلاة'
-          : 'تنبيهات مواقيت الصلاة والتذكيرات',
+      channelDescription: isIqamaAnnouncement
+          ? 'تنبيه صوتي قبل موعد إقامة الصلاة'
+          : approach
+              ? 'تنبيه قبل موعد الصلاة'
+              : 'تنبيهات مواقيت الصلاة والتذكيرات',
       importance: Importance.max,
       priority: Priority.high,
       playSound: playSound,
+      sound: androidSound,
     );
+
+    final String? iosSound;
+
+    if (isIqamaAnnouncement && playSound) {
+      iosSound = _announcementIosSoundName(
+        iqamaAnnouncementSoundPath,
+      );
+    } else {
+      iosSound = null;
+    }
 
     final iosDetails = DarwinNotificationDetails(
       presentAlert: true,
       presentBadge: true,
       presentSound: playSound,
+      sound: iosSound,
     );
 
     return NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
+    );
+  }
+
+  // =========================================================
+  // SCHEDULE IQAMA ANNOUNCEMENT
+  // =========================================================
+
+  Future<void> _scheduleIqamaAnnouncement({
+    required DateTime prayerTime,
+    required DateTime date,
+    required String prayerName,
+    required int prayerIndex,
+    required PrayerSettings settings,
+    required bool isFriday,
+  }) async {
+    if (!settings.iqamaAnnouncementEnabled) return;
+
+    final int iqamaDelayMinutes =
+        settings.iqamaDelayMinutes.clamp(1, 60).toInt();
+
+    final int minutesBefore =
+        settings.iqamaAnnouncementMinutesBefore
+            .clamp(1, 60)
+            .toInt();
+
+    final soundPath = settings.iqamaAnnouncementSoundPath;
+
+    final allowedSounds = [
+      'assets/audio/Timesalla.mp3',
+      'assets/audio/Timesalla1.mp3',
+      'assets/audio/Timesalla2.mp3',
+    ];
+
+    final selectedSound = allowedSounds.contains(soundPath)
+        ? soundPath
+        : 'assets/audio/Timesalla.mp3';
+
+    final scheduledPrayerTime = tz.TZDateTime.from(
+      prayerTime,
+      tz.local,
+    );
+
+    // موعد الإقامة = موعد الأذان + مدة التأخير.
+    final iqamaTime = scheduledPrayerTime.add(
+      Duration(minutes: iqamaDelayMinutes),
+    );
+
+    // موعد التنبيه = موعد الإقامة - المدة المختارة.
+    final announcementTime = iqamaTime.subtract(
+      Duration(minutes: minutesBefore),
+    );
+
+    final now = tz.TZDateTime.now(tz.local);
+
+    if (!announcementTime.isAfter(now)) return;
+
+    final dateNumber = _dateNumber(date);
+
+    final notificationId =
+        _iqamaAnnouncementIdBase + dateNumber * 10 + prayerIndex;
+
+    final displayPrayerName =
+        isFriday && prayerName == 'الظهر'
+            ? 'الجمعة'
+            : prayerName;
+
+    final title = 'قد قامت الصلاة';
+
+    final body =
+        'اقترب موعد إقامة صلاة $displayPrayerName';
+
+    await _notifications.zonedSchedule(
+      notificationId,
+      title,
+      body,
+      announcementTime,
+      _notificationDetails(
+        iqamaAnnouncementSoundPath: selectedSound,
+      ),
+      androidScheduleMode:
+          AndroidScheduleMode.inexactAllowWhileIdle,
+      uiLocalNotificationDateInterpretation:
+          UILocalNotificationDateInterpretation.absoluteTime,
+      payload:
+          'iqama_announcement:${_dateKey(date)}:$displayPrayerName',
     );
   }
 
@@ -401,6 +561,16 @@ class NotificationService {
           payload: 'prayer:$dateKey:$prayerName',
         );
       }
+
+      // تنبيه قد قامت الصلاة.
+      await _scheduleIqamaAnnouncement(
+        prayerTime: prayerTime,
+        date: date,
+        prayerName: originalPrayerName,
+        prayerIndex: i,
+        settings: settings,
+        isFriday: isFriday,
+      );
 
       // إشعار اقتراب الصلاة.
       if (!settings.approachNotificationsEnabled) {
@@ -485,7 +655,6 @@ class NotificationService {
               Duration(minutes: intervalMinutes * i),
             );
 
-            // لا نرسل التذكير بعد منتصف الليل.
             if (scheduledTime.year != date.year ||
                 scheduledTime.month != date.month ||
                 scheduledTime.day != date.day) {
@@ -592,7 +761,8 @@ class NotificationService {
       return payload.startsWith('prayer:') ||
           payload.startsWith('approach:') ||
           payload.startsWith('prophet:') ||
-          payload.startsWith('night_prayer:');
+          payload.startsWith('night_prayer:') ||
+          payload.startsWith('iqama_announcement:');
     }).length;
   }
 
