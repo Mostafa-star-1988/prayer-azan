@@ -19,35 +19,68 @@ workflows:
 
       - name: Configure iOS permissions
         script: |
-          set -e
+          set -euo pipefail
+
+          echo "Checking iOS project..."
+
+          if [ ! -f "ios/Runner/Info.plist" ]; then
+            echo "Generating iOS platform files..."
+
+            flutter create \
+              --platforms=ios \
+              --org com.prayerazan \
+              --project-name islamic_app \
+              .
+          fi
 
           PLIST="ios/Runner/Info.plist"
-          test -f "$PLIST"
+
+          if [ ! -f "$PLIST" ]; then
+            echo "ERROR: Info.plist not found"
+            find ios -maxdepth 3 -type f 2>/dev/null || true
+            exit 1
+          fi
+
+          echo "Validating Info.plist..."
+          plutil -lint "$PLIST"
 
           python3 - <<'PY'
           import plistlib
+          import sys
 
           path = "ios/Runner/Info.plist"
 
-          with open(path, "rb") as f:
-              data = plistlib.load(f)
+          try:
+              with open(path, "rb") as f:
+                  data = plistlib.load(f)
 
-          data["CFBundleDisplayName"] = "PRAYER AZAN"
+              data["CFBundleDisplayName"] = "PRAYER AZAN"
 
-          modes = data.get("UIBackgroundModes", [])
-          if "audio" not in modes:
-              modes.append("audio")
-          data["UIBackgroundModes"] = modes
+              modes = data.get("UIBackgroundModes", [])
 
-          data["NSLocationWhenInUseUsageDescription"] = (
-              "يحتاج التطبيق إلى موقعك لحساب مواقيت الصلاة واتجاه القبلة."
-          )
+              if not isinstance(modes, list):
+                  modes = []
 
-          with open(path, "wb") as f:
-              plistlib.dump(data, f)
+              if "audio" not in modes:
+                  modes.append("audio")
 
-          print("iOS configuration completed")
+              data["UIBackgroundModes"] = modes
+
+              data["NSLocationWhenInUseUsageDescription"] = (
+                  "يحتاج التطبيق إلى موقعك لحساب مواقيت الصلاة واتجاه القبلة."
+              )
+
+              with open(path, "wb") as f:
+                  plistlib.dump(data, f)
+
+              print("iOS configuration completed successfully")
+
+          except Exception as error:
+              print(f"ERROR configuring Info.plist: {error}")
+              sys.exit(1)
           PY
+
+          plutil -lint "$PLIST"
 
       - name: Get Flutter packages
         script: |
@@ -57,7 +90,9 @@ workflows:
       - name: Prepare Flutter iOS files
         script: |
           set -e
+
           flutter build ios --config-only --release --no-codesign
+
           cd ios
           pod install
           cd ..
@@ -80,17 +115,21 @@ workflows:
 
           APP_PATH="build/ios/DerivedData/Build/Products/Release-iphoneos/Runner.app"
 
-          test -d "$APP_PATH"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "ERROR: Runner.app was not generated"
+            exit 1
+          fi
 
           mkdir -p build/ios/iphoneos
           rm -rf build/ios/iphoneos/Runner.app
+
           cp -R "$APP_PATH" build/ios/iphoneos/Runner.app
 
           echo "Unsigned iPhone app built successfully"
 
       - name: Add Iqama Announcement Notification Sounds
         script: |
-          set -e
+          set -euo pipefail
 
           APP_PATH="build/ios/iphoneos/Runner.app"
           AUDIO_PATH="assets/audio"
@@ -102,41 +141,49 @@ workflows:
             INPUT="$1"
             OUTPUT="$2"
 
-            test -s "$AUDIO_PATH/$INPUT"
+            SOURCE="$AUDIO_PATH/$INPUT"
+            DESTINATION="$APP_PATH/$OUTPUT"
+
+            if [ ! -s "$SOURCE" ]; then
+              echo "ERROR: Missing audio file: $SOURCE"
+              exit 1
+            fi
 
             afconvert \
               -f caff \
               -d LEI16 \
               -r 44100 \
-              "$AUDIO_PATH/$INPUT" \
-              "$APP_PATH/$OUTPUT"
+              "$SOURCE" \
+              "$DESTINATION"
 
-            test -s "$APP_PATH/$OUTPUT"
+            if [ ! -s "$DESTINATION" ]; then
+              echo "ERROR: Conversion failed: $OUTPUT"
+              exit 1
+            fi
 
-            echo "Checking $OUTPUT"
-            afinfo "$APP_PATH/$OUTPUT"
-
-            DURATION=$(afinfo "$APP_PATH/$OUTPUT" | \
+            DURATION=$(afinfo "$DESTINATION" | \
               awk -F': ' '/estimated duration/ {print $2; exit}' | \
               awk '{print $1}')
 
             if [ -z "$DURATION" ]; then
-              echo "Could not determine duration of $OUTPUT"
+              echo "ERROR: Cannot read duration: $OUTPUT"
               exit 1
             fi
 
             awk -v duration="$DURATION" \
               'BEGIN { if (duration > 30) exit 1 }' || {
-                echo "ERROR: $OUTPUT exceeds the 30-second iOS limit"
+                echo "ERROR: $OUTPUT exceeds 30 seconds"
                 exit 1
               }
+
+            echo "Verified $OUTPUT: $DURATION seconds"
           }
 
           convert_sound "Timesalla.mp3" "Timesalla.caf"
           convert_sound "Timesalla1.mp3" "Timesalla1.caf"
           convert_sound "Timesalla2.mp3" "Timesalla2.caf"
 
-          echo "All iOS notification sounds are ready"
+          echo "All notification sounds converted successfully"
 
       - name: Verify iOS notification sounds
         script: |
@@ -149,7 +196,11 @@ workflows:
             Timesalla1.caf \
             Timesalla2.caf
           do
-            test -s "$APP_PATH/$SOUND"
+            if [ ! -s "$APP_PATH/$SOUND" ]; then
+              echo "ERROR: Missing notification sound: $SOUND"
+              exit 1
+            fi
+
             echo "Verified: $SOUND"
           done
 
@@ -160,14 +211,18 @@ workflows:
           cd build/ios/iphoneos
 
           rm -rf Payload PRAYER-AZAN.ipa
+
           mkdir Payload
           cp -R Runner.app Payload/
 
           zip -qry PRAYER-AZAN.ipa Payload
 
-          test -s PRAYER-AZAN.ipa
+          if [ ! -s PRAYER-AZAN.ipa ]; then
+            echo "ERROR: IPA packaging failed"
+            exit 1
+          fi
 
-          echo "IPA package created successfully"
+          echo "PRAYER AZAN IPA created successfully"
           ls -lh PRAYER-AZAN.ipa
 
     artifacts:
