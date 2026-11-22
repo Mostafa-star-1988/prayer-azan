@@ -46,7 +46,7 @@ workflows:
           with open(path, "wb") as f:
               plistlib.dump(data, f)
 
-          print("iOS permissions configured successfully")
+          print("iOS configuration completed")
           PY
 
       - name: Get Flutter packages
@@ -98,47 +98,60 @@ workflows:
           test -d "$APP_PATH"
           test -d "$AUDIO_PATH"
 
-          echo "Preparing Iqama announcement sounds..."
+          convert_sound() {
+            INPUT="$1"
+            OUTPUT="$2"
 
-          test -f "$AUDIO_PATH/Timesalla.mp3"
-          test -f "$AUDIO_PATH/Timesalla1.mp3"
-          test -f "$AUDIO_PATH/Timesalla2.mp3"
+            test -s "$AUDIO_PATH/$INPUT"
 
-          afconvert \
-            -f caff \
-            -d LEI16 \
-            -r 44100 \
-            "$AUDIO_PATH/Timesalla.mp3" \
-            "$APP_PATH/Timesalla.caf"
+            afconvert \
+              -f caff \
+              -d LEI16 \
+              -r 44100 \
+              "$AUDIO_PATH/$INPUT" \
+              "$APP_PATH/$OUTPUT"
 
-          afconvert \
-            -f caff \
-            -d LEI16 \
-            -r 44100 \
-            "$AUDIO_PATH/Timesalla1.mp3" \
-            "$APP_PATH/Timesalla1.caf"
+            test -s "$APP_PATH/$OUTPUT"
 
-          afconvert \
-            -f caff \
-            -d LEI16 \
-            -r 44100 \
-            "$AUDIO_PATH/Timesalla2.mp3" \
-            "$APP_PATH/Timesalla2.caf"
+            echo "Checking $OUTPUT"
+            afinfo "$APP_PATH/$OUTPUT"
 
-          test -s "$APP_PATH/Timesalla.caf"
-          test -s "$APP_PATH/Timesalla1.caf"
-          test -s "$APP_PATH/Timesalla2.caf"
+            DURATION=$(afinfo "$APP_PATH/$OUTPUT" | \
+              awk -F': ' '/estimated duration/ {print $2; exit}' | \
+              awk '{print $1}')
 
-          echo "Generated notification sound files:"
-          ls -lh \
-            "$APP_PATH/Timesalla.caf" \
-            "$APP_PATH/Timesalla1.caf" \
-            "$APP_PATH/Timesalla2.caf"
+            if [ -z "$DURATION" ]; then
+              echo "Could not determine duration of $OUTPUT"
+              exit 1
+            fi
 
-          echo "Checking generated audio formats..."
-          afinfo "$APP_PATH/Timesalla.caf"
-          afinfo "$APP_PATH/Timesalla1.caf"
-          afinfo "$APP_PATH/Timesalla2.caf"
+            awk -v duration="$DURATION" \
+              'BEGIN { if (duration > 30) exit 1 }' || {
+                echo "ERROR: $OUTPUT exceeds the 30-second iOS limit"
+                exit 1
+              }
+          }
+
+          convert_sound "Timesalla.mp3" "Timesalla.caf"
+          convert_sound "Timesalla1.mp3" "Timesalla1.caf"
+          convert_sound "Timesalla2.mp3" "Timesalla2.caf"
+
+          echo "All iOS notification sounds are ready"
+
+      - name: Verify iOS notification sounds
+        script: |
+          set -e
+
+          APP_PATH="build/ios/iphoneos/Runner.app"
+
+          for SOUND in \
+            Timesalla.caf \
+            Timesalla1.caf \
+            Timesalla2.caf
+          do
+            test -s "$APP_PATH/$SOUND"
+            echo "Verified: $SOUND"
+          done
 
       - name: Package unsigned IPA
         script: |
@@ -153,6 +166,8 @@ workflows:
           zip -qry PRAYER-AZAN.ipa Payload
 
           test -s PRAYER-AZAN.ipa
+
+          echo "IPA package created successfully"
           ls -lh PRAYER-AZAN.ipa
 
     artifacts:
