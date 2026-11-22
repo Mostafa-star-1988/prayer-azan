@@ -571,46 +571,43 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  bool _settingsChanged(
-    PrayerSettings oldSettings,
-    PrayerSettings newSettings,
-  ) {
-    return oldSettings.latitude != newSettings.latitude ||
-        oldSettings.longitude != newSettings.longitude ||
-        oldSettings.cityName != newSettings.cityName ||
-        oldSettings.countryName != newSettings.countryName ||
-        oldSettings.calculationMethod !=
-            newSettings.calculationMethod ||
-        oldSettings.madhab != newSettings.madhab ||
-        oldSettings.approachNotificationsEnabled !=
-            newSettings.approachNotificationsEnabled ||
-        oldSettings.approachMinutes !=
-            newSettings.approachMinutes ||
-        oldSettings.approachSound != newSettings.approachSound ||
-        oldSettings.automaticIqamaEnabled !=
-            newSettings.automaticIqamaEnabled ||
-        oldSettings.iqamaDelayMinutes !=
-            newSettings.iqamaDelayMinutes ||
-        oldSettings.automaticIqamaEnabled !=
-    newSettings.automaticIqamaEnabled
+ bool _settingsChanged(
+  PrayerSettings oldSettings,
+  PrayerSettings newSettings,
+) {
+  return oldSettings.latitude != newSettings.latitude ||
+      oldSettings.longitude != newSettings.longitude ||
+      oldSettings.cityName != newSettings.cityName ||
+      oldSettings.countryName != newSettings.countryName ||
+      oldSettings.calculationMethod !=
+          newSettings.calculationMethod ||
+      oldSettings.madhab != newSettings.madhab ||
+      oldSettings.approachNotificationsEnabled !=
+          newSettings.approachNotificationsEnabled ||
+      oldSettings.approachMinutes !=
+          newSettings.approachMinutes ||
+      oldSettings.approachSound != newSettings.approachSound ||
+      oldSettings.automaticIqamaEnabled !=
+          newSettings.automaticIqamaEnabled ||
+      oldSettings.iqamaDelayMinutes !=
+          newSettings.iqamaDelayMinutes ||
       oldSettings.iqamaAnnouncementSoundPath !=
-            newSettings.iqamaAnnouncementSoundPath ||
-        oldSettings.iqamaAnnouncementMinutesBefore !=
-            newSettings.iqamaAnnouncementMinutesBefore ||
-        oldSettings.prophetReminderEnabled !=
-            newSettings.prophetReminderEnabled ||
-        oldSettings.prophetReminderTimes.toString() !=
-            newSettings.prophetReminderTimes.toString() ||
-        oldSettings.prophetReminderStartTime !=
-            newSettings.prophetReminderStartTime ||
-        oldSettings.prophetReminderIntervalMinutes !=
-            newSettings.prophetReminderIntervalMinutes ||
-        oldSettings.nightPrayerReminderEnabled !=
-            newSettings.nightPrayerReminderEnabled ||
-        oldSettings.nightPrayerReminderTime !=
-            newSettings.nightPrayerReminderTime;
-  }
-
+          newSettings.iqamaAnnouncementSoundPath ||
+      oldSettings.iqamaAnnouncementMinutesBefore !=
+          newSettings.iqamaAnnouncementMinutesBefore ||
+      oldSettings.prophetReminderEnabled !=
+          newSettings.prophetReminderEnabled ||
+      oldSettings.prophetReminderTimes.toString() !=
+          newSettings.prophetReminderTimes.toString() ||
+      oldSettings.prophetReminderStartTime !=
+          newSettings.prophetReminderStartTime ||
+      oldSettings.prophetReminderIntervalMinutes !=
+          newSettings.prophetReminderIntervalMinutes ||
+      oldSettings.nightPrayerReminderEnabled !=
+          newSettings.nightPrayerReminderEnabled ||
+      oldSettings.nightPrayerReminderTime !=
+          newSettings.nightPrayerReminderTime;
+}
   // =========================================================
   // COUNTDOWN TIMER
   // =========================================================
