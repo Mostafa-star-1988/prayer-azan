@@ -135,24 +135,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
     bool duaSaved = false;
 
     try {
+      // حفظ إعدادات التطبيق
       await _settingsService.saveSettings(_settings);
       settingsSaved = true;
 
+      // حفظ إعداد دعاء الشيخ الشعراوي
       await PrayerAudioScheduler.instance.setPostAdhanDua(
         enabled: _postAdhanDuaEnabled,
         assetPath: _duaAssetPath,
       );
       duaSaved = true;
 
-      await _notificationService.requestPermissions();
+      // طلب صلاحيات الإشعارات
+      final notificationsAllowed =
+          await _notificationService.requestPermissions();
 
+      // تحديث جدول الإشعارات
       await _notificationService.schedulePrayerNotifications(
         settings: _settings,
       );
 
       if (!mounted) return;
 
-      _showMessage('تم حفظ الإعدادات وتحديث التنبيهات');
+      if (notificationsAllowed) {
+        _showMessage('تم حفظ الإعدادات وتحديث التنبيهات');
+      } else {
+        _showMessage(
+          'تم حفظ الإعدادات، لكن إذن الإشعارات غير متاح. '
+          'يمكنك تفعيله من إعدادات iPhone.',
+        );
+      }
+
       Navigator.of(context).pop(true);
     } catch (error) {
       debugPrint('Settings saving error: $error');
@@ -1546,16 +1559,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
         body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 25),
           children: [
-            // LOCATION
-
             _sectionTitle(
               'الموقع ومواقيت الصلاة',
               Icons.location_on_outlined,
             ),
 
             _buildLocationSection(),
-
-            // ADHAN
 
             _sectionTitle(
               'الأذان والتنبيهات',
@@ -1568,8 +1577,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
             _buildApproachSettings(),
 
-            // IQAMA
-
             _sectionTitle(
               'الإقامة والصوتيات',
               Icons.mosque_outlined,
@@ -1580,8 +1587,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 12),
 
             _buildIqamaAnnouncementSettings(),
-
-            // REMINDERS
 
             _sectionTitle(
               'الأذكار والتذكيرات',
@@ -1594,8 +1599,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
             _buildNightPrayerSettings(),
 
-            // ABOUT
-
             _sectionTitle(
               'حول التطبيق',
               Icons.info_outline,
@@ -1604,8 +1607,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
             _buildAboutSection(),
 
             const SizedBox(height: 28),
-
-            // SAVE BUTTON
 
             SizedBox(
               width: double.infinity,
