@@ -2,6 +2,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
@@ -32,6 +33,18 @@ class NotificationService {
   static const int _prophetReminderIdBase = 3000000;
   static const int _nightPrayerReminderIdBase = 4000000;
   static const int _iqamaAnnouncementIdBase = 5000000;
+  static const int _postAdhanDuaNotificationIdBase = 6000000;
+
+  static const int _postAdhanDuaDelayMinutes = 4;
+
+  static const String _postAdhanDuaEnabledKey =
+      'post_adhan_dua_enabled';
+
+  static const String _postAdhanDuaAndroidChannelId =
+      'post_adhan_dua_30s_v1';
+
+  static const String _postAdhanDuaIosSoundName =
+      'dua_shaarawy_30s.caf';
 
   static const int _daysToSchedule = 2;
   static const int _maxProphetRemindersPerDay = 10;
@@ -232,11 +245,17 @@ class NotificationService {
 
     await _cancelPrayerNotifications();
 
+    final preferences = await SharedPreferences.getInstance();
+
+    final postAdhanDuaEnabled =
+        preferences.getBool(_postAdhanDuaEnabledKey) ?? false;
+
     for (final day in scheduledDays) {
       await _scheduleDay(
         prayers: day.prayers,
         date: day.date,
         settings: settings,
+        postAdhanDuaEnabled: postAdhanDuaEnabled,
       );
     }
 
@@ -331,7 +350,8 @@ class NotificationService {
           payload.startsWith('approach:') ||
           payload.startsWith('prophet:') ||
           payload.startsWith('night_prayer:') ||
-          payload.startsWith('iqama_announcement:')) {
+          payload.startsWith('iqama_announcement:') ||
+          payload.startsWith('post_adhan_dua:')) {
         await _notifications.cancel(notification.id);
       }
     }
@@ -350,6 +370,7 @@ class NotificationService {
     bool approach = false,
     bool playSound = true,
     String? iqamaAnnouncementSoundPath,
+    bool postAdhanDua = false,
   }) {
     final bool isIqamaAnnouncement =
         iqamaAnnouncementSoundPath != null;
@@ -357,7 +378,10 @@ class NotificationService {
     final String androidChannelId;
     final String androidChannelName;
 
-    if (isIqamaAnnouncement) {
+    if (postAdhanDua) {
+      androidChannelId = _postAdhanDuaAndroidChannelId;
+      androidChannelName = 'دعاء الشيخ الشعراوي بعد الأذان';
+    } else if (isIqamaAnnouncement) {
       androidChannelId =
           _announcementAndroidChannelId(
         iqamaAnnouncementSoundPath,
@@ -377,7 +401,11 @@ class NotificationService {
 
     AndroidNotificationSound? androidSound;
 
-    if (isIqamaAnnouncement && playSound) {
+    if (postAdhanDua && playSound) {
+      androidSound = const RawResourceAndroidNotificationSound(
+        'dua_shaarawy_30s',
+      );
+    } else if (isIqamaAnnouncement && playSound) {
       androidSound = RawResourceAndroidNotificationSound(
         _announcementSoundName(
           iqamaAnnouncementSoundPath,
@@ -388,11 +416,13 @@ class NotificationService {
     final androidDetails = AndroidNotificationDetails(
       androidChannelId,
       androidChannelName,
-      channelDescription: isIqamaAnnouncement
-          ? 'تنبيه صوتي قبل موعد إقامة الصلاة'
-          : approach
-              ? 'تنبيه قبل موعد الصلاة'
-              : 'تنبيهات مواقيت الصلاة والتذكيرات',
+      channelDescription: postAdhanDua
+          ? 'تشغيل دعاء الشيخ الشعراوي بعد الأذان'
+          : isIqamaAnnouncement
+              ? 'تنبيه صوتي قبل موعد إقامة الصلاة'
+              : approach
+                  ? 'تنبيه قبل موعد الصلاة'
+                  : 'تنبيهات مواقيت الصلاة والتذكيرات',
       importance: Importance.max,
       priority: Priority.high,
       playSound: playSound,
@@ -401,7 +431,9 @@ class NotificationService {
 
     final String? iosSound;
 
-    if (isIqamaAnnouncement && playSound) {
+    if (postAdhanDua && playSound) {
+      iosSound = _postAdhanDuaIosSoundName;
+    } else if (isIqamaAnnouncement && playSound) {
       iosSound = _announcementIosSoundName(
         iqamaAnnouncementSoundPath,
       );
@@ -423,6 +455,47 @@ class NotificationService {
   }
 
   // =========================================================
+  // SCHEDULE POST-ADHAN DUA
+  // =========================================================
+
+  Future<void> _schedulePostAdhanDua({
+    required DateTime prayerTime,
+    required DateTime date,
+    required String prayerName,
+    required int prayerIndex,
+  }) async {
+    final scheduledPrayerTime = tz.TZDateTime.from(
+      prayerTime,
+      tz.local,
+    );
+
+    // يبدأ الدعاء بعد أربع دقائق من موعد الأذان.
+    final duaTime = scheduledPrayerTime.add(
+      const Duration(minutes: _postAdhanDuaDelayMinutes),
+    );
+
+    if (!duaTime.isAfter(tz.TZDateTime.now(tz.local))) return;
+
+    final notificationId =
+        _postAdhanDuaNotificationIdBase +
+        _dateNumber(date) * 10 +
+        prayerIndex;
+
+    await _notifications.zonedSchedule(
+      notificationId,
+      'دعاء الشيخ الشعراوي',
+      'اللهم تقبل صلاتنا ودعاءنا',
+      duaTime,
+      _notificationDetails(postAdhanDua: true),
+      androidScheduleMode:
+          AndroidScheduleMode.inexactAllowWhileIdle,
+      uiLocalNotificationDateInterpretation:
+          UILocalNotificationDateInterpretation.absoluteTime,
+      payload: 'post_adhan_dua:${_dateKey(date)}:$prayerName',
+    );
+  }
+
+  // =========================================================
   // SCHEDULE IQAMA ANNOUNCEMENT
   // =========================================================
 
@@ -434,7 +507,6 @@ class NotificationService {
     required PrayerSettings settings,
     required bool isFriday,
   }) async {
-    // المفتاح الموحد لحساب الإقامة وتنبيه قد قامت الصلاة.
     if (!settings.automaticIqamaEnabled) return;
 
     final int iqamaDelayMinutes =
@@ -462,12 +534,10 @@ class NotificationService {
       tz.local,
     );
 
-    // موعد الإقامة التقديري.
     final iqamaTime = scheduledPrayerTime.add(
       Duration(minutes: iqamaDelayMinutes),
     );
 
-    // موعد التنبيه قبل الإقامة.
     final announcementTime = iqamaTime.subtract(
       Duration(minutes: minutesBefore),
     );
@@ -511,6 +581,7 @@ class NotificationService {
     required Map<String, DateTime> prayers,
     required DateTime date,
     required PrayerSettings settings,
+    required bool postAdhanDuaEnabled,
   }) async {
     final now = tz.TZDateTime.now(tz.local);
 
@@ -555,6 +626,16 @@ class NotificationService {
           uiLocalNotificationDateInterpretation:
               UILocalNotificationDateInterpretation.absoluteTime,
           payload: 'prayer:$dateKey:$prayerName',
+        );
+      }
+
+      // دعاء الشيخ الشعراوي بعد الأذان.
+      if (postAdhanDuaEnabled) {
+        await _schedulePostAdhanDua(
+          prayerTime: prayerTime,
+          date: date,
+          prayerName: prayerName,
+          prayerIndex: i,
         );
       }
 
@@ -628,9 +709,7 @@ class NotificationService {
       final dateNumber = _dateNumber(date);
       final dateKey = _dateKey(date);
 
-      // -----------------------------------------------------
       // SALAT ALAN NABI REMINDERS
-      // -----------------------------------------------------
 
       if (settings.prophetReminderEnabled) {
         final startTime = _createScheduledTime(
@@ -683,9 +762,7 @@ class NotificationService {
         }
       }
 
-      // -----------------------------------------------------
       // NIGHT PRAYER REMINDER
-      // -----------------------------------------------------
 
       if (settings.nightPrayerReminderEnabled) {
         final nightTime = _createScheduledTime(
@@ -758,7 +835,8 @@ class NotificationService {
           payload.startsWith('approach:') ||
           payload.startsWith('prophet:') ||
           payload.startsWith('night_prayer:') ||
-          payload.startsWith('iqama_announcement:');
+          payload.startsWith('iqama_announcement:') ||
+          payload.startsWith('post_adhan_dua:');
     }).length;
   }
 
