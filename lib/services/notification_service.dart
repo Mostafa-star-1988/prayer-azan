@@ -27,23 +27,73 @@ class NotificationService {
     'العشاء',
   ];
 
-  static const List<String> _adhanAssets = [
-    'adhan_mohamed_refaat1',
-    'adhan_mohamed_refaat2',
-    'adhan_Abed_Albase',
-    'adhan_Ahmad_Nuyne3',
-    'adhan_Al_fajer_Malek_chebae',
-    'adhan_Ghazi_A_Sa_adoni',
-    'adhan_Hamad_Deghreri',
-    'adhan_Hamdan_Almalki',
-    'adhan_Ibrahim_Al_Arkani',
-    'adhan_Majed_Al_hamathani',
-    'adhan_Makkah',
-    'adhan_Mansoor_Az_Zahrani',
-    'adhan_Mishary_Alafasi',
-    'adhan_Mohammad_Almenshawy',
-    'adhan_Nasser_Alqatami',
-    'adhan_Suhaib_Khatba',
+  // أسماء أصوات المؤذنين:
+  // ترتيبها يجب أن يطابق ترتيب قائمة المؤذنين في HomeScreen.
+  static const List<_AdhanSound> _adhanSounds = [
+    _AdhanSound(
+      android: 'adhan_mohamed_refaat1',
+      ios: 'adhan_mohamed_refaat1.caf',
+    ),
+    _AdhanSound(
+      android: 'adhan_mohamed_refaat2',
+      ios: 'adhan_mohamed_refaat2.caf',
+    ),
+    _AdhanSound(
+      android: 'adhan_abed_albase',
+      ios: 'adhan_Abed_Albase.caf',
+    ),
+    _AdhanSound(
+      android: 'adhan_ahmad_nuyne3',
+      ios: 'adhan_Ahmad_Nuyne3.caf',
+    ),
+    _AdhanSound(
+      android: 'adhan_al_fajer_malek_chebae',
+      ios: 'adhan_Al_fajer_Malek_chebae.caf',
+    ),
+    _AdhanSound(
+      android: 'adhan_ghazi_a_sa_adoni',
+      ios: 'adhan_Ghazi_A_Sa_adoni.caf',
+    ),
+    _AdhanSound(
+      android: 'adhan_hamad_deghreri',
+      ios: 'adhan_Hamad_Deghreri.caf',
+    ),
+    _AdhanSound(
+      android: 'adhan_hamdan_almalki',
+      ios: 'adhan_Hamdan_Almalki.caf',
+    ),
+    _AdhanSound(
+      android: 'adhan_ibrahim_al_arkani',
+      ios: 'adhan_Ibrahim_Al_Arkani.caf',
+    ),
+    _AdhanSound(
+      android: 'adhan_majed_al_hamathani',
+      ios: 'adhan_Majed_Al_hamathani.caf',
+    ),
+    _AdhanSound(
+      android: 'adhan_makkah',
+      ios: 'adhan_Makkah.caf',
+    ),
+    _AdhanSound(
+      android: 'adhan_mansoor_az_zahrani',
+      ios: 'adhan_Mansoor_Az_Zahrani.caf',
+    ),
+    _AdhanSound(
+      android: 'adhan_mishary_alafasi',
+      ios: 'adhan_Mishary_Alafasi.caf',
+    ),
+    _AdhanSound(
+      android: 'adhan_mohammad_almenshawy',
+      ios: 'adhan_Mohammad_Almenshawy.caf',
+    ),
+    _AdhanSound(
+      android: 'adhan_nasser_alqatami',
+      ios: 'adhan_Nasser_Alqatami.caf',
+    ),
+    _AdhanSound(
+      android: 'adhan_suhaib_khatba',
+      ios: 'adhan_Suhaib_Khatba.caf',
+    ),
   ];
 
   static const String _adhanVoicePreferenceKey =
@@ -52,17 +102,13 @@ class NotificationService {
   static const String _postAdhanDuaEnabledKey =
       'post_adhan_dua_enabled';
 
-  static const String _prophetSoundAndroid =
-      'allahmsally';
+  static const String _prophetSoundAndroid = 'allahmsally';
+  static const String _prophetSoundIos = 'Allahmsally.caf';
 
-  static const String _prophetSoundIos =
-      'Allahmsally.caf';
+  static const String _duaSoundAndroid = 'dua_shaarawy_30s';
+  static const String _duaSoundIos = 'dua_shaarawy_30s.caf';
 
-  static const String _duaSoundAndroid =
-      'dua_shaarawy_30s';
-
-  static const String _duaSoundIos =
-      'dua_shaarawy_30s.caf';
+  static const String _baseChannelId = 'prayer_notifications_v3';
 
   static const int _notificationIdBase = 1000;
   static const int _approachNotificationIdBase = 2000000;
@@ -73,12 +119,13 @@ class NotificationService {
 
   static const int _postAdhanDuaDelayMinutes = 4;
 
-  static const int _daysToSchedule = 2;
-  static const int _maxProphetRemindersPerDay = 10;
+  // يوم واحد فقط في كل مرة لتقليل إشعارات iOS المعلقة.
+  static const int _daysToSchedule = 1;
+
+  // نحدد عدد تذكيرات الصلاة على النبي خلال اليوم.
+  static const int _maxProphetRemindersPerDay = 6;
 
   static const String _channelName = 'إشعارات الصلاة';
-
-  static const String _baseChannelId = 'prayer_notifications_v2';
 
   Future<void> initialize() async {
     if (_initialized) return;
@@ -125,6 +172,7 @@ class NotificationService {
     );
 
     await _notifications.initialize(settings);
+
     _initialized = true;
   }
 
@@ -199,15 +247,11 @@ class NotificationService {
     final index =
         preferences.getInt(_adhanVoicePreferenceKey) ?? 0;
 
-    return index.clamp(0, _adhanAssets.length - 1).toInt();
+    return index.clamp(0, _adhanSounds.length - 1).toInt();
   }
 
   String _adhanAndroidChannelId(int index) {
-    return '$_baseChannelId\_$index';
-  }
-
-  String _adhanIosSoundName(int index) {
-    return '${_adhanAssets[index]}.caf';
+    return '${_baseChannelId}_adhan_$index';
   }
 
   String _announcementSoundName(String assetPath) {
@@ -252,25 +296,17 @@ class NotificationService {
     PrayerSettings settings,
   ) async {
     final now = DateTime.now();
-    final scheduledDays = <_ScheduledPrayerDay>[];
 
-    for (int day = 0; day < _daysToSchedule; day++) {
-      final date = DateTime(
-        now.year,
-        now.month,
-        now.day + day,
-      );
+    final date = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    );
 
-      scheduledDays.add(
-        _ScheduledPrayerDay(
-          date: date,
-          prayers: _prayerService.getPrayerSchedule(
-            settings: settings,
-            date: date,
-          ),
-        ),
-      );
-    }
+    final prayers = _prayerService.getPrayerSchedule(
+      settings: settings,
+      date: date,
+    );
 
     await _cancelPrayerNotifications();
 
@@ -281,15 +317,13 @@ class NotificationService {
 
     final voiceIndex = await _getAdhanVoiceIndex();
 
-    for (final day in scheduledDays) {
-      await _scheduleDay(
-        prayers: day.prayers,
-        date: day.date,
-        settings: settings,
-        postAdhanDuaEnabled: duaEnabled,
-        adhanVoiceIndex: voiceIndex,
-      );
-    }
+    await _scheduleDay(
+      prayers: prayers,
+      date: date,
+      settings: settings,
+      postAdhanDuaEnabled: duaEnabled,
+      adhanVoiceIndex: voiceIndex,
+    );
 
     await _schedulePersonalReminders(settings);
   }
@@ -364,7 +398,7 @@ class NotificationService {
     String? iosSound;
 
     if (postAdhanDua) {
-      channelId = 'post_adhan_dua_30s_v2';
+      channelId = 'post_adhan_dua_30s_v3';
       channelName = 'دعاء الشيخ الشعراوي';
       channelDescription = 'دعاء بعد الأذان';
 
@@ -376,7 +410,7 @@ class NotificationService {
         iosSound = _duaSoundIos;
       }
     } else if (prophetReminder) {
-      channelId = 'prophet_reminder_audio_v2';
+      channelId = 'prophet_reminder_audio_v3';
       channelName = 'الصلاة على النبي ﷺ';
       channelDescription = 'تذكير بالصلاة والسلام على النبي';
 
@@ -391,7 +425,7 @@ class NotificationService {
       final soundName =
           _announcementSoundName(iqamaAnnouncementSoundPath);
 
-      channelId = 'iqama_announcement_${soundName}_v2';
+      channelId = 'iqama_announcement_${soundName}_v3';
       channelName = 'تنبيه قد قامت الصلاة';
       channelDescription = 'تنبيه صوتي قبل الإقامة';
 
@@ -402,25 +436,29 @@ class NotificationService {
             _announcementIosSoundName(iqamaAnnouncementSoundPath);
       }
     } else if (adhanVoiceIndex != null) {
-      channelId = _adhanAndroidChannelId(adhanVoiceIndex);
+      final safeIndex =
+          adhanVoiceIndex.clamp(0, _adhanSounds.length - 1);
+
+      final sound = _adhanSounds[safeIndex];
+
+      channelId = _adhanAndroidChannelId(safeIndex);
       channelName = 'الأذان';
       channelDescription = 'صوت المؤذن المختار';
 
       if (playSound) {
         androidSound =
-            RawResourceAndroidNotificationSound(
-          _adhanAssets[adhanVoiceIndex],
-        );
-        iosSound = _adhanIosSoundName(adhanVoiceIndex);
+            RawResourceAndroidNotificationSound(sound.android);
+        iosSound = sound.ios;
       }
     } else if (approach) {
       channelId = playSound
-          ? 'prayer_approach_sound_v2'
-          : 'prayer_approach_silent_v2';
+          ? 'prayer_approach_sound_v3'
+          : 'prayer_approach_silent_v3';
+
       channelName = 'تنبيهات اقتراب الصلاة';
       channelDescription = 'تنبيه قبل موعد الصلاة';
     } else {
-      channelId = 'general_prayer_notifications_v2';
+      channelId = 'general_prayer_notifications_v3';
       channelName = _channelName;
       channelDescription = 'تنبيهات مواقيت الصلاة';
     }
@@ -805,6 +843,16 @@ class NotificationService {
     await _ensureInitialized();
     await _notifications.cancelAll();
   }
+}
+
+class _AdhanSound {
+  final String android;
+  final String ios;
+
+  const _AdhanSound({
+    required this.android,
+    required this.ios,
+  });
 }
 
 class _ScheduledPrayerDay {
