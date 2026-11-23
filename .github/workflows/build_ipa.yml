@@ -42,6 +42,24 @@ jobs:
             /usr/libexec/PlistBuddy -c "Add :NSLocationWhenInUseUsageDescription string 'يحتاج التطبيق إلى موقعك لحساب مواقيت الصلاة وتحديد اتجاه القبلة.'" "$PLIST"
           fi
 
+      - name: Install FFmpeg
+        run: |
+          brew install ffmpeg
+
+      - name: Prepare Sheikh Shaarawy notification sound
+        run: |
+          set -e
+
+          SOURCE="assets/audio/dua_shaarawy.mp3"
+          test -s "$SOURCE"
+
+          # Android notification sound: keep a separate 30-second MP3.
+          mkdir -p android/app/src/main/res/raw
+          ffmpeg -y -i "$SOURCE" -t 30 -vn -ac 1 -ar 44100 -codec:a libmp3lame -b:a 128k \
+            android/app/src/main/res/raw/dua_shaarawy_30s.mp3
+
+          test -s android/app/src/main/res/raw/dua_shaarawy_30s.mp3
+
       - name: Install CocoaPods
         run: |
           cd ios
@@ -53,6 +71,21 @@ jobs:
           flutter build ios --release --no-codesign
           echo "Checking generated app:"
           find build/ios -name "Runner.app" -type d
+
+      - name: Add iOS custom notification sound
+        run: |
+          set -e
+
+          APP_PATH="build/ios/iphoneos/Runner.app"
+          test -d "$APP_PATH"
+
+          # iOS custom notification sounds must be in the app bundle
+          # and no longer than 30 seconds.
+          ffmpeg -y -i "assets/audio/dua_shaarawy.mp3" -t 30 -vn -ac 1 -ar 44100 -codec:a pcm_s16le \
+            "$APP_PATH/dua_shaarawy_30s.caf"
+
+          test -s "$APP_PATH/dua_shaarawy_30s.caf"
+          ls -lh "$APP_PATH/dua_shaarawy_30s.caf"
 
       
       - name: Create IPA
