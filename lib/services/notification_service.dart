@@ -27,8 +27,6 @@ class NotificationService {
     'العشاء',
   ];
 
-  // أسماء أصوات المؤذنين:
-  // ترتيبها يجب أن يطابق ترتيب قائمة المؤذنين في HomeScreen.
   static const List<_AdhanSound> _adhanSounds = [
     _AdhanSound(
       android: 'adhan_mohamed_refaat1',
@@ -119,10 +117,7 @@ class NotificationService {
 
   static const int _postAdhanDuaDelayMinutes = 4;
 
-  // يوم واحد فقط في كل مرة لتقليل إشعارات iOS المعلقة.
   static const int _daysToSchedule = 1;
-
-  // نحدد عدد تذكيرات الصلاة على النبي خلال اليوم.
   static const int _maxProphetRemindersPerDay = 6;
 
   static const String _channelName = 'إشعارات الصلاة';
@@ -427,7 +422,7 @@ class NotificationService {
 
       channelId = 'iqama_announcement_${soundName}_v3';
       channelName = 'تنبيه قد قامت الصلاة';
-      channelDescription = 'تنبيه صوتي قبل الإقامة';
+      channelDescription = 'تنبيه صوتي عند موعد الإقامة';
 
       if (playSound) {
         androidSound =
@@ -521,6 +516,7 @@ class NotificationService {
     );
   }
 
+  // إشعار الإقامة يُجدول عند وقت الإقامة نفسه، وليس قبله.
   Future<void> _scheduleIqamaAnnouncement({
     required DateTime prayerTime,
     required DateTime date,
@@ -534,10 +530,6 @@ class NotificationService {
     final delay =
         settings.iqamaDelayMinutes.clamp(1, 60).toInt();
 
-    final before = settings.iqamaAnnouncementMinutesBefore
-        .clamp(1, delay)
-        .toInt();
-
     const allowedSounds = [
       'assets/audio/Timesalla.mp3',
       'assets/audio/Timesalla1.mp3',
@@ -550,14 +542,14 @@ class NotificationService {
         ? settings.iqamaAnnouncementSoundPath
         : 'assets/audio/Timesalla.mp3';
 
+    // وقت الإقامة = وقت الصلاة + مدة التأخير المحددة في الإعدادات.
     final iqamaTime = tz.TZDateTime.from(
       prayerTime,
       tz.local,
     ).add(Duration(minutes: delay));
 
-    final announcementTime = iqamaTime.subtract(
-      Duration(minutes: before),
-    );
+    // لا نطرح دقائق التنبيه السابق؛ الإعلان في موعد الإقامة نفسه.
+    final announcementTime = iqamaTime;
 
     if (!announcementTime.isAfter(tz.TZDateTime.now(tz.local))) {
       return;
@@ -572,7 +564,7 @@ class NotificationService {
             ? 'الجمعة'
             : prayerName;
 
-        await _notifications.zonedSchedule(
+    await _notifications.zonedSchedule(
       id,
       'قد قامت الصلاة، قد قامت الصلاة',
       'حان الآن موعد إقامة صلاة $displayName',
