@@ -572,10 +572,10 @@ class NotificationService {
             ? 'الجمعة'
             : prayerName;
 
-    await _notifications.zonedSchedule(
+        await _notifications.zonedSchedule(
       id,
-      'قد قامت الصلاة',
-      'اقترب موعد إقامة صلاة $displayName',
+      'قد قامت الصلاة، قد قامت الصلاة',
+      'حان الآن موعد إقامة صلاة $displayName',
       announcementTime,
       _notificationDetails(
         iqamaAnnouncementSoundPath: selected,
