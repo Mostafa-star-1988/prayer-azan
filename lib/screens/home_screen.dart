@@ -1715,6 +1715,55 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   // =========================================================
+  // COPYRIGHT / DEVELOPER SIGNATURE
+  // =========================================================
+
+  Widget _buildCopyright() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
+      child: Column(
+        children: [
+          Container(
+            width: 45,
+            height: 1,
+            color: _gold,
+          ),
+          const SizedBox(height: 14),
+          const Text(
+            'PRAYER AZAN',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: _purple,
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 2,
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Designed & Developed by Mostafa Mohamed',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: _mutedText,
+              fontSize: 10,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            '© 2026 Mostafa Mohamed. All Rights Reserved.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: _mutedText,
+              fontSize: 9,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // =========================================================
   // MAIN BUILD
   // =========================================================
 
@@ -1746,6 +1795,7 @@ class _HomeScreenState extends State<HomeScreen>
               _buildPrayerTimes(),
               _buildServices(),
               _buildAyahCard(),
+              _buildCopyright(),
               if (_locationMessage != null)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(
