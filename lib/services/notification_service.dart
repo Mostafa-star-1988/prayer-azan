@@ -17,7 +17,6 @@ class NotificationService {
 
   bool _initialized = false;
   Future<void>? _initializing;
-
   Future<void> _scheduleQueue = Future<void>.value();
 
   static const List<String> _prayerNames = [
@@ -28,6 +27,43 @@ class NotificationService {
     'العشاء',
   ];
 
+  static const List<String> _adhanAssets = [
+    'adhan_mohamed_refaat1',
+    'adhan_mohamed_refaat2',
+    'adhan_Abed_Albase',
+    'adhan_Ahmad_Nuyne3',
+    'adhan_Al_fajer_Malek_chebae',
+    'adhan_Ghazi_A_Sa_adoni',
+    'adhan_Hamad_Deghreri',
+    'adhan_Hamdan_Almalki',
+    'adhan_Ibrahim_Al_Arkani',
+    'adhan_Majed_Al_hamathani',
+    'adhan_Makkah',
+    'adhan_Mansoor_Az_Zahrani',
+    'adhan_Mishary_Alafasi',
+    'adhan_Mohammad_Almenshawy',
+    'adhan_Nasser_Alqatami',
+    'adhan_Suhaib_Khatba',
+  ];
+
+  static const String _adhanVoicePreferenceKey =
+      'adhan_voice_index';
+
+  static const String _postAdhanDuaEnabledKey =
+      'post_adhan_dua_enabled';
+
+  static const String _prophetSoundAndroid =
+      'allahmsally';
+
+  static const String _prophetSoundIos =
+      'Allahmsally.caf';
+
+  static const String _duaSoundAndroid =
+      'dua_shaarawy_30s';
+
+  static const String _duaSoundIos =
+      'dua_shaarawy_30s.caf';
+
   static const int _notificationIdBase = 1000;
   static const int _approachNotificationIdBase = 2000000;
   static const int _prophetReminderIdBase = 3000000;
@@ -37,42 +73,29 @@ class NotificationService {
 
   static const int _postAdhanDuaDelayMinutes = 4;
 
-  static const String _postAdhanDuaEnabledKey =
-      'post_adhan_dua_enabled';
-
-  static const String _postAdhanDuaAndroidChannelId =
-      'post_adhan_dua_30s_v1';
-
-  static const String _postAdhanDuaIosSoundName =
-      'dua_shaarawy_30s.caf';
-
   static const int _daysToSchedule = 2;
   static const int _maxProphetRemindersPerDay = 10;
 
-  static const String _channelId = 'prayer_notifications';
   static const String _channelName = 'إشعارات الصلاة';
 
-  // =========================================================
-  // INITIALIZATION
-  // =========================================================
+  static const String _baseChannelId = 'prayer_notifications_v2';
 
   Future<void> initialize() async {
     if (_initialized) return;
 
-    final existingInitialization = _initializing;
-
-    if (existingInitialization != null) {
-      await existingInitialization;
+    final existing = _initializing;
+    if (existing != null) {
+      await existing;
       return;
     }
 
-    final initialization = _initializeInternal();
-    _initializing = initialization;
+    final future = _initializeInternal();
+    _initializing = future;
 
     try {
-      await initialization;
+      await future;
     } finally {
-      if (identical(_initializing, initialization)) {
+      if (identical(_initializing, future)) {
         _initializing = null;
       }
     }
@@ -81,17 +104,10 @@ class NotificationService {
   Future<void> _initializeInternal() async {
     tz_data.initializeTimeZones();
 
-    try {
-      final String timeZoneName =
-          await FlutterTimezone.getLocalTimezone();
+    final timeZoneName =
+        await FlutterTimezone.getLocalTimezone();
 
-      final location = tz.getLocation(timeZoneName);
-      tz.setLocalLocation(location);
-    } catch (error) {
-      throw StateError(
-        'تعذر تحديد المنطقة الزمنية للجهاز: $error',
-      );
-    }
+    tz.setLocalLocation(tz.getLocation(timeZoneName));
 
     const androidSettings = AndroidInitializationSettings(
       '@mipmap/ic_launcher',
@@ -109,7 +125,6 @@ class NotificationService {
     );
 
     await _notifications.initialize(settings);
-
     _initialized = true;
   }
 
@@ -119,10 +134,6 @@ class NotificationService {
     }
   }
 
-  // =========================================================
-  // PERMISSIONS
-  // =========================================================
-
   Future<bool> areNotificationsEnabled() async {
     await _ensureInitialized();
 
@@ -131,14 +142,10 @@ class NotificationService {
           .resolvePlatformSpecificImplementation<
               IOSFlutterLocalNotificationsPlugin>();
 
-      if (ios == null) return false;
+      final permissions = await ios?.checkPermissions();
 
-      final permissions = await ios.checkPermissions();
-
-      if (permissions == null) return false;
-
-      return permissions.isEnabled &&
-          permissions.isAlertEnabled;
+      return permissions?.isEnabled == true &&
+          permissions?.isAlertEnabled == true;
     }
 
     if (defaultTargetPlatform == TargetPlatform.android) {
@@ -146,9 +153,7 @@ class NotificationService {
           .resolvePlatformSpecificImplementation<
               AndroidFlutterLocalNotificationsPlugin>();
 
-      if (android == null) return false;
-
-      return await android.areNotificationsEnabled() ?? false;
+      return await android?.areNotificationsEnabled() ?? false;
     }
 
     return false;
@@ -156,10 +161,6 @@ class NotificationService {
 
   Future<bool> requestPermissions() async {
     await _ensureInitialized();
-
-    final alreadyEnabled = await areNotificationsEnabled();
-
-    if (alreadyEnabled) return true;
 
     if (defaultTargetPlatform == TargetPlatform.iOS) {
       final ios = _notifications
@@ -174,7 +175,7 @@ class NotificationService {
         sound: true,
       );
 
-      return await areNotificationsEnabled();
+      return areNotificationsEnabled();
     }
 
     if (defaultTargetPlatform == TargetPlatform.android) {
@@ -186,15 +187,50 @@ class NotificationService {
 
       await android.requestNotificationsPermission();
 
-      return await areNotificationsEnabled();
+      return areNotificationsEnabled();
     }
 
     return false;
   }
 
-  // =========================================================
-  // SCHEDULING QUEUE
-  // =========================================================
+  Future<int> _getAdhanVoiceIndex() async {
+    final preferences = await SharedPreferences.getInstance();
+
+    final index =
+        preferences.getInt(_adhanVoicePreferenceKey) ?? 0;
+
+    return index.clamp(0, _adhanAssets.length - 1).toInt();
+  }
+
+  String _adhanAndroidChannelId(int index) {
+    return '$_baseChannelId\_$index';
+  }
+
+  String _adhanIosSoundName(int index) {
+    return '${_adhanAssets[index]}.caf';
+  }
+
+  String _announcementSoundName(String assetPath) {
+    switch (assetPath) {
+      case 'assets/audio/Timesalla1.mp3':
+        return 'timesalla1';
+      case 'assets/audio/Timesalla2.mp3':
+        return 'timesalla2';
+      default:
+        return 'timesalla';
+    }
+  }
+
+  String _announcementIosSoundName(String assetPath) {
+    switch (assetPath) {
+      case 'assets/audio/Timesalla1.mp3':
+        return 'Timesalla1.caf';
+      case 'assets/audio/Timesalla2.mp3':
+        return 'Timesalla2.caf';
+      default:
+        return 'Timesalla.caf';
+    }
+  }
 
   Future<void> schedulePrayerNotifications({
     required PrayerSettings settings,
@@ -212,15 +248,10 @@ class NotificationService {
     return operation;
   }
 
-  // =========================================================
-  // REPLACE SCHEDULE
-  // =========================================================
-
   Future<void> _replacePrayerNotifications(
     PrayerSettings settings,
   ) async {
     final now = DateTime.now();
-
     final scheduledDays = <_ScheduledPrayerDay>[];
 
     for (int day = 0; day < _daysToSchedule; day++) {
@@ -230,15 +261,13 @@ class NotificationService {
         now.day + day,
       );
 
-      final prayers = _prayerService.getPrayerSchedule(
-        settings: settings,
-        date: date,
-      );
-
       scheduledDays.add(
         _ScheduledPrayerDay(
           date: date,
-          prayers: prayers,
+          prayers: _prayerService.getPrayerSchedule(
+            settings: settings,
+            date: date,
+          ),
         ),
       );
     }
@@ -247,24 +276,23 @@ class NotificationService {
 
     final preferences = await SharedPreferences.getInstance();
 
-    final postAdhanDuaEnabled =
+    final duaEnabled =
         preferences.getBool(_postAdhanDuaEnabledKey) ?? false;
+
+    final voiceIndex = await _getAdhanVoiceIndex();
 
     for (final day in scheduledDays) {
       await _scheduleDay(
         prayers: day.prayers,
         date: day.date,
         settings: settings,
-        postAdhanDuaEnabled: postAdhanDuaEnabled,
+        postAdhanDuaEnabled: duaEnabled,
+        adhanVoiceIndex: voiceIndex,
       );
     }
 
     await _schedulePersonalReminders(settings);
   }
-
-  // =========================================================
-  // DATE HELPERS
-  // =========================================================
 
   String _dateKey(DateTime date) {
     return '${date.year.toString().padLeft(4, '0')}'
@@ -286,58 +314,15 @@ class NotificationService {
 
     if (match == null) return null;
 
-    final hour = int.parse(match.group(1)!);
-    final minute = int.parse(match.group(2)!);
-
     return tz.TZDateTime(
       tz.local,
       date.year,
       date.month,
       date.day,
-      hour,
-      minute,
+      int.parse(match.group(1)!),
+      int.parse(match.group(2)!),
     );
   }
-
-  // =========================================================
-  // IQAMA ANNOUNCEMENT SOUND
-  // =========================================================
-
-  String _announcementSoundName(String assetPath) {
-    switch (assetPath) {
-      case 'assets/audio/Timesalla1.mp3':
-        return 'timesalla1';
-
-      case 'assets/audio/Timesalla2.mp3':
-        return 'timesalla2';
-
-      case 'assets/audio/Timesalla.mp3':
-      default:
-        return 'timesalla';
-    }
-  }
-
-  String _announcementAndroidChannelId(String assetPath) {
-    return 'iqama_announcement_${_announcementSoundName(assetPath)}';
-  }
-
-  String _announcementIosSoundName(String assetPath) {
-    switch (assetPath) {
-      case 'assets/audio/Timesalla1.mp3':
-        return 'Timesalla1.caf';
-
-      case 'assets/audio/Timesalla2.mp3':
-        return 'Timesalla2.caf';
-
-      case 'assets/audio/Timesalla.mp3':
-      default:
-        return 'Timesalla.caf';
-    }
-  }
-
-  // =========================================================
-  // CANCEL OLD NOTIFICATIONS
-  // =========================================================
 
   Future<void> _cancelPrayerNotifications() async {
     final pending =
@@ -356,90 +341,99 @@ class NotificationService {
       }
     }
 
-    // معرفات قديمة من إصدارات سابقة.
     for (int id = 1; id <= 10; id++) {
       await _notifications.cancel(id);
     }
   }
 
-  // =========================================================
-  // NOTIFICATION DETAILS
-  // =========================================================
-
   NotificationDetails _notificationDetails({
     bool approach = false,
     bool playSound = true,
+    int? adhanVoiceIndex,
+    bool prophetReminder = false,
     String? iqamaAnnouncementSoundPath,
     bool postAdhanDua = false,
   }) {
-    final bool isIqamaAnnouncement =
-        iqamaAnnouncementSoundPath != null;
+    final isIqama = iqamaAnnouncementSoundPath != null;
 
-    final String androidChannelId;
-    final String androidChannelName;
-
-    if (postAdhanDua) {
-      androidChannelId = _postAdhanDuaAndroidChannelId;
-      androidChannelName = 'دعاء الشيخ الشعراوي بعد الأذان';
-    } else if (isIqamaAnnouncement) {
-      androidChannelId =
-          _announcementAndroidChannelId(
-        iqamaAnnouncementSoundPath,
-      );
-
-      androidChannelName = 'تنبيه قد قامت الصلاة';
-    } else if (approach) {
-      androidChannelId = playSound
-          ? 'prayer_approach_sound'
-          : 'prayer_approach_silent';
-
-      androidChannelName = 'تنبيهات اقتراب الصلاة';
-    } else {
-      androidChannelId = _channelId;
-      androidChannelName = _channelName;
-    }
+    String channelId;
+    String channelName;
+    String channelDescription;
 
     AndroidNotificationSound? androidSound;
+    String? iosSound;
 
-    if (postAdhanDua && playSound) {
-      androidSound = const RawResourceAndroidNotificationSound(
-        'dua_shaarawy_30s',
-      );
-    } else if (isIqamaAnnouncement && playSound) {
-      androidSound = RawResourceAndroidNotificationSound(
-        _announcementSoundName(
-          iqamaAnnouncementSoundPath,
-        ),
-      );
+    if (postAdhanDua) {
+      channelId = 'post_adhan_dua_30s_v2';
+      channelName = 'دعاء الشيخ الشعراوي';
+      channelDescription = 'دعاء بعد الأذان';
+
+      if (playSound) {
+        androidSound =
+            const RawResourceAndroidNotificationSound(
+          _duaSoundAndroid,
+        );
+        iosSound = _duaSoundIos;
+      }
+    } else if (prophetReminder) {
+      channelId = 'prophet_reminder_audio_v2';
+      channelName = 'الصلاة على النبي ﷺ';
+      channelDescription = 'تذكير بالصلاة والسلام على النبي';
+
+      if (playSound) {
+        androidSound =
+            const RawResourceAndroidNotificationSound(
+          _prophetSoundAndroid,
+        );
+        iosSound = _prophetSoundIos;
+      }
+    } else if (isIqama) {
+      final soundName =
+          _announcementSoundName(iqamaAnnouncementSoundPath);
+
+      channelId = 'iqama_announcement_${soundName}_v2';
+      channelName = 'تنبيه قد قامت الصلاة';
+      channelDescription = 'تنبيه صوتي قبل الإقامة';
+
+      if (playSound) {
+        androidSound =
+            RawResourceAndroidNotificationSound(soundName);
+        iosSound =
+            _announcementIosSoundName(iqamaAnnouncementSoundPath);
+      }
+    } else if (adhanVoiceIndex != null) {
+      channelId = _adhanAndroidChannelId(adhanVoiceIndex);
+      channelName = 'الأذان';
+      channelDescription = 'صوت المؤذن المختار';
+
+      if (playSound) {
+        androidSound =
+            RawResourceAndroidNotificationSound(
+          _adhanAssets[adhanVoiceIndex],
+        );
+        iosSound = _adhanIosSoundName(adhanVoiceIndex);
+      }
+    } else if (approach) {
+      channelId = playSound
+          ? 'prayer_approach_sound_v2'
+          : 'prayer_approach_silent_v2';
+      channelName = 'تنبيهات اقتراب الصلاة';
+      channelDescription = 'تنبيه قبل موعد الصلاة';
+    } else {
+      channelId = 'general_prayer_notifications_v2';
+      channelName = _channelName;
+      channelDescription = 'تنبيهات مواقيت الصلاة';
     }
 
     final androidDetails = AndroidNotificationDetails(
-      androidChannelId,
-      androidChannelName,
-      channelDescription: postAdhanDua
-          ? 'تشغيل دعاء الشيخ الشعراوي بعد الأذان'
-          : isIqamaAnnouncement
-              ? 'تنبيه صوتي قبل موعد إقامة الصلاة'
-              : approach
-                  ? 'تنبيه قبل موعد الصلاة'
-                  : 'تنبيهات مواقيت الصلاة والتذكيرات',
+      channelId,
+      channelName,
+      channelDescription: channelDescription,
       importance: Importance.max,
       priority: Priority.high,
       playSound: playSound,
       sound: androidSound,
     );
-
-    final String? iosSound;
-
-    if (postAdhanDua && playSound) {
-      iosSound = _postAdhanDuaIosSoundName;
-    } else if (isIqamaAnnouncement && playSound) {
-      iosSound = _announcementIosSoundName(
-        iqamaAnnouncementSoundPath,
-      );
-    } else {
-      iosSound = null;
-    }
 
     final iosDetails = DarwinNotificationDetails(
       presentAlert: true,
@@ -454,35 +448,29 @@ class NotificationService {
     );
   }
 
-  // =========================================================
-  // SCHEDULE POST-ADHAN DUA
-  // =========================================================
-
   Future<void> _schedulePostAdhanDua({
     required DateTime prayerTime,
     required DateTime date,
     required String prayerName,
     required int prayerIndex,
   }) async {
-    final scheduledPrayerTime = tz.TZDateTime.from(
-      prayerTime,
-      tz.local,
-    );
+    final scheduledPrayerTime =
+        tz.TZDateTime.from(prayerTime, tz.local);
 
-    // يبدأ الدعاء بعد أربع دقائق من موعد الأذان.
     final duaTime = scheduledPrayerTime.add(
       const Duration(minutes: _postAdhanDuaDelayMinutes),
     );
 
-    if (!duaTime.isAfter(tz.TZDateTime.now(tz.local))) return;
+    if (!duaTime.isAfter(tz.TZDateTime.now(tz.local))) {
+      return;
+    }
 
-    final notificationId =
-        _postAdhanDuaNotificationIdBase +
+    final id = _postAdhanDuaNotificationIdBase +
         _dateNumber(date) * 10 +
         prayerIndex;
 
     await _notifications.zonedSchedule(
-      notificationId,
+      id,
       'دعاء الشيخ الشعراوي',
       'اللهم تقبل صلاتنا ودعاءنا',
       duaTime,
@@ -495,10 +483,6 @@ class NotificationService {
     );
   }
 
-  // =========================================================
-  // SCHEDULE IQAMA ANNOUNCEMENT
-  // =========================================================
-
   Future<void> _scheduleIqamaAnnouncement({
     required DateTime prayerTime,
     required DateTime date,
@@ -509,12 +493,11 @@ class NotificationService {
   }) async {
     if (!settings.automaticIqamaEnabled) return;
 
-    final int iqamaDelayMinutes =
+    final delay =
         settings.iqamaDelayMinutes.clamp(1, 60).toInt();
 
-    final int minutesBefore = settings
-        .iqamaAnnouncementMinutesBefore
-        .clamp(1, iqamaDelayMinutes)
+    final before = settings.iqamaAnnouncementMinutesBefore
+        .clamp(1, delay)
         .toInt();
 
     const allowedSounds = [
@@ -523,104 +506,91 @@ class NotificationService {
       'assets/audio/Timesalla2.mp3',
     ];
 
-    final soundPath = settings.iqamaAnnouncementSoundPath;
-
-    final selectedSound = allowedSounds.contains(soundPath)
-        ? soundPath
+    final selected = allowedSounds.contains(
+      settings.iqamaAnnouncementSoundPath,
+    )
+        ? settings.iqamaAnnouncementSoundPath
         : 'assets/audio/Timesalla.mp3';
 
-    final scheduledPrayerTime = tz.TZDateTime.from(
+    final iqamaTime = tz.TZDateTime.from(
       prayerTime,
       tz.local,
-    );
-
-    final iqamaTime = scheduledPrayerTime.add(
-      Duration(minutes: iqamaDelayMinutes),
-    );
+    ).add(Duration(minutes: delay));
 
     final announcementTime = iqamaTime.subtract(
-      Duration(minutes: minutesBefore),
+      Duration(minutes: before),
     );
 
-    final now = tz.TZDateTime.now(tz.local);
+    if (!announcementTime.isAfter(tz.TZDateTime.now(tz.local))) {
+      return;
+    }
 
-    if (!announcementTime.isAfter(now)) return;
+    final id = _iqamaAnnouncementIdBase +
+        _dateNumber(date) * 10 +
+        prayerIndex;
 
-    final dateNumber = _dateNumber(date);
-
-    final notificationId =
-        _iqamaAnnouncementIdBase + dateNumber * 10 + prayerIndex;
-
-    final displayPrayerName =
+    final displayName =
         isFriday && prayerName == 'الظهر'
             ? 'الجمعة'
             : prayerName;
 
     await _notifications.zonedSchedule(
-      notificationId,
+      id,
       'قد قامت الصلاة',
-      'اقترب موعد إقامة صلاة $displayPrayerName',
+      'اقترب موعد إقامة صلاة $displayName',
       announcementTime,
       _notificationDetails(
-        iqamaAnnouncementSoundPath: selectedSound,
+        iqamaAnnouncementSoundPath: selected,
       ),
       androidScheduleMode:
           AndroidScheduleMode.inexactAllowWhileIdle,
       uiLocalNotificationDateInterpretation:
           UILocalNotificationDateInterpretation.absoluteTime,
       payload:
-          'iqama_announcement:${_dateKey(date)}:$displayPrayerName',
+          'iqama_announcement:${_dateKey(date)}:$displayName',
     );
   }
-
-  // =========================================================
-  // SCHEDULE PRAYER NOTIFICATIONS
-  // =========================================================
 
   Future<void> _scheduleDay({
     required Map<String, DateTime> prayers,
     required DateTime date,
     required PrayerSettings settings,
     required bool postAdhanDuaEnabled,
+    required int adhanVoiceIndex,
   }) async {
     final now = tz.TZDateTime.now(tz.local);
-
     final dateNumber = _dateNumber(date);
     final dateKey = _dateKey(date);
-
     final isFriday = date.weekday == DateTime.friday;
 
-    final int approachMinutes =
+    final approachMinutes =
         settings.approachMinutes.clamp(1, 60).toInt();
 
     for (int i = 0; i < _prayerNames.length; i++) {
-      final originalPrayerName = _prayerNames[i];
-
-      final prayerTime = prayers[originalPrayerName];
+      final originalName = _prayerNames[i];
+      final prayerTime = prayers[originalName];
 
       if (prayerTime == null) continue;
 
       final prayerName =
-          isFriday && originalPrayerName == 'الظهر'
+          isFriday && originalName == 'الظهر'
               ? 'الجمعة'
-              : originalPrayerName;
+              : originalName;
 
-      final scheduledTime = tz.TZDateTime.from(
-        prayerTime,
-        tz.local,
-      );
+      final scheduledTime =
+          tz.TZDateTime.from(prayerTime, tz.local);
 
-      // إشعار موعد الصلاة.
       if (scheduledTime.isAfter(now)) {
-        final prayerId =
-            _notificationIdBase + dateNumber * 10 + i;
+        final id = _notificationIdBase + dateNumber * 10 + i;
 
         await _notifications.zonedSchedule(
-          prayerId,
+          id,
           'حان موعد صلاة $prayerName',
           'حافظ على صلاتك',
           scheduledTime,
-          _notificationDetails(),
+          _notificationDetails(
+            adhanVoiceIndex: adhanVoiceIndex,
+          ),
           androidScheduleMode:
               AndroidScheduleMode.inexactAllowWhileIdle,
           uiLocalNotificationDateInterpretation:
@@ -629,7 +599,6 @@ class NotificationService {
         );
       }
 
-      // دعاء الشيخ الشعراوي بعد الأذان.
       if (postAdhanDuaEnabled) {
         await _schedulePostAdhanDua(
           prayerTime: prayerTime,
@@ -639,17 +608,15 @@ class NotificationService {
         );
       }
 
-      // تنبيه قد قامت الصلاة.
       await _scheduleIqamaAnnouncement(
         prayerTime: prayerTime,
         date: date,
-        prayerName: originalPrayerName,
+        prayerName: originalName,
         prayerIndex: i,
         settings: settings,
         isFriday: isFriday,
       );
 
-      // إشعار اقتراب الصلاة.
       if (!settings.approachNotificationsEnabled) {
         continue;
       }
@@ -658,23 +625,21 @@ class NotificationService {
         Duration(minutes: approachMinutes),
       );
 
-      if (!approachTime.isAfter(now)) {
-        continue;
-      }
+      if (!approachTime.isAfter(now)) continue;
 
       final approachId =
           _approachNotificationIdBase + dateNumber * 10 + i;
 
-      final approachTitle =
-          isFriday && originalPrayerName == 'الظهر'
+      final title =
+          isFriday && originalName == 'الظهر'
               ? 'اقتربت صلاة الجمعة'
-              : 'اقتربت صلاة $originalPrayerName';
+              : 'اقتربت صلاة $originalName';
 
       final playSound = settings.approachSound != 'silent';
 
       await _notifications.zonedSchedule(
         approachId,
-        approachTitle,
+        title,
         'باقي $approachMinutes دقيقة على الصلاة',
         approachTime,
         _notificationDetails(
@@ -685,14 +650,10 @@ class NotificationService {
             AndroidScheduleMode.inexactAllowWhileIdle,
         uiLocalNotificationDateInterpretation:
             UILocalNotificationDateInterpretation.absoluteTime,
-        payload: 'approach:$dateKey:$originalPrayerName',
+        payload: 'approach:$dateKey:$originalName',
       );
     }
   }
-
-  // =========================================================
-  // PERSONAL REMINDERS
-  // =========================================================
 
   Future<void> _schedulePersonalReminders(
     PrayerSettings settings,
@@ -709,60 +670,59 @@ class NotificationService {
       final dateNumber = _dateNumber(date);
       final dateKey = _dateKey(date);
 
-      // SALAT ALAN NABI REMINDERS
-
       if (settings.prophetReminderEnabled) {
-        final startTime = _createScheduledTime(
+        final start = _createScheduledTime(
           date,
           settings.prophetReminderStartTime,
         );
 
-        final intervalMinutes =
-            settings.prophetReminderIntervalMinutes
-                .clamp(1, 1440)
-                .toInt();
+        final interval = settings
+            .prophetReminderIntervalMinutes
+            .clamp(1, 1440)
+            .toInt();
 
-        if (startTime != null) {
+        if (start != null) {
           for (int i = 0;
               i < _maxProphetRemindersPerDay;
               i++) {
-            final scheduledTime = startTime.add(
-              Duration(minutes: intervalMinutes * i),
+            final time = start.add(
+              Duration(minutes: interval * i),
             );
 
-            if (scheduledTime.year != date.year ||
-                scheduledTime.month != date.month ||
-                scheduledTime.day != date.day) {
+            if (time.year != date.year ||
+                time.month != date.month ||
+                time.day != date.day) {
               break;
             }
 
-            if (!scheduledTime.isAfter(now)) {
-              continue;
-            }
+            final scheduled = tz.TZDateTime.from(
+              time,
+              tz.local,
+            );
 
-            final notificationId =
-                _prophetReminderIdBase +
-                dateNumber * 20 +
-                i;
+            if (!scheduled.isAfter(now)) continue;
+
+            final id =
+                _prophetReminderIdBase + dateNumber * 20 + i;
 
             await _notifications.zonedSchedule(
-              notificationId,
+              id,
               'الصلاة على النبي ﷺ',
               'لا تنسَ الصلاة والسلام على رسول الله ﷺ',
-              scheduledTime,
-              _notificationDetails(),
+              scheduled,
+              _notificationDetails(
+                prophetReminder: true,
+              ),
               androidScheduleMode:
                   AndroidScheduleMode.inexactAllowWhileIdle,
               uiLocalNotificationDateInterpretation:
                   UILocalNotificationDateInterpretation.absoluteTime,
               payload:
-                  'prophet:$dateKey:${scheduledTime.hour.toString().padLeft(2, '0')}:${scheduledTime.minute.toString().padLeft(2, '0')}',
+                  'prophet:$dateKey:${scheduled.hour}:${scheduled.minute}',
             );
           }
         }
       }
-
-      // NIGHT PRAYER REMINDER
 
       if (settings.nightPrayerReminderEnabled) {
         final nightTime = _createScheduledTime(
@@ -770,30 +730,33 @@ class NotificationService {
           settings.nightPrayerReminderTime,
         );
 
-        if (nightTime != null && nightTime.isAfter(now)) {
-          final notificationId =
-              _nightPrayerReminderIdBase + dateNumber;
-
-          await _notifications.zonedSchedule(
-            notificationId,
-            'تذكير بقيام الليل',
-            'اجعل لك نصيباً من قيام الليل وذكر الله',
+        if (nightTime != null) {
+          final scheduled = tz.TZDateTime.from(
             nightTime,
-            _notificationDetails(),
-            androidScheduleMode:
-                AndroidScheduleMode.inexactAllowWhileIdle,
-            uiLocalNotificationDateInterpretation:
-                UILocalNotificationDateInterpretation.absoluteTime,
-            payload: 'night_prayer:$dateKey',
+            tz.local,
           );
+
+          if (scheduled.isAfter(now)) {
+            final id =
+                _nightPrayerReminderIdBase + dateNumber;
+
+            await _notifications.zonedSchedule(
+              id,
+              'تذكير بقيام الليل',
+              'اجعل لك نصيباً من قيام الليل وذكر الله',
+              scheduled,
+              _notificationDetails(),
+              androidScheduleMode:
+                  AndroidScheduleMode.inexactAllowWhileIdle,
+              uiLocalNotificationDateInterpretation:
+                  UILocalNotificationDateInterpretation.absoluteTime,
+              payload: 'night_prayer:$dateKey',
+            );
+          }
         }
       }
     }
   }
-
-  // =========================================================
-  // SHOW IMMEDIATE NOTIFICATION
-  // =========================================================
 
   Future<void> showPrayerNotification({
     required int id,
@@ -801,26 +764,24 @@ class NotificationService {
   }) async {
     await _ensureInitialized();
 
-    final enabled = await areNotificationsEnabled();
-
-    if (!enabled) {
+    if (!await areNotificationsEnabled()) {
       throw StateError(
         'إشعارات التطبيق غير مسموح بها من إعدادات الجهاز.',
       );
     }
 
+    final voiceIndex = await _getAdhanVoiceIndex();
+
     await _notifications.show(
       id,
       'حان موعد صلاة $prayerName',
       'حافظ على صلاتك',
-      _notificationDetails(),
+      _notificationDetails(
+        adhanVoiceIndex: voiceIndex,
+      ),
       payload: 'prayer:manual:$prayerName',
     );
   }
-
-  // =========================================================
-  // GET PENDING NOTIFICATIONS
-  // =========================================================
 
   Future<int> getPendingNotificationsCount() async {
     await _ensureInitialized();
@@ -840,19 +801,11 @@ class NotificationService {
     }).length;
   }
 
-  // =========================================================
-  // CANCEL ALL
-  // =========================================================
-
   Future<void> cancelAllNotifications() async {
     await _ensureInitialized();
     await _notifications.cancelAll();
   }
 }
-
-// =============================================================
-// INTERNAL SCHEDULE MODEL
-// =============================================================
 
 class _ScheduledPrayerDay {
   final DateTime date;
