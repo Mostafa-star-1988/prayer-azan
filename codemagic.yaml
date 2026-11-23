@@ -13,7 +13,7 @@ workflows:
     scripts:
       - name: Check Flutter and Dart versions
         script: |
-          set -e
+          set -euo pipefail
           flutter --version
           dart --version
 
@@ -21,11 +21,7 @@ workflows:
         script: |
           set -euo pipefail
 
-          echo "Checking iOS project..."
-
           if [ ! -f "ios/Runner/Info.plist" ]; then
-            echo "Generating iOS platform files..."
-
             flutter create \
               --platforms=ios \
               --org com.prayerazan \
@@ -34,62 +30,47 @@ workflows:
           fi
 
           PLIST="ios/Runner/Info.plist"
-
-          if [ ! -f "$PLIST" ]; then
-            echo "ERROR: Info.plist not found"
-            find ios -maxdepth 3 -type f 2>/dev/null || true
-            exit 1
-          fi
-
-          echo "Validating Info.plist..."
-          plutil -lint "$PLIST"
+          test -f "$PLIST"
 
           python3 - <<'PY'
           import plistlib
-          import sys
 
           path = "ios/Runner/Info.plist"
 
-          try:
-              with open(path, "rb") as f:
-                  data = plistlib.load(f)
+          with open(path, "rb") as f:
+              data = plistlib.load(f)
 
-              data["CFBundleDisplayName"] = "PRAYER AZAN"
+          data["CFBundleDisplayName"] = "PRAYER AZAN"
 
-              modes = data.get("UIBackgroundModes", [])
+          modes = data.get("UIBackgroundModes", [])
+          if not isinstance(modes, list):
+              modes = []
 
-              if not isinstance(modes, list):
-                  modes = []
+          if "audio" not in modes:
+              modes.append("audio")
 
-              if "audio" not in modes:
-                  modes.append("audio")
+          data["UIBackgroundModes"] = modes
 
-              data["UIBackgroundModes"] = modes
+          data["NSLocationWhenInUseUsageDescription"] = (
+              "يحتاج التطبيق إلى موقعك لحساب مواقيت الصلاة واتجاه القبلة."
+          )
 
-              data["NSLocationWhenInUseUsageDescription"] = (
-                  "يحتاج التطبيق إلى موقعك لحساب مواقيت الصلاة واتجاه القبلة."
-              )
+          with open(path, "wb") as f:
+              plistlib.dump(data, f)
 
-              with open(path, "wb") as f:
-                  plistlib.dump(data, f)
-
-              print("iOS configuration completed successfully")
-
-          except Exception as error:
-              print(f"ERROR configuring Info.plist: {error}")
-              sys.exit(1)
+          print("iOS Info.plist configured")
           PY
 
           plutil -lint "$PLIST"
 
       - name: Get Flutter packages
         script: |
-          set -e
+          set -euo pipefail
           flutter pub get
 
       - name: Prepare Flutter iOS files
         script: |
-          set -e
+          set -euo pipefail
 
           flutter build ios --config-only --release --no-codesign
 
@@ -99,7 +80,7 @@ workflows:
 
       - name: Build unsigned iPhone app
         script: |
-          set -e
+          set -euo pipefail
 
           xcodebuild \
             -workspace ios/Runner.xcworkspace \
@@ -122,26 +103,45 @@ workflows:
 
           mkdir -p build/ios/iphoneos
           rm -rf build/ios/iphoneos/Runner.app
-
           cp -R "$APP_PATH" build/ios/iphoneos/Runner.app
 
-          echo "Unsigned iPhone app built successfully"
+          echo "Unsigned iPhone app built"
 
-      - name: Add Iqama Announcement Notification Sounds
+      - name: Install audio conversion tools
+        script: |
+          set -euo pipefail
+
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            brew install ffmpeg
+          fi
+
+          if ! command -v afconvert >/dev/null 2>&1; then
+            echo "ERROR: afconvert is not available"
+            exit 1
+          fi
+
+          ffmpeg -version | head -n 1
+          afconvert -h >/dev/null 2>&1 || true
+
+      - name: Add all iOS notification sounds
         script: |
           set -euo pipefail
 
           APP_PATH="build/ios/iphoneos/Runner.app"
           AUDIO_PATH="assets/audio"
+          TEMP_PATH="build/ios/notification_audio_temp"
 
           test -d "$APP_PATH"
           test -d "$AUDIO_PATH"
 
-          convert_sound() {
+          mkdir -p "$TEMP_PATH"
+
+          convert_notification_sound() {
             INPUT="$1"
             OUTPUT="$2"
 
             SOURCE="$AUDIO_PATH/$INPUT"
+            TEMP_WAV="$TEMP_PATH/${OUTPUT%.caf}.wav"
             DESTINATION="$APP_PATH/$OUTPUT"
 
             if [ ! -s "$SOURCE" ]; then
@@ -149,11 +149,25 @@ workflows:
               exit 1
             fi
 
+            echo "Converting $INPUT -> $OUTPUT"
+
+            # قص الصوت إلى 29 ثانية كحد أقصى
+            ffmpeg \
+              -y \
+              -i "$SOURCE" \
+              -t 29 \
+              -vn \
+              -ac 1 \
+              -ar 44100 \
+              -c:a pcm_s16le \
+              "$TEMP_WAV"
+
+            # تحويل WAV إلى CAF متوافق مع إشعارات iOS
             afconvert \
               -f caff \
               -d LEI16 \
               -r 44100 \
-              "$SOURCE" \
+              "$TEMP_WAV" \
               "$DESTINATION"
 
             if [ ! -s "$DESTINATION" ]; then
@@ -161,9 +175,11 @@ workflows:
               exit 1
             fi
 
-            DURATION=$(afinfo "$DESTINATION" | \
-              awk -F': ' '/estimated duration/ {print $2; exit}' | \
-              awk '{print $1}')
+            DURATION=$(
+              afinfo "$DESTINATION" |
+              awk -F': ' '/estimated duration/ {print $2; exit}' |
+              awk '{print $1}'
+            )
 
             if [ -z "$DURATION" ]; then
               echo "ERROR: Cannot read duration: $OUTPUT"
@@ -176,37 +192,84 @@ workflows:
                 exit 1
               }
 
-            echo "Verified $OUTPUT: $DURATION seconds"
+            echo "Verified $OUTPUT ($DURATION seconds)"
           }
 
-          convert_sound "Timesalla.mp3" "Timesalla.caf"
-          convert_sound "Timesalla1.mp3" "Timesalla1.caf"
-          convert_sound "Timesalla2.mp3" "Timesalla2.caf"
+          # أصوات المؤذنين
+          convert_notification_sound "adhan_mohamed_refaat1.mp3" "adhan_mohamed_refaat1.caf"
+          convert_notification_sound "adhan_mohamed_refaat2.mp3" "adhan_mohamed_refaat2.caf"
+          convert_notification_sound "adhan_Abed Albase.mp3" "adhan_Abed_Albase.caf"
+          convert_notification_sound "adhan_Ahmad Nuyne3.mp3" "adhan_Ahmad_Nuyne3.caf"
+          convert_notification_sound "adhan_Al-fajer - Malek chebae.mp3" "adhan_Al_fajer_Malek_chebae.caf"
+          convert_notification_sound "adhan_Ghazi A-Sa'adoni.mp3" "adhan_Ghazi_A_Sa_adoni.caf"
+          convert_notification_sound "adhan_Hamad Deghreri.mp3" "adhan_Hamad_Deghreri.caf"
+          convert_notification_sound "adhan_Hamdan Almalki.mp3" "adhan_Hamdan_Almalki.caf"
+          convert_notification_sound "adhan_Ibrahim Al-Arkani.mp3" "adhan_Ibrahim_Al_Arkani.caf"
+          convert_notification_sound "adhan_Majed Al-hamathani.mp3" "adhan_Majed_Al_hamathani.caf"
+          convert_notification_sound "adhan_Makkah.mp3" "adhan_Makkah.caf"
+          convert_notification_sound "adhan_Mansoor Az-Zahrani.mp3" "adhan_Mansoor_Az_Zahrani.caf"
+          convert_notification_sound "adhan_Mishary Alafasi.mp3" "adhan_Mishary_Alafasi.caf"
+          convert_notification_sound "adhan_Mohammad Almenshawy.mp3" "adhan_Mohammad_Almenshawy.caf"
+          convert_notification_sound "adhan_Nasser Alqatami.mp3" "adhan_Nasser_Alqatami.caf"
+          convert_notification_sound "adhan_Suhaib Khatba.mp3" "adhan_Suhaib_Khatba.caf"
 
-          echo "All notification sounds converted successfully"
+          # تذكير الصلاة على النبي ﷺ
+          convert_notification_sound "Allahmsally.mp3" "Allahmsally.caf"
 
-      - name: Verify iOS notification sounds
+          # دعاء الشيخ الشعراوي
+          convert_notification_sound "dua_shaarawy.mp3" "dua_shaarawy_30s.caf"
+
+          # أصوات إعلان الإقامة
+          convert_notification_sound "Timesalla.mp3" "Timesalla.caf"
+          convert_notification_sound "Timesalla1.mp3" "Timesalla1.caf"
+          convert_notification_sound "Timesalla2.mp3" "Timesalla2.caf"
+
+          echo "All notification sounds converted"
+
+      - name: Verify all iOS notification sounds
         script: |
-          set -e
+          set -euo pipefail
 
           APP_PATH="build/ios/iphoneos/Runner.app"
 
-          for SOUND in \
-            Timesalla.caf \
-            Timesalla1.caf \
-            Timesalla2.caf
-          do
+          SOUNDS="
+          adhan_mohamed_refaat1.caf
+          adhan_mohamed_refaat2.caf
+          adhan_Abed_Albase.caf
+          adhan_Ahmad_Nuyne3.caf
+          adhan_Al_fajer_Malek_chebae.caf
+          adhan_Ghazi_A_Sa_adoni.caf
+          adhan_Hamad_Deghreri.caf
+          adhan_Hamdan_Almalki.caf
+          adhan_Ibrahim_Al_Arkani.caf
+          adhan_Majed_Al_hamathani.caf
+          adhan_Makkah.caf
+          adhan_Mansoor_Az_Zahrani.caf
+          adhan_Mishary_Alafasi.caf
+          adhan_Mohammad_Almenshawy.caf
+          adhan_Nasser_Alqatami.caf
+          adhan_Suhaib_Khatba.caf
+          Allahmsally.caf
+          dua_shaarawy_30s.caf
+          Timesalla.caf
+          Timesalla1.caf
+          Timesalla2.caf
+          "
+
+          for SOUND in $SOUNDS; do
             if [ ! -s "$APP_PATH/$SOUND" ]; then
               echo "ERROR: Missing notification sound: $SOUND"
               exit 1
             fi
 
-            echo "Verified: $SOUND"
+            echo "OK: $SOUND"
           done
+
+          echo "All notification sound files verified"
 
       - name: Package unsigned IPA
         script: |
-          set -e
+          set -euo pipefail
 
           cd build/ios/iphoneos
 
@@ -222,7 +285,7 @@ workflows:
             exit 1
           fi
 
-          echo "PRAYER AZAN IPA created successfully"
+          echo "PRAYER AZAN IPA created"
           ls -lh PRAYER-AZAN.ipa
 
     artifacts:
