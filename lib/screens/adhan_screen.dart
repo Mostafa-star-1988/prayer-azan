@@ -37,7 +37,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
     },
     {
       'name': 'عبد الباسط - Abed Albase6',
-      'file': 'assets/audio/adhan_Abed Albase6.mp3',
+      'file': 'assets/audio/adhan_Abed Albase.mp3',
     },
     {
       'name': 'أحمد نعينع - Ahmad Nuyne3',
