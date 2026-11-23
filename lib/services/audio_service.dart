@@ -30,7 +30,7 @@ class AudioService {
       'file': 'audio/adhan_mohamed_refaat2.mp3',
     },
     {
-      'name': 'عبد الباسط - Abed Albase6',
+      'name': 'عبد الباسط - Abed Albase',
       'file': 'audio/adhan_Abed Albase.mp3',
     },
     {
