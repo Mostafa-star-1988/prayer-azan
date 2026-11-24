@@ -1,25 +1,23 @@
-
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 
 import 'screens/home_screen.dart';
 import 'services/quran_audio_handler.dart';
+import 'services/app_language_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // =========================================================
-  // QURAN AUDIO SERVICE
-  // =========================================================
+  await AppLanguageService.loadLanguage();
 
   try {
     QuranAudioHandler.instance = await AudioService.init(
       builder: () => QuranAudioHandler(),
       config: const AudioServiceConfig(
         androidNotificationChannelId: 'com.prayerazan.audio',
-        androidNotificationChannelName:
-            'PRAYER AZAN - القرآن الكريم',
+        androidNotificationChannelName: 'PRAYER AZAN - القرآن الكريم',
         androidNotificationOngoing: false,
         androidStopForegroundOnPause: true,
       ),
@@ -27,17 +25,11 @@ Future<void> main() async {
   } catch (error, stackTrace) {
     debugPrint('Quran audio initialization error: $error');
     debugPrintStack(stackTrace: stackTrace);
-
     rethrow;
   }
 
-  // =========================================================
-  // AUDIO SESSION
-  // =========================================================
-
   try {
     final session = await AudioSession.instance;
-
     await session.configure(
       const AudioSessionConfiguration.music(),
     );
@@ -46,20 +38,8 @@ Future<void> main() async {
     debugPrintStack(stackTrace: stackTrace);
   }
 
-  // =========================================================
-  // RUN APPLICATION
-  // =========================================================
-
-  // تتم تهيئة الإشعارات وجدولتها داخل HomeScreen
-  // لمنع تكرار الجدولة بين main.dart وHomeScreen.
-  // لا نطلب أذونات الإشعارات تلقائياً هنا.
-
   runApp(const PrayerAzanApp());
 }
-
-// =============================================================
-// PRAYER AZAN APPLICATION
-// =============================================================
 
 class PrayerAzanApp extends StatelessWidget {
   const PrayerAzanApp({super.key});
@@ -70,27 +50,47 @@ class PrayerAzanApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'PRAYER AZAN',
-      theme: ThemeData(
-        useMaterial3: true,
-        primaryColor: primaryPurple,
-        scaffoldBackgroundColor: backgroundIvory,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: primaryPurple,
-          primary: primaryPurple,
-          secondary: accentGold,
-          surface: backgroundIvory,
-        ),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: primaryPurple,
-          foregroundColor: Colors.white,
-          centerTitle: true,
-          elevation: 0,
-        ),
-      ),
-      home: const HomeScreen(),
+    return ValueListenableBuilder<Locale>(
+      valueListenable: AppLanguageService.localeNotifier,
+      builder: (context, locale, child) {
+        return MaterialApp(
+          debugShowCheckedModeBanner: false,
+          title: 'PRAYER AZAN',
+
+          locale: locale,
+
+          supportedLocales: const [
+            Locale('ar'),
+            Locale('en'),
+          ],
+
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+
+          theme: ThemeData(
+            useMaterial3: true,
+            primaryColor: primaryPurple,
+            scaffoldBackgroundColor: backgroundIvory,
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: primaryPurple,
+              primary: primaryPurple,
+              secondary: accentGold,
+              surface: backgroundIvory,
+            ),
+            appBarTheme: const AppBarTheme(
+              backgroundColor: primaryPurple,
+              foregroundColor: Colors.white,
+              centerTitle: true,
+              elevation: 0,
+            ),
+          ),
+
+          home: const HomeScreen(),
+        );
+      },
     );
   }
 }
