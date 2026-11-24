@@ -1,9 +1,11 @@
+
 import 'dart:async';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 
 import '../models/prayer_settings.dart';
+import '../services/app_language_service.dart';
 import '../services/location_service.dart';
 import '../services/notification_service.dart';
 import '../services/prayer_audio_scheduler.dart';
@@ -72,14 +74,56 @@ class _SettingsScreenState extends State<SettingsScreen> {
     {'name': 'السويس', 'latitude': 29.9668, 'longitude': 32.5498},
   ];
 
+  bool get _isArabic => AppLanguageService.isArabic;
+
+  String _tr(String ar, String en) => _isArabic ? ar : en;
+
+  String _cityLabel(String arabicName) {
+    const translations = {
+      'القاهرة': 'Cairo',
+      'الإسكندرية': 'Alexandria',
+      'الجيزة': 'Giza',
+      'مدينة الشروق': 'El Shorouk City',
+      'طنطا': 'Tanta',
+      'المنصورة': 'Mansoura',
+      'دمنهور': 'Damanhur',
+      'أسيوط': 'Assiut',
+      'الأقصر': 'Luxor',
+      'أسوان': 'Aswan',
+      'بورسعيد': 'Port Said',
+      'السويس': 'Suez',
+      'موقعي الحالي': 'My current location',
+      'غير محدد': 'Not specified',
+    };
+
+    return _isArabic ? arabicName : (translations[arabicName] ?? arabicName);
+  }
+
+  String _iqamaSoundName(String? path) {
+    final index = _iqamaSounds.indexWhere((sound) => sound['path'] == path);
+
+    switch (index) {
+      case 0:
+        return _tr('التسجيل الأول', 'Recording 1');
+      case 1:
+        return _tr('التسجيل الثاني', 'Recording 2');
+      case 2:
+        return _tr('التسجيل الثالث', 'Recording 3');
+      default:
+        return _tr('التسجيل الأول', 'Recording 1');
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+
     _previewCompleteSubscription =
         _previewPlayer.onPlayerComplete.listen((_) {
       if (!mounted) return;
       setState(() => _isPreviewing = false);
     });
+
     _loadSettings();
   }
 
@@ -97,6 +141,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           await PrayerAudioScheduler.instance.isPostAdhanDuaEnabled();
 
       if (!mounted) return;
+
       setState(() {
         _settings = loadedSettings;
         _postAdhanDuaEnabled = duaEnabled;
@@ -106,12 +151,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (error, stackTrace) {
       debugPrint('Settings loading error: $error');
       debugPrintStack(stackTrace: stackTrace);
+
       if (!mounted) return;
+
       setState(() {
         _isLoading = false;
         _hasLoadError = true;
       });
-      _showMessage('تعذر تحميل الإعدادات. حاول إعادة التحميل.');
+
+      _showMessage(
+        _tr(
+          'تعذر تحميل الإعدادات. حاول إعادة التحميل.',
+          'Could not load settings. Please try again.',
+        ),
+        isError: true,
+      );
     }
   }
 
@@ -122,6 +176,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _showMessage(String message, {bool isError = false}) {
     if (!mounted) return;
+
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -137,10 +192,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
   }
 
+  Future<void> _changeLanguage(String languageCode) async {
+    if (_isSaving) return;
+
+    await AppLanguageService.changeLanguage(languageCode);
+
+    if (!mounted) return;
+
+    setState(() {});
+
+    _showMessage(
+      languageCode == 'ar'
+          ? 'تم تغيير اللغة إلى العربية.'
+          : 'Language changed to English.',
+    );
+  }
+
   Future<void> _saveSettings() async {
     if (_isSaving || _isLoading) return;
 
     setState(() => _isSaving = true);
+
     var settingsSaved = false;
     var duaSaved = false;
     var notificationsUpdated = false;
@@ -158,50 +230,69 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
       notificationsAllowed =
           await _notificationService.areNotificationsEnabled();
+
       if (!notificationsAllowed) {
         notificationsAllowed =
             await _notificationService.requestPermissions();
       }
 
-      // نعيد جدولة التنبيهات حتى تنعكس كل التغييرات المحفوظة.
       await _notificationService.schedulePrayerNotifications(
         settings: _settings,
       );
+
       notificationsUpdated = true;
 
       if (!mounted) return;
 
       if (!notificationsAllowed) {
-        // نترك الشاشة مفتوحة حتى يقرأ المستخدم تنبيه عدم منح الإذن.
         _showMessage(
-          'تم حفظ الإعدادات، لكن إذن الإشعارات غير متاح. '
-          'فعّله من إعدادات iPhone لاستقبال التنبيهات.',
+          _tr(
+            'تم حفظ الإعدادات، لكن إذن الإشعارات غير متاح. فعّله من إعدادات iPhone لاستقبال التنبيهات.',
+            'Settings were saved, but notification permission is unavailable. Enable it in iPhone Settings to receive alerts.',
+          ),
           isError: true,
         );
         return;
       }
 
       if (notificationsUpdated) {
-        _showMessage('تم حفظ الإعدادات وتحديث التنبيهات بنجاح.');
+        _showMessage(
+          _tr(
+            'تم حفظ الإعدادات وتحديث التنبيهات بنجاح.',
+            'Settings saved and notifications updated successfully.',
+          ),
+        );
       }
 
-      // نرجع true للشاشة السابقة حتى تعيد تحميل مواقيت الصلاة والإعدادات.
       Navigator.of(context).pop(true);
     } catch (error, stackTrace) {
       debugPrint('Settings saving error: $error');
       debugPrintStack(stackTrace: stackTrace);
+
       if (!mounted) return;
 
       if (!settingsSaved) {
-        _showMessage('تعذر حفظ الإعدادات. لم يتم اعتماد التغييرات.', isError: true);
+        _showMessage(
+          _tr(
+            'تعذر حفظ الإعدادات. لم يتم اعتماد التغييرات.',
+            'Could not save settings. Changes were not applied.',
+          ),
+          isError: true,
+        );
       } else if (!duaSaved) {
         _showMessage(
-          'تم حفظ إعدادات الصلاة، لكن تعذر حفظ إعداد دعاء ما بعد الأذان.',
+          _tr(
+            'تم حفظ إعدادات الصلاة، لكن تعذر حفظ إعداد دعاء ما بعد الأذان.',
+            'Prayer settings were saved, but the post-Adhan dua setting could not be saved.',
+          ),
           isError: true,
         );
       } else {
         _showMessage(
-          'تم حفظ الإعدادات، لكن تعذر تحديث بعض التنبيهات. حاول الحفظ مرة أخرى.',
+          _tr(
+            'تم حفظ الإعدادات، لكن تعذر تحديث بعض التنبيهات. حاول الحفظ مرة أخرى.',
+            'Settings were saved, but some notifications could not be updated. Please try again.',
+          ),
           isError: true,
         );
       }
@@ -210,16 +301,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  // ---------------------------------------------------------------------------
   // Location and prayer calculation
-  // ---------------------------------------------------------------------------
 
   void _selectCity(String? cityName) {
     if (cityName == null) return;
+
     final city = _cities.firstWhere(
       (item) => item['name'] == cityName,
       orElse: () => _cities.first,
     );
+
     _updateSettings(
       _settings.copyWith(
         cityName: city['name'] as String,
@@ -232,11 +323,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _useCurrentLocation() async {
     if (_isLocating || _isSaving) return;
+
     setState(() => _isLocating = true);
 
     try {
       final position = await _locationService.getCurrentPosition();
+
       if (!mounted) return;
+
       _updateSettings(
         _settings.copyWith(
           latitude: position.latitude,
@@ -245,9 +339,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
           countryName: 'غير محدد',
         ),
       );
-      _showMessage('تم تحديد موقعك. احفظ الإعدادات لاعتماد الموقع الجديد.');
+
+      _showMessage(
+        _tr(
+          'تم تحديد موقعك. احفظ الإعدادات لاعتماد الموقع الجديد.',
+          'Your location was detected. Save settings to apply the new location.',
+        ),
+      );
     } catch (error) {
       if (!mounted) return;
+
       _showMessage(
         error.toString().replaceFirst('Exception: ', ''),
         isError: true,
@@ -257,18 +358,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  // ---------------------------------------------------------------------------
   // Time selection
-  // ---------------------------------------------------------------------------
 
   TimeOfDay _parseTime(String value) {
     final parts = value.split(':');
-    if (parts.length != 2) return const TimeOfDay(hour: 9, minute: 0);
-    final hour = int.tryParse(parts[0]);
-    final minute = int.tryParse(parts[1]);
-    if (hour == null || minute == null || hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+
+    if (parts.length != 2) {
       return const TimeOfDay(hour: 9, minute: 0);
     }
+
+    final hour = int.tryParse(parts[0]);
+    final minute = int.tryParse(parts[1]);
+
+    if (hour == null ||
+        minute == null ||
+        hour < 0 ||
+        hour > 23 ||
+        minute < 0 ||
+        minute > 59) {
+      return const TimeOfDay(hour: 9, minute: 0);
+    }
+
     return TimeOfDay(hour: hour, minute: minute);
   }
 
@@ -281,7 +391,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final time = _parseTime(value);
     final hour = time.hourOfPeriod == 0 ? 12 : time.hourOfPeriod;
     final minute = time.minute.toString().padLeft(2, '0');
-    final period = time.period == DayPeriod.am ? 'صباحاً' : 'مساءً';
+
+    final period = _isArabic
+        ? (time.period == DayPeriod.am ? 'صباحاً' : 'مساءً')
+        : (time.period == DayPeriod.am ? 'AM' : 'PM');
+
     return '$hour:$minute $period';
   }
 
@@ -293,13 +407,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       initialTime: initialTime,
       helpText: helpText,
-      cancelText: 'إلغاء',
-      confirmText: 'اختيار',
-      hourLabelText: 'الساعة',
-      minuteLabelText: 'الدقيقة',
+      cancelText: _tr('إلغاء', 'Cancel'),
+      confirmText: _tr('اختيار', 'Select'),
+      hourLabelText: _tr('الساعة', 'Hour'),
+      minuteLabelText: _tr('الدقيقة', 'Minute'),
       builder: (context, child) {
         return Directionality(
-          textDirection: TextDirection.rtl,
+          textDirection:
+              _isArabic ? TextDirection.rtl : TextDirection.ltr,
           child: Theme(
             data: Theme.of(context).copyWith(
               colorScheme: const ColorScheme.light(
@@ -319,31 +434,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _selectProphetStartTime() async {
     final selected = await _pickTime(
       initialTime: _parseTime(_settings.prophetReminderStartTime),
-      helpText: 'اختر بداية التذكير بالصلاة على النبي ﷺ',
+      helpText: _tr(
+        'اختر بداية التذكير بالصلاة على النبي ﷺ',
+        'Choose when the Prophet reminder starts',
+      ),
     );
+
     if (selected == null || !mounted) return;
+
     _updateSettings(
-      _settings.copyWith(prophetReminderStartTime: _timeToString(selected)),
+      _settings.copyWith(
+        prophetReminderStartTime: _timeToString(selected),
+      ),
     );
   }
 
   Future<void> _selectNightPrayerTime() async {
     final selected = await _pickTime(
       initialTime: _parseTime(_settings.nightPrayerReminderTime),
-      helpText: 'اختر موعد تذكير قيام الليل',
+      helpText: _tr(
+        'اختر موعد تذكير قيام الليل',
+        'Choose the night prayer reminder time',
+      ),
     );
+
     if (selected == null || !mounted) return;
+
     _updateSettings(
-      _settings.copyWith(nightPrayerReminderTime: _timeToString(selected)),
+      _settings.copyWith(
+        nightPrayerReminderTime: _timeToString(selected),
+      ),
     );
   }
 
-  // ---------------------------------------------------------------------------
   // Iqama announcement audio preview
-  // ---------------------------------------------------------------------------
 
   Future<void> _previewIqamaSound() async {
     if (_isSaving || !_settings.automaticIqamaEnabled) return;
+
     if (_isPreviewing) {
       await _stopIqamaPreview();
       return;
@@ -351,20 +479,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     try {
       await _previewPlayer.stop();
+
       final assetPath = _settings.iqamaAnnouncementSoundPath;
       final sourcePath = assetPath.startsWith('assets/')
           ? assetPath.substring('assets/'.length)
           : assetPath;
+
       await _previewPlayer.play(AssetSource(sourcePath));
+
       if (!mounted) return;
+
       setState(() => _isPreviewing = true);
     } catch (error, stackTrace) {
       debugPrint('Iqama preview error: $error');
       debugPrintStack(stackTrace: stackTrace);
+
       if (!mounted) return;
+
       setState(() => _isPreviewing = false);
+
       _showMessage(
-        'تعذر تشغيل التسجيل. تأكد من إضافة الملف إلى assets/audio/ في pubspec.yaml.',
+        _tr(
+          'تعذر تشغيل التسجيل. تأكد من إضافة الملف إلى assets/audio/ في pubspec.yaml.',
+          'Could not play the recording. Make sure the file is included in assets/audio/ in pubspec.yaml.',
+        ),
         isError: true,
       );
     }
@@ -376,29 +514,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (error) {
       debugPrint('Stopping iqama preview error: $error');
     }
+
     if (mounted) setState(() => _isPreviewing = false);
   }
 
   Future<void> _selectIqamaSound(String? path) async {
     if (path == null || _isSaving) return;
+
     if (_isPreviewing) await _stopIqamaPreview();
+
     if (!mounted) return;
+
     _updateSettings(
       _settings.copyWith(iqamaAnnouncementSoundPath: path),
     );
   }
 
   String _selectedIqamaSoundName() {
-    final selected = _iqamaSounds.firstWhere(
-      (sound) => sound['path'] == _settings.iqamaAnnouncementSoundPath,
-      orElse: () => _iqamaSounds.first,
-    );
-    return selected['name']!;
+    return _iqamaSoundName(_settings.iqamaAnnouncementSoundPath);
   }
 
-  // ---------------------------------------------------------------------------
   // Reusable design components
-  // ---------------------------------------------------------------------------
 
   Widget _heroHeader() {
     return Container(
@@ -441,15 +577,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     decoration: BoxDecoration(
                       color: _gold.withValues(alpha: 0.18),
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: _gold.withValues(alpha: 0.45)),
+                      border: Border.all(
+                        color: _gold.withValues(alpha: 0.45),
+                      ),
                     ),
                     child: const Icon(Icons.tune_rounded, color: _gold),
                   ),
                   const SizedBox(width: 12),
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'خصص تجربتك',
-                      style: TextStyle(
+                      _tr('خصص تجربتك', 'Customize your experience'),
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 21,
                         fontWeight: FontWeight.w800,
@@ -457,7 +595,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: 0.10),
                       borderRadius: BorderRadius.circular(30),
@@ -476,7 +617,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               const SizedBox(height: 15),
               Text(
-                'اضبط مواقيت الصلاة والأصوات والتنبيهات بالطريقة المناسبة لك.',
+                _tr(
+                  'اضبط مواقيت الصلاة والأصوات والتنبيهات بالطريقة المناسبة لك.',
+                  'Set prayer times, sounds and notifications the way you prefer.',
+                ),
                 style: TextStyle(
                   color: Colors.white.withValues(alpha: 0.82),
                   fontSize: 13,
@@ -486,11 +630,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(height: 17),
               Row(
                 children: [
-                  _heroTag(Icons.location_on_outlined, _settings.cityName),
+                  _heroTag(
+                    Icons.location_on_outlined,
+                    _cityLabel(_settings.cityName),
+                  ),
                   const SizedBox(width: 8),
                   _heroTag(
                     Icons.notifications_active_outlined,
-                    _settings.automaticIqamaEnabled ? 'الإقامة مفعلة' : 'الإقامة متوقفة',
+                    _settings.automaticIqamaEnabled
+                        ? _tr('الإقامة مفعلة', 'Iqama enabled')
+                        : _tr('الإقامة متوقفة', 'Iqama disabled'),
                   ),
                 ],
               ),
@@ -508,7 +657,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         decoration: BoxDecoration(
           color: Colors.white.withValues(alpha: 0.10),
           borderRadius: BorderRadius.circular(30),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.10),
+          ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -520,7 +671,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white, fontSize: 11),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                ),
               ),
             ),
           ],
@@ -563,7 +717,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(height: 3),
                 Text(
                   subtitle,
-                  style: const TextStyle(color: _muted, fontSize: 11),
+                  style: const TextStyle(
+                    color: _muted,
+                    fontSize: 11,
+                  ),
                 ),
               ],
             ),
@@ -581,14 +738,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _buildCard({required Widget child, EdgeInsets padding = const EdgeInsets.all(16)}) {
+  Widget _buildCard({
+    required Widget child,
+    EdgeInsets padding = const EdgeInsets.all(16),
+  }) {
     return Container(
       width: double.infinity,
       padding: padding,
       decoration: BoxDecoration(
         color: _card,
         borderRadius: BorderRadius.circular(21),
-        border: Border.all(color: _gold.withValues(alpha: 0.48)),
+        border: Border.all(
+          color: _gold.withValues(alpha: 0.48),
+        ),
         boxShadow: [
           BoxShadow(
             color: _purple.withValues(alpha: 0.045),
@@ -607,34 +769,50 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }) {
     return InputDecoration(
       labelText: label,
-      labelStyle: const TextStyle(color: _muted, fontSize: 13),
+      labelStyle: const TextStyle(
+        color: _muted,
+        fontSize: 13,
+      ),
       prefixIcon: Icon(icon, color: _purple, size: 21),
       filled: true,
       fillColor: _ivory,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: 14,
+        vertical: 15,
+      ),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(15),
         borderSide: BorderSide.none,
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(15),
-        borderSide: BorderSide(color: _purple.withValues(alpha: 0.10)),
+        borderSide: BorderSide(
+          color: _purple.withValues(alpha: 0.10),
+        ),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(15),
-        borderSide: const BorderSide(color: _purple, width: 1.4),
+        borderSide: const BorderSide(
+          color: _purple,
+          width: 1.4,
+        ),
       ),
     );
   }
 
-  Widget _note(String text, {IconData icon = Icons.info_outline_rounded}) {
+  Widget _note(
+    String text, {
+    IconData icon = Icons.info_outline_rounded,
+  }) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: _softGold,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: _gold.withValues(alpha: 0.55)),
+        border: Border.all(
+          color: _gold.withValues(alpha: 0.55),
+        ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -644,7 +822,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Expanded(
             child: Text(
               text,
-              style: const TextStyle(color: _purple, fontSize: 11, height: 1.65),
+              style: const TextStyle(
+                color: _purple,
+                fontSize: 11,
+                height: 1.65,
+              ),
             ),
           ),
         ],
@@ -676,20 +858,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       title: Text(
         title,
-        style: const TextStyle(color: _purple, fontSize: 13, fontWeight: FontWeight.w800),
+        style: const TextStyle(
+          color: _purple,
+          fontSize: 13,
+          fontWeight: FontWeight.w800,
+        ),
       ),
       subtitle: Padding(
         padding: const EdgeInsets.only(top: 4),
         child: Text(
           subtitle,
-          style: const TextStyle(color: _muted, fontSize: 11, height: 1.45),
+          style: const TextStyle(
+            color: _muted,
+            fontSize: 11,
+            height: 1.45,
+          ),
         ),
       ),
       onChanged: _isSaving ? null : onChanged,
     );
   }
 
-  Widget _valueRow({required String title, required String value, IconData icon = Icons.tune_rounded}) {
+  Widget _valueRow({
+    required String title,
+    required String value,
+    IconData icon = Icons.tune_rounded,
+  }) {
     return Row(
       children: [
         Icon(icon, color: _purple, size: 18),
@@ -697,12 +891,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
         Expanded(
           child: Text(
             title,
-            style: const TextStyle(color: _purple, fontSize: 12, fontWeight: FontWeight.w700),
+            style: const TextStyle(
+              color: _purple,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
         Text(
           value,
-          style: const TextStyle(color: _purple, fontSize: 12, fontWeight: FontWeight.w800),
+          style: const TextStyle(
+            color: _purple,
+            fontSize: 12,
+            fontWeight: FontWeight.w800,
+          ),
         ),
       ],
     );
@@ -745,18 +947,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
       onTap: _isSaving ? null : onTap,
       borderRadius: BorderRadius.circular(15),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 13),
+        padding: const EdgeInsets.symmetric(
+          horizontal: 13,
+          vertical: 13,
+        ),
         decoration: BoxDecoration(
           color: _ivory,
           borderRadius: BorderRadius.circular(15),
-          border: Border.all(color: _purple.withValues(alpha: 0.08)),
+          border: Border.all(
+            color: _purple.withValues(alpha: 0.08),
+          ),
         ),
         child: Row(
           children: [
             Container(
               width: 40,
               height: 40,
-              decoration: BoxDecoration(color: _softGold, borderRadius: BorderRadius.circular(12)),
+              decoration: BoxDecoration(
+                color: _softGold,
+                borderRadius: BorderRadius.circular(12),
+              ),
               child: Icon(icon, color: _purple, size: 20),
             ),
             const SizedBox(width: 11),
@@ -764,25 +974,144 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: const TextStyle(color: _purple, fontSize: 12, fontWeight: FontWeight.w700)),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: _purple,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                   const SizedBox(height: 4),
-                  Text(_formatTime(time), style: const TextStyle(color: _muted, fontSize: 12)),
+                  Text(
+                    _formatTime(time),
+                    style: const TextStyle(
+                      color: _muted,
+                      fontSize: 12,
+                    ),
+                  ),
                 ],
               ),
             ),
-            const Icon(Icons.edit_calendar_outlined, color: _purple, size: 19),
+            const Icon(
+              Icons.edit_calendar_outlined,
+              color: _purple,
+              size: 19,
+            ),
           ],
         ),
       ),
     );
   }
 
-  // ---------------------------------------------------------------------------
+  // Language section
+
+  Widget _buildLanguageSection() {
+    return _buildCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: _softPurple,
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: const Icon(
+                  Icons.language_rounded,
+                  color: _purple,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _tr('لغة التطبيق', 'App language'),
+                      style: const TextStyle(
+                        color: _purple,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _tr(
+                        'اختر اللغة التي تريد استخدامها في التطبيق.',
+                        'Choose the language you want to use in the app.',
+                      ),
+                      style: const TextStyle(
+                        color: _muted,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          RadioListTile<String>(
+            contentPadding: EdgeInsets.zero,
+            value: 'ar',
+            groupValue: AppLanguageService.currentLocale.languageCode,
+            activeColor: _purple,
+            title: const Text(
+              'العربية',
+              style: TextStyle(
+                color: _purple,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            subtitle: const Text(
+              'Arabic',
+              style: TextStyle(color: _muted, fontSize: 11),
+            ),
+            onChanged: _isSaving
+                ? null
+                : (value) {
+                    if (value != null) _changeLanguage(value);
+                  },
+          ),
+          RadioListTile<String>(
+            contentPadding: EdgeInsets.zero,
+            value: 'en',
+            groupValue: AppLanguageService.currentLocale.languageCode,
+            activeColor: _purple,
+            title: const Text(
+              'English',
+              style: TextStyle(
+                color: _purple,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            subtitle: const Text(
+              'English language',
+              style: TextStyle(color: _muted, fontSize: 11),
+            ),
+            onChanged: _isSaving
+                ? null
+                : (value) {
+                    if (value != null) _changeLanguage(value);
+                  },
+          ),
+        ],
+      ),
+    );
+  }
+
   // Section: Location and prayer calculation
-  // ---------------------------------------------------------------------------
 
   Widget _buildLocationSection() {
-    final cityExists = _cities.any((city) => city['name'] == _settings.cityName);
+    final cityExists =
+        _cities.any((city) => city['name'] == _settings.cityName);
+
     final validCalculationMethods = <String>{
       'egyptian',
       'muslim_world_league',
@@ -790,9 +1119,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       'umm_al_qura',
       'north_america',
     };
-    final calculationMethod = validCalculationMethods.contains(_settings.calculationMethod)
-        ? _settings.calculationMethod
-        : 'egyptian';
+
+    final calculationMethod =
+        validCalculationMethods.contains(_settings.calculationMethod)
+            ? _settings.calculationMethod
+            : 'egyptian';
+
     final madhab = _settings.madhab == 'hanafi' ? 'hanafi' : 'shafi';
 
     return _buildCard(
@@ -802,12 +1134,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
           DropdownButtonFormField<String>(
             value: cityExists ? _settings.cityName : null,
             isExpanded: true,
-            decoration: _inputDecoration(label: 'المدينة', icon: Icons.location_city_rounded),
-            hint: const Text('اختر المدينة'),
+            decoration: _inputDecoration(
+              label: _tr('المدينة', 'City'),
+              icon: Icons.location_city_rounded,
+            ),
+            hint: Text(_tr('اختر المدينة', 'Choose a city')),
             items: _cities.map((city) {
+              final name = city['name'] as String;
+
               return DropdownMenuItem<String>(
-                value: city['name'] as String,
-                child: Text(city['name'] as String),
+                value: name,
+                child: Text(_cityLabel(name)),
               );
             }).toList(),
             onChanged: _isSaving ? null : _selectCity,
@@ -821,18 +1158,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             child: Row(
               children: [
-                const Icon(Icons.my_location_rounded, color: _purple, size: 22),
+                const Icon(
+                  Icons.my_location_rounded,
+                  color: _purple,
+                  size: 22,
+                ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(_settings.cityName, style: const TextStyle(color: _purple, fontWeight: FontWeight.w800, fontSize: 13)),
+                      Text(
+                        _cityLabel(_settings.cityName),
+                        style: const TextStyle(
+                          color: _purple,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13,
+                        ),
+                      ),
                       const SizedBox(height: 4),
                       Text(
                         '${_settings.latitude.toStringAsFixed(4)}, ${_settings.longitude.toStringAsFixed(4)}',
                         textDirection: TextDirection.ltr,
-                        style: const TextStyle(color: _muted, fontSize: 11),
+                        style: const TextStyle(
+                          color: _muted,
+                          fontSize: 11,
+                        ),
                       ),
                     ],
                   ),
@@ -841,13 +1192,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const SizedBox(
                     width: 20,
                     height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: _purple),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: _purple,
+                    ),
                   )
                 else
                   IconButton(
-                    tooltip: 'تحديد موقعي الحالي',
+                    tooltip: _tr(
+                      'تحديد موقعي الحالي',
+                      'Detect my current location',
+                    ),
                     onPressed: _isSaving ? null : _useCurrentLocation,
-                    icon: const Icon(Icons.gps_fixed_rounded, color: _purple),
+                    icon: const Icon(
+                      Icons.gps_fixed_rounded,
+                      color: _purple,
+                    ),
                   ),
               ],
             ),
@@ -856,19 +1216,54 @@ class _SettingsScreenState extends State<SettingsScreen> {
           DropdownButtonFormField<String>(
             value: calculationMethod,
             isExpanded: true,
-            decoration: _inputDecoration(label: 'طريقة حساب مواقيت الصلاة', icon: Icons.calculate_outlined),
-            items: const [
-              DropdownMenuItem(value: 'egyptian', child: Text('الهيئة المصرية العامة للمساحة')),
-              DropdownMenuItem(value: 'muslim_world_league', child: Text('رابطة العالم الإسلامي')),
-              DropdownMenuItem(value: 'karachi', child: Text('جامعة العلوم الإسلامية - كراتشي')),
-              DropdownMenuItem(value: 'umm_al_qura', child: Text('أم القرى')),
-              DropdownMenuItem(value: 'north_america', child: Text('أمريكا الشمالية')),
+            decoration: _inputDecoration(
+              label: _tr(
+                'طريقة حساب مواقيت الصلاة',
+                'Prayer time calculation method',
+              ),
+              icon: Icons.calculate_outlined,
+            ),
+            items: [
+              DropdownMenuItem(
+                value: 'egyptian',
+                child: Text(
+                  _tr(
+                    'الهيئة المصرية العامة للمساحة',
+                    'Egyptian General Authority of Survey',
+                  ),
+                ),
+              ),
+              DropdownMenuItem(
+                value: 'muslim_world_league',
+                child: Text(
+                  _tr('رابطة العالم الإسلامي', 'Muslim World League'),
+                ),
+              ),
+              DropdownMenuItem(
+                value: 'karachi',
+                child: Text(
+                  _tr(
+                    'جامعة العلوم الإسلامية - كراتشي',
+                    'University of Islamic Sciences - Karachi',
+                  ),
+                ),
+              ),
+              DropdownMenuItem(
+                value: 'umm_al_qura',
+                child: Text(_tr('أم القرى', 'Umm Al-Qura')),
+              ),
+              DropdownMenuItem(
+                value: 'north_america',
+                child: Text(_tr('أمريكا الشمالية', 'North America')),
+              ),
             ],
             onChanged: _isSaving
                 ? null
                 : (value) {
                     if (value != null) {
-                      _updateSettings(_settings.copyWith(calculationMethod: value));
+                      _updateSettings(
+                        _settings.copyWith(calculationMethod: value),
+                      );
                     }
                   },
           ),
@@ -876,38 +1271,63 @@ class _SettingsScreenState extends State<SettingsScreen> {
           DropdownButtonFormField<String>(
             value: madhab,
             isExpanded: true,
-            decoration: _inputDecoration(label: 'طريقة حساب صلاة العصر', icon: Icons.menu_book_rounded),
-            items: const [
-              DropdownMenuItem(value: 'shafi', child: Text('الشافعي')),
-              DropdownMenuItem(value: 'hanafi', child: Text('الحنفي')),
+            decoration: _inputDecoration(
+              label: _tr(
+                'طريقة حساب صلاة العصر',
+                'Asr calculation method',
+              ),
+              icon: Icons.menu_book_rounded,
+            ),
+            items: [
+              DropdownMenuItem(
+                value: 'shafi',
+                child: Text(_tr('الشافعي', 'Shafi')),
+              ),
+              DropdownMenuItem(
+                value: 'hanafi',
+                child: Text(_tr('الحنفي', 'Hanafi')),
+              ),
             ],
             onChanged: _isSaving
                 ? null
                 : (value) {
-                    if (value != null) _updateSettings(_settings.copyWith(madhab: value));
+                    if (value != null) {
+                      _updateSettings(_settings.copyWith(madhab: value));
+                    }
                   },
           ),
           const SizedBox(height: 12),
-          _note('اختيار المدينة أو استخدام الموقع الحالي يغيّر إحداثيات حساب المواقيت. احفظ التعديلات لتحديث المواقيت والتنبيهات.'),
+          _note(
+            _tr(
+              'اختيار المدينة أو استخدام الموقع الحالي يغيّر إحداثيات حساب المواقيت. احفظ التعديلات لتحديث المواقيت والتنبيهات.',
+              'Choosing a city or using your current location changes the coordinates used for prayer calculations. Save your changes to update prayer times and notifications.',
+            ),
+          ),
         ],
       ),
     );
   }
 
-  // ---------------------------------------------------------------------------
   // Section: Adhan and post-Adhan dua
-  // ---------------------------------------------------------------------------
 
   Widget _buildAdhanSection() {
     return _buildCard(
       child: Column(
         children: [
           _switchTile(
-            title: 'دعاء الشيخ الشعراوي بعد الأذان',
-            subtitle: 'تشغيل الدعاء تلقائياً بعد انتهاء الأذان.',
+            title: _tr(
+              'دعاء الشيخ الشعراوي بعد الأذان',
+              'Sheikh Al-Shaarawy dua after Adhan',
+            ),
+            subtitle: _tr(
+              'تشغيل الدعاء تلقائياً بعد انتهاء الأذان.',
+              'Automatically play the dua after the Adhan ends.',
+            ),
             icon: Icons.record_voice_over_rounded,
             value: _postAdhanDuaEnabled,
-            onChanged: (value) => setState(() => _postAdhanDuaEnabled = value),
+            onChanged: (value) {
+              setState(() => _postAdhanDuaEnabled = value);
+            },
           ),
           const Divider(height: 24, color: _softPurple),
           Row(
@@ -915,39 +1335,62 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Container(
                 width: 40,
                 height: 40,
-                decoration: BoxDecoration(color: _softGold, borderRadius: BorderRadius.circular(12)),
-                child: const Icon(Icons.music_note_rounded, color: _purple),
+                decoration: BoxDecoration(
+                  color: _softGold,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.music_note_rounded,
+                  color: _purple,
+                ),
               ),
               const SizedBox(width: 11),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('ملف الدعاء', style: TextStyle(color: _purple, fontSize: 12, fontWeight: FontWeight.w800)),
-                    SizedBox(height: 4),
-                    Text('dua_shaarawy.mp3', style: TextStyle(color: _muted, fontSize: 11)),
+                    Text(
+                      _tr('ملف الدعاء', 'Dua audio file'),
+                      style: const TextStyle(
+                        color: _purple,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'dua_shaarawy.mp3',
+                      style: TextStyle(color: _muted, fontSize: 11),
+                    ),
                   ],
                 ),
               ),
               Icon(
-                _postAdhanDuaEnabled ? Icons.check_circle_rounded : Icons.pause_circle_outline_rounded,
+                _postAdhanDuaEnabled
+                    ? Icons.check_circle_rounded
+                    : Icons.pause_circle_outline_rounded,
                 color: _postAdhanDuaEnabled ? _purple : _muted,
               ),
             ],
           ),
           const SizedBox(height: 12),
-          _note('يتم استخدام ملف الدعاء الموجود في assets/audio/dua_shaarawy.mp3. اختيار المؤذن الأساسي يتم من قسم الأذان في التطبيق.'),
+          _note(
+            _tr(
+              'يتم استخدام ملف الدعاء الموجود في assets/audio/dua_shaarawy.mp3. اختيار المؤذن الأساسي يتم من قسم الأذان في التطبيق.',
+              'The app uses assets/audio/dua_shaarawy.mp3. The main muezzin is selected from the Adhan section of the app.',
+            ),
+          ),
         ],
       ),
     );
   }
 
-  // ---------------------------------------------------------------------------
   // Section: Prayer approach notification
-  // ---------------------------------------------------------------------------
 
   Widget _buildApproachSection() {
-    final soundValue = _settings.approachSound == 'silent' ? 'silent' : 'custom';
+    final soundValue =
+        _settings.approachSound == 'silent' ? 'silent' : 'custom';
+
     final minutes = _settings.approachMinutes.clamp(1, 60).toInt();
 
     return _buildCard(
@@ -955,58 +1398,110 @@ class _SettingsScreenState extends State<SettingsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _switchTile(
-            title: 'تنبيه اقتراب الصلاة',
-            subtitle: 'إشعار يذكّرك بقرب موعد الصلاة قبل الأذان.',
+            title: _tr('تنبيه اقتراب الصلاة', 'Upcoming prayer reminder'),
+            subtitle: _tr(
+              'إشعار يذكّرك بقرب موعد الصلاة قبل الأذان.',
+              'A notification reminding you that prayer time is approaching before Adhan.',
+            ),
             icon: Icons.notifications_active_rounded,
             value: _settings.approachNotificationsEnabled,
-            onChanged: (value) => _updateSettings(
-              _settings.copyWith(approachNotificationsEnabled: value),
-            ),
+            onChanged: (value) {
+              _updateSettings(
+                _settings.copyWith(
+                  approachNotificationsEnabled: value,
+                ),
+              );
+            },
           ),
           AnimatedOpacity(
             opacity: _settings.approachNotificationsEnabled ? 1 : 0.42,
             duration: const Duration(milliseconds: 180),
             child: IgnorePointer(
-              ignoring: !_settings.approachNotificationsEnabled || _isSaving,
+              ignoring:
+                  !_settings.approachNotificationsEnabled || _isSaving,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Divider(height: 24, color: _softPurple),
-                  _valueRow(title: 'التنبيه قبل الصلاة', value: '$minutes دقيقة', icon: Icons.timer_outlined),
+                  _valueRow(
+                    title: _tr('التنبيه قبل الصلاة', 'Remind before prayer'),
+                    value: _tr('$minutes دقيقة', '$minutes minutes'),
+                    icon: Icons.timer_outlined,
+                  ),
                   _slider(
                     value: minutes.toDouble(),
                     min: 1,
                     max: 60,
                     divisions: 59,
-                    label: '$minutes دقيقة',
-                    onChanged: (value) => _updateSettings(
-                      _settings.copyWith(approachMinutes: value.round()),
-                    ),
+                    label: _tr('$minutes دقيقة', '$minutes minutes'),
+                    onChanged: (value) {
+                      _updateSettings(
+                        _settings.copyWith(
+                          approachMinutes: value.round(),
+                        ),
+                      );
+                    },
                   ),
-                  const Row(
+                  Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('دقيقة واحدة', style: TextStyle(color: _muted, fontSize: 10)),
-                      Text('60 دقيقة', style: TextStyle(color: _muted, fontSize: 10)),
+                      Text(
+                        _tr('دقيقة واحدة', '1 minute'),
+                        style: const TextStyle(
+                          color: _muted,
+                          fontSize: 10,
+                        ),
+                      ),
+                      Text(
+                        _tr('60 دقيقة', '60 minutes'),
+                        style: const TextStyle(
+                          color: _muted,
+                          fontSize: 10,
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 14),
                   DropdownButtonFormField<String>(
                     value: soundValue,
                     isExpanded: true,
-                    decoration: _inputDecoration(label: 'صوت تنبيه الاقتراب', icon: Icons.volume_up_rounded),
-                    items: const [
-                      DropdownMenuItem(value: 'custom', child: Text('صوت إشعار الجهاز')),
-                      DropdownMenuItem(value: 'silent', child: Text('بدون صوت')),
+                    decoration: _inputDecoration(
+                      label: _tr(
+                        'صوت تنبيه الاقتراب',
+                        'Reminder sound',
+                      ),
+                      icon: Icons.volume_up_rounded,
+                    ),
+                    items: [
+                      DropdownMenuItem(
+                        value: 'custom',
+                        child: Text(
+                          _tr(
+                            'صوت إشعار الجهاز',
+                            'Device notification sound',
+                          ),
+                        ),
+                      ),
+                      DropdownMenuItem(
+                        value: 'silent',
+                        child: Text(_tr('بدون صوت', 'Silent')),
+                      ),
                     ],
                     onChanged: (value) {
                       if (value != null) {
-                        _updateSettings(_settings.copyWith(approachSound: value));
+                        _updateSettings(
+                          _settings.copyWith(approachSound: value),
+                        );
                       }
                     },
                   ),
                   const SizedBox(height: 12),
-                  _note('في يوم الجمعة يظهر تنبيه اقتراب صلاة الجمعة بدلاً من تنبيه الظهر، وفق آلية التنبيهات الموجودة في التطبيق.'),
+                  _note(
+                    _tr(
+                      'في يوم الجمعة يظهر تنبيه اقتراب صلاة الجمعة بدلاً من تنبيه الظهر، وفق آلية التنبيهات الموجودة في التطبيق.',
+                      'On Fridays, the app displays a reminder for the upcoming Friday prayer instead of the Dhuhr reminder, according to the app notification system.',
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -1016,17 +1511,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  // ---------------------------------------------------------------------------
   // Section: Iqama and Qad Qamatis-Salah
-  // ---------------------------------------------------------------------------
 
   Widget _buildIqamaSection() {
     final enabled = _settings.automaticIqamaEnabled;
+
     final delay = _settings.iqamaDelayMinutes.clamp(1, 60).toInt();
+
     final maxAnnouncement = delay;
-    final announcementMinutes = _settings.iqamaAnnouncementMinutesBefore
-        .clamp(1, maxAnnouncement)
-        .toInt();
+
+    final announcementMinutes =
+        _settings.iqamaAnnouncementMinutesBefore
+            .clamp(1, maxAnnouncement)
+            .toInt();
+
     final selectedSound = _iqamaSounds.any(
       (sound) => sound['path'] == _settings.iqamaAnnouncementSoundPath,
     )
@@ -1038,14 +1536,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _switchTile(
-            title: 'تفعيل حساب وقت الإقامة',
-            subtitle: 'مفتاح واحد لتفعيل حساب موعد الإقامة وتنبيه «قد قامت الصلاة».',
+            title: _tr(
+              'تفعيل حساب وقت الإقامة',
+              'Enable Iqama time calculation',
+            ),
+            subtitle: _tr(
+              'مفتاح واحد لتفعيل حساب موعد الإقامة وتنبيه «قد قامت الصلاة».',
+              'Enable estimated Iqama time calculation and the Qad Qamatis-Salah reminder.',
+            ),
             icon: Icons.mosque_rounded,
             value: enabled,
             onChanged: (value) async {
-              if (!value && _isPreviewing) await _stopIqamaPreview();
+              if (!value && _isPreviewing) {
+                await _stopIqamaPreview();
+              }
+
               if (!mounted) return;
-              _updateSettings(_settings.copyWith(automaticIqamaEnabled: value));
+
+              _updateSettings(
+                _settings.copyWith(automaticIqamaEnabled: value),
+              );
             },
           ),
           AnimatedOpacity(
@@ -1057,46 +1567,76 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Divider(height: 24, color: _softPurple),
-                  _valueRow(title: 'المدة بعد الأذان', value: '$delay دقيقة', icon: Icons.hourglass_bottom_rounded),
+                  _valueRow(
+                    title: _tr('المدة بعد الأذان', 'Delay after Adhan'),
+                    value: _tr('$delay دقيقة', '$delay minutes'),
+                    icon: Icons.hourglass_bottom_rounded,
+                  ),
                   _slider(
                     value: delay.toDouble(),
                     min: 1,
                     max: 60,
                     divisions: 59,
-                    label: '$delay دقيقة',
+                    label: _tr('$delay دقيقة', '$delay minutes'),
                     onChanged: (value) {
                       final newDelay = value.round();
-                      final newAnnouncement = _settings.iqamaAnnouncementMinutesBefore
-                          .clamp(1, newDelay)
-                          .toInt();
+
+                      final newAnnouncement =
+                          _settings.iqamaAnnouncementMinutesBefore
+                              .clamp(1, newDelay)
+                              .toInt();
+
                       _updateSettings(
                         _settings.copyWith(
                           iqamaDelayMinutes: newDelay,
-                          iqamaAnnouncementMinutesBefore: newAnnouncement,
+                          iqamaAnnouncementMinutesBefore:
+                              newAnnouncement,
                         ),
                       );
                     },
                   ),
-                  _note('هذا وقت تقديري يُحسب بإضافة مدة التأخير إلى موعد الأذان، ولا يستبدل وقت الإقامة الرسمي الذي يحدده المسجد.'),
+                  _note(
+                    _tr(
+                      'هذا وقت تقديري يُحسب بإضافة مدة التأخير إلى موعد الأذان، ولا يستبدل وقت الإقامة الرسمي الذي يحدده المسجد.',
+                      'This is an estimated time calculated by adding the delay to Adhan time. It does not replace the official Iqama time set by the mosque.',
+                    ),
+                  ),
                   const SizedBox(height: 17),
-                  const Text(
-                    'تنبيه قد قامت الصلاة',
-                    style: TextStyle(color: _purple, fontSize: 14, fontWeight: FontWeight.w800),
+                  Text(
+                    _tr(
+                      'تنبيه قد قامت الصلاة',
+                      'Qad Qamatis-Salah reminder',
+                    ),
+                    style: const TextStyle(
+                      color: _purple,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                   const SizedBox(height: 5),
-                  const Text(
-                    'اختر التسجيل الصوتي وحدد موعد التنبيه قبل الإقامة المحسوبة.',
-                    style: TextStyle(color: _muted, fontSize: 11, height: 1.5),
+                  Text(
+                    _tr(
+                      'اختر التسجيل الصوتي وحدد موعد التنبيه قبل الإقامة المحسوبة.',
+                      'Choose the audio recording and set when the reminder should play before the estimated Iqama time.',
+                    ),
+                    style: const TextStyle(
+                      color: _muted,
+                      fontSize: 11,
+                      height: 1.5,
+                    ),
                   ),
                   const SizedBox(height: 13),
                   DropdownButtonFormField<String>(
                     value: selectedSound,
                     isExpanded: true,
-                    decoration: _inputDecoration(label: 'صوت التنبيه', icon: Icons.record_voice_over_rounded),
+                    decoration: _inputDecoration(
+                      label: _tr('صوت التنبيه', 'Reminder audio'),
+                      icon: Icons.record_voice_over_rounded,
+                    ),
                     items: _iqamaSounds.map((sound) {
                       return DropdownMenuItem<String>(
                         value: sound['path'],
-                        child: Text(sound['name']!),
+                        child: Text(_iqamaSoundName(sound['path'])),
                       );
                     }).toList(),
                     onChanged: _selectIqamaSound,
@@ -1105,22 +1645,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   OutlinedButton.icon(
                     onPressed: _isSaving ? null : _previewIqamaSound,
                     icon: Icon(
-                      _isPreviewing ? Icons.stop_circle_outlined : Icons.play_circle_outline_rounded,
+                      _isPreviewing
+                          ? Icons.stop_circle_outlined
+                          : Icons.play_circle_outline_rounded,
                     ),
                     label: Text(
-                      _isPreviewing ? 'إيقاف المعاينة' : 'معاينة ${_selectedIqamaSoundName()}',
+                      _isPreviewing
+                          ? _tr('إيقاف المعاينة', 'Stop preview')
+                          : _tr(
+                              'معاينة ${_selectedIqamaSoundName()}',
+                              'Preview ${_selectedIqamaSoundName()}',
+                            ),
                     ),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: _purple,
                       side: const BorderSide(color: _purple),
                       minimumSize: const Size(double.infinity, 47),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 18),
                   _valueRow(
-                    title: 'التنبيه قبل موعد الإقامة',
-                    value: '$announcementMinutes دقيقة',
+                    title: _tr(
+                      'التنبيه قبل موعد الإقامة',
+                      'Reminder before Iqama',
+                    ),
+                    value: _tr(
+                      '$announcementMinutes دقيقة',
+                      '$announcementMinutes minutes',
+                    ),
                     icon: Icons.notifications_none_rounded,
                   ),
                   if (maxAnnouncement > 1)
@@ -1129,20 +1684,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       min: 1,
                       max: maxAnnouncement.toDouble(),
                       divisions: maxAnnouncement - 1,
-                      label: '$announcementMinutes دقيقة',
-                      onChanged: (value) => _updateSettings(
-                        _settings.copyWith(iqamaAnnouncementMinutesBefore: value.round()),
+                      label: _tr(
+                        '$announcementMinutes دقيقة',
+                        '$announcementMinutes minutes',
                       ),
+                      onChanged: (value) {
+                        _updateSettings(
+                          _settings.copyWith(
+                            iqamaAnnouncementMinutesBefore:
+                                value.round(),
+                          ),
+                        );
+                      },
                     )
                   else
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 10),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
                       child: Text(
-                        'مدة التأخير دقيقة واحدة؛ لذلك لا توجد مدة فاصلة قبل الإقامة.',
-                        style: TextStyle(color: _muted, fontSize: 11, height: 1.5),
+                        _tr(
+                          'مدة التأخير دقيقة واحدة؛ لذلك لا توجد مدة فاصلة قبل الإقامة.',
+                          'The delay is one minute, so there is no separate interval before Iqama.',
+                        ),
+                        style: const TextStyle(
+                          color: _muted,
+                          fontSize: 11,
+                          height: 1.5,
+                        ),
                       ),
                     ),
-                  _note('يتم استخدام المفتاح نفسه لتفعيل حساب الإقامة وتنبيه «قد قامت الصلاة». يظل موعد تشغيل ملف الإقامة الفعلي مرتبطاً بآلية تشغيل الصوت داخل التطبيق وقيود عمل iOS في الخلفية.'),
+                  _note(
+                    _tr(
+                      'يتم استخدام المفتاح نفسه لتفعيل حساب الإقامة وتنبيه «قد قامت الصلاة». يظل موعد تشغيل ملف الإقامة الفعلي مرتبطاً بآلية تشغيل الصوت داخل التطبيق وقيود عمل iOS في الخلفية.',
+                      'The same switch enables Iqama calculation and the Qad Qamatis-Salah reminder. Actual audio playback remains subject to the app audio system and iOS background restrictions.',
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -1152,68 +1727,109 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  // ---------------------------------------------------------------------------
   // Section: Prophet reminder
-  // ---------------------------------------------------------------------------
 
   Widget _buildProphetReminderSection() {
-    final interval = _settings.prophetReminderIntervalMinutes.clamp(1, 1440).toInt();
+    final interval =
+        _settings.prophetReminderIntervalMinutes.clamp(1, 1440).toInt();
+
     final intervalLabel = interval < 60
-        ? '$interval دقيقة'
+        ? _tr('$interval دقيقة', '$interval minutes')
         : interval == 60
-            ? 'ساعة واحدة'
+            ? _tr('ساعة واحدة', '1 hour')
             : interval % 60 == 0
-                ? '${interval ~/ 60} ساعات'
-                : '$interval دقيقة';
+                ? _tr(
+                    '${interval ~/ 60} ساعات',
+                    '${interval ~/ 60} hours',
+                  )
+                : _tr('$interval دقيقة', '$interval minutes');
 
     return _buildCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _switchTile(
-            title: 'التذكير بالصلاة على النبي ﷺ',
-            subtitle: 'تذكير متكرر يبدأ من الوقت الذي تحدده.',
+            title: _tr(
+              'التذكير بالصلاة على النبي ﷺ',
+              'Salawat reminder',
+            ),
+            subtitle: _tr(
+              'تذكير متكرر يبدأ من الوقت الذي تحدده.',
+              'A recurring reminder that starts at the time you choose.',
+            ),
             icon: Icons.favorite_rounded,
             value: _settings.prophetReminderEnabled,
-            onChanged: (value) => _updateSettings(
-              _settings.copyWith(prophetReminderEnabled: value),
-            ),
+            onChanged: (value) {
+              _updateSettings(
+                _settings.copyWith(prophetReminderEnabled: value),
+              );
+            },
           ),
           AnimatedOpacity(
             opacity: _settings.prophetReminderEnabled ? 1 : 0.40,
             duration: const Duration(milliseconds: 180),
             child: IgnorePointer(
-              ignoring: !_settings.prophetReminderEnabled || _isSaving,
+              ignoring:
+                  !_settings.prophetReminderEnabled || _isSaving,
               child: Column(
                 children: [
                   const Divider(height: 24, color: _softPurple),
                   _timeButton(
-                    title: 'بداية التذكير',
+                    title: _tr('بداية التذكير', 'Reminder start time'),
                     time: _settings.prophetReminderStartTime,
                     icon: Icons.play_circle_outline_rounded,
                     onTap: _selectProphetStartTime,
                   ),
                   const SizedBox(height: 17),
-                  _valueRow(title: 'الفاصل بين التذكيرات', value: intervalLabel, icon: Icons.repeat_rounded),
+                  _valueRow(
+                    title: _tr(
+                      'الفاصل بين التذكيرات',
+                      'Interval between reminders',
+                    ),
+                    value: intervalLabel,
+                    icon: Icons.repeat_rounded,
+                  ),
                   _slider(
                     value: interval.toDouble(),
                     min: 1,
                     max: 1440,
                     divisions: 1439,
-                    label: '$interval دقيقة',
-                    onChanged: (value) => _updateSettings(
-                      _settings.copyWith(prophetReminderIntervalMinutes: value.round()),
-                    ),
+                    label: _tr('$interval دقيقة', '$interval minutes'),
+                    onChanged: (value) {
+                      _updateSettings(
+                        _settings.copyWith(
+                          prophetReminderIntervalMinutes:
+                              value.round(),
+                        ),
+                      );
+                    },
                   ),
-                  const Row(
+                  Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('دقيقة واحدة', style: TextStyle(color: _muted, fontSize: 10)),
-                      Text('24 ساعة', style: TextStyle(color: _muted, fontSize: 10)),
+                      Text(
+                        _tr('دقيقة واحدة', '1 minute'),
+                        style: const TextStyle(
+                          color: _muted,
+                          fontSize: 10,
+                        ),
+                      ),
+                      Text(
+                        _tr('24 ساعة', '24 hours'),
+                        style: const TextStyle(
+                          color: _muted,
+                          fontSize: 10,
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 12),
-                  _note('يتم جدولة عدد محدود من التذكيرات مسبقاً لمراعاة قيود إشعارات iPhone. اختيار فاصل قصير لا يضمن إشعاراً كل دقيقة طوال اليوم.'),
+                  _note(
+                    _tr(
+                      'يتم جدولة عدد محدود من التذكيرات مسبقاً لمراعاة قيود إشعارات iPhone. اختيار فاصل قصير لا يضمن إشعاراً كل دقيقة طوال اليوم.',
+                      'A limited number of reminders are scheduled in advance to respect iPhone notification limits. Choosing a short interval does not guarantee a notification every minute throughout the day.',
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -1223,33 +1839,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  // ---------------------------------------------------------------------------
   // Section: Night prayer reminder
-  // ---------------------------------------------------------------------------
 
   Widget _buildNightPrayerSection() {
     return _buildCard(
       child: Column(
         children: [
           _switchTile(
-            title: 'تذكير قيام الليل',
-            subtitle: 'تنبيه يومي بالقيام والذكر والدعاء في الموعد الذي تختاره.',
+            title: _tr('تذكير قيام الليل', 'Night prayer reminder'),
+            subtitle: _tr(
+              'تنبيه يومي بالقيام والذكر والدعاء في الموعد الذي تختاره.',
+              'A daily reminder for night prayer, remembrance and supplication at your chosen time.',
+            ),
             icon: Icons.nightlight_round,
             value: _settings.nightPrayerReminderEnabled,
-            onChanged: (value) => _updateSettings(
-              _settings.copyWith(nightPrayerReminderEnabled: value),
-            ),
+            onChanged: (value) {
+              _updateSettings(
+                _settings.copyWith(
+                  nightPrayerReminderEnabled: value,
+                ),
+              );
+            },
           ),
           AnimatedOpacity(
             opacity: _settings.nightPrayerReminderEnabled ? 1 : 0.40,
             duration: const Duration(milliseconds: 180),
             child: IgnorePointer(
-              ignoring: !_settings.nightPrayerReminderEnabled || _isSaving,
+              ignoring:
+                  !_settings.nightPrayerReminderEnabled || _isSaving,
               child: Column(
                 children: [
                   const Divider(height: 24, color: _softPurple),
                   _timeButton(
-                    title: 'موعد تذكير قيام الليل',
+                    title: _tr(
+                      'موعد تذكير قيام الليل',
+                      'Night prayer reminder time',
+                    ),
                     time: _settings.nightPrayerReminderTime,
                     icon: Icons.nights_stay_outlined,
                     onTap: _selectNightPrayerTime,
@@ -1270,19 +1895,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Container(
             width: 52,
             height: 52,
-            decoration: BoxDecoration(color: _purple, borderRadius: BorderRadius.circular(16)),
-            child: const Icon(Icons.mosque_rounded, color: _gold, size: 28),
+            decoration: BoxDecoration(
+              color: _purple,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: const Icon(
+              Icons.mosque_rounded,
+              color: _gold,
+              size: 28,
+            ),
           ),
           const SizedBox(width: 13),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('PRAYER AZAN', style: TextStyle(color: _purple, fontWeight: FontWeight.w900, fontSize: 15, letterSpacing: 0.4)),
-                SizedBox(height: 5),
+                const Text(
+                  'PRAYER AZAN',
+                  style: TextStyle(
+                    color: _purple,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 15,
+                    letterSpacing: 0.4,
+                  ),
+                ),
+                const SizedBox(height: 5),
                 Text(
-                  'مواقيت الصلاة والأذان والقرآن والأذكار والتذكيرات في مكان واحد.',
-                  style: TextStyle(color: _muted, fontSize: 11, height: 1.55),
+                  _tr(
+                    'مواقيت الصلاة والأذان والقرآن والأذكار والتذكيرات في مكان واحد.',
+                    'Prayer times, Adhan, Quran, Azkar and reminders in one place.',
+                  ),
+                  style: const TextStyle(
+                    color: _muted,
+                    fontSize: 11,
+                    height: 1.55,
+                  ),
                 ),
               ],
             ),
@@ -1311,24 +1958,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
           width: double.infinity,
           height: 53,
           child: ElevatedButton.icon(
-            onPressed: _isSaving || _isLoading ? null : _saveSettings,
+            onPressed:
+                _isSaving || _isLoading ? null : _saveSettings,
             icon: _isSaving
                 ? const SizedBox(
                     width: 19,
                     height: 19,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
                   )
                 : const Icon(Icons.check_circle_outline_rounded),
             label: Text(
-              _isSaving ? 'جارٍ حفظ الإعدادات...' : 'حفظ التغييرات',
-              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+              _isSaving
+                  ? _tr('جارٍ حفظ الإعدادات...', 'Saving settings...')
+                  : _tr('حفظ التغييرات', 'Save changes'),
+              style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 14,
+              ),
             ),
             style: ElevatedButton.styleFrom(
               backgroundColor: _purple,
               foregroundColor: Colors.white,
-              disabledBackgroundColor: _purple.withValues(alpha: 0.55),
+              disabledBackgroundColor:
+                  _purple.withValues(alpha: 0.55),
               elevation: 2,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
             ),
           ),
         ),
@@ -1336,59 +1995,86 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    if (_isLoading) {
-      return const Scaffold(
-        backgroundColor: _ivory,
-        body: Center(child: CircularProgressIndicator(color: _purple)),
-      );
-    }
+  Widget _buildLoadingScreen() {
+    return const Scaffold(
+      backgroundColor: _ivory,
+      body: Center(
+        child: CircularProgressIndicator(color: _purple),
+      ),
+    );
+  }
 
-    if (_hasLoadError) {
-      return Directionality(
-        textDirection: TextDirection.rtl,
-        child: Scaffold(
-          backgroundColor: _ivory,
-          appBar: AppBar(
-            title: const Text('الإعدادات'),
-            backgroundColor: _purple,
-            foregroundColor: Colors.white,
-          ),
-          body: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.error_outline_rounded, color: _purple, size: 48),
-                  const SizedBox(height: 12),
-                  const Text('تعذر تحميل الإعدادات', style: TextStyle(color: _purple, fontWeight: FontWeight.bold, fontSize: 17)),
-                  const SizedBox(height: 8),
-                  const Text('تحقق من المحاولة مرة أخرى.', textAlign: TextAlign.center, style: TextStyle(color: _muted)),
-                  const SizedBox(height: 18),
-                  ElevatedButton.icon(
-                    onPressed: () {
-                      setState(() {
-                        _isLoading = true;
-                        _hasLoadError = false;
-                      });
-                      _loadSettings();
-                    },
-                    icon: const Icon(Icons.refresh_rounded),
-                    label: const Text('إعادة المحاولة'),
-                    style: ElevatedButton.styleFrom(backgroundColor: _purple, foregroundColor: Colors.white),
+  Widget _buildErrorScreen() {
+    return Directionality(
+      textDirection:
+          _isArabic ? TextDirection.rtl : TextDirection.ltr,
+      child: Scaffold(
+        backgroundColor: _ivory,
+        appBar: AppBar(
+          title: Text(_tr('الإعدادات', 'Settings')),
+          backgroundColor: _purple,
+          foregroundColor: Colors.white,
+        ),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.error_outline_rounded,
+                  color: _purple,
+                  size: 48,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  _tr(
+                    'تعذر تحميل الإعدادات',
+                    'Could not load settings',
                   ),
-                ],
-              ),
+                  style: const TextStyle(
+                    color: _purple,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 17,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  _tr(
+                    'تحقق من الاتصال وحاول مرة أخرى.',
+                    'Check your connection and try again.',
+                  ),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: _muted),
+                ),
+                const SizedBox(height: 18),
+                ElevatedButton.icon(
+                  onPressed: () {
+                    setState(() {
+                      _isLoading = true;
+                      _hasLoadError = false;
+                    });
+                    _loadSettings();
+                  },
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: Text(_tr('إعادة المحاولة', 'Retry')),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _purple,
+                    foregroundColor: Colors.white,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
-      );
-    }
+      ),
+    );
+  }
 
+  Widget _buildSettingsContent() {
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection:
+          _isArabic ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
         backgroundColor: _ivory,
         appBar: AppBar(
@@ -1396,9 +2082,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
           foregroundColor: _purple,
           elevation: 0,
           centerTitle: true,
-          title: const Text(
-            'الإعدادات',
-            style: TextStyle(color: _purple, fontSize: 18, fontWeight: FontWeight.w900),
+          title: Text(
+            _tr('الإعدادات', 'Settings'),
+            style: const TextStyle(
+              color: _purple,
+              fontSize: 18,
+              fontWeight: FontWeight.w900,
+            ),
           ),
           iconTheme: const IconThemeData(color: _purple),
         ),
@@ -1406,45 +2096,97 @@ class _SettingsScreenState extends State<SettingsScreen> {
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
           children: [
             _heroHeader(),
+
             _sectionHeading(
-              title: 'الموقع وحساب المواقيت',
-              subtitle: 'حدد موقعك وطريقة حساب الصلاة',
+              title: _tr('اللغة', 'Language'),
+              subtitle: _tr(
+                'اختر لغة التطبيق',
+                'Choose your app language',
+              ),
+              icon: Icons.language_rounded,
+            ),
+            _buildLanguageSection(),
+
+            _sectionHeading(
+              title: _tr(
+                'الموقع وحساب المواقيت',
+                'Location and prayer calculation',
+              ),
+              subtitle: _tr(
+                'حدد موقعك وطريقة حساب الصلاة',
+                'Set your location and prayer calculation method',
+              ),
               icon: Icons.public_rounded,
             ),
             _buildLocationSection(),
+
             _sectionHeading(
-              title: 'الأذان وما بعده',
-              subtitle: 'إعدادات الدعاء والتنبيه قبل الصلاة',
+              title: _tr('الأذان وما بعده', 'Adhan and after'),
+              subtitle: _tr(
+                'إعدادات الدعاء والتنبيه قبل الصلاة',
+                'Dua and prayer reminder settings',
+              ),
               icon: Icons.volume_up_rounded,
             ),
             _buildAdhanSection(),
             const SizedBox(height: 12),
             _buildApproachSection(),
+
             _sectionHeading(
-              title: 'الإقامة',
-              subtitle: 'موعد الإقامة والتنبيه الصوتي',
+              title: _tr('الإقامة', 'Iqama'),
+              subtitle: _tr(
+                'موعد الإقامة والتنبيه الصوتي',
+                'Iqama time and audio reminder',
+              ),
               icon: Icons.mosque_outlined,
             ),
             _buildIqamaSection(),
+
             _sectionHeading(
-              title: 'التذكيرات اليومية',
-              subtitle: 'الصلاة على النبي ﷺ وقيام الليل',
+              title: _tr('التذكيرات اليومية', 'Daily reminders'),
+              subtitle: _tr(
+                'الصلاة على النبي ﷺ وقيام الليل',
+                'Salawat and night prayer',
+              ),
               icon: Icons.favorite_outline_rounded,
             ),
             _buildProphetReminderSection(),
             const SizedBox(height: 12),
             _buildNightPrayerSection(),
+
             _sectionHeading(
-              title: 'عن التطبيق',
-              subtitle: 'معلومات عن PRAYER AZAN',
+              title: _tr('عن التطبيق', 'About the app'),
+              subtitle: _tr(
+                'معلومات عن PRAYER AZAN',
+                'About PRAYER AZAN',
+              ),
               icon: Icons.info_outline_rounded,
             ),
             _buildAboutSection(),
+
             const SizedBox(height: 16),
           ],
         ),
         bottomNavigationBar: _buildSaveButton(),
       ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<Locale>(
+      valueListenable: AppLanguageService.localeNotifier,
+      builder: (context, locale, child) {
+        if (_isLoading) {
+          return _buildLoadingScreen();
+        }
+
+        if (_hasLoadError) {
+          return _buildErrorScreen();
+        }
+
+        return _buildSettingsContent();
+      },
     );
   }
 }
