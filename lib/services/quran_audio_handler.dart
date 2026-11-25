@@ -23,6 +23,8 @@ class QuranAudioHandler extends BaseAudioHandler
   Duration _pendingIqamaDelay = Duration.zero;
 
   bool _disposed = false;
+  bool _iqamaScheduled = false;
+
   int _playbackGeneration = 0;
   int? _prayerPlaybackGeneration;
 
@@ -47,7 +49,7 @@ class QuranAudioHandler extends BaseAudioHandler
     );
 
     _playerStateSubscription = _player.playerStateStream.listen(
-      _handlePlayerState,
+      (_) => _broadcastState(),
       onError: (Object error) {
         debugPrint('Player state error: $error');
         _broadcastState();
@@ -62,9 +64,9 @@ class QuranAudioHandler extends BaseAudioHandler
     );
   }
 
-  // --------------------------------------------------
+  // ==================================================
   // تنظيم العمليات المتتابعة
-  // --------------------------------------------------
+  // ==================================================
 
   Future<T> _serialize<T>(
     Future<T> Function() action,
@@ -84,9 +86,9 @@ class QuranAudioHandler extends BaseAudioHandler
     return result;
   }
 
-  // --------------------------------------------------
+  // ==================================================
   // إلغاء الإقامة المؤجلة
-  // --------------------------------------------------
+  // ==================================================
 
   void _cancelPendingIqama() {
     _iqamaTimer?.cancel();
@@ -102,11 +104,12 @@ class QuranAudioHandler extends BaseAudioHandler
     _pendingIqamaAssetPath = null;
     _pendingIqamaDelay = Duration.zero;
     _prayerPlaybackGeneration = null;
+    _iqamaScheduled = false;
   }
 
-  // --------------------------------------------------
+  // ==================================================
   // تحميل قائمة التشغيل
-  // --------------------------------------------------
+  // ==================================================
 
   Future<void> loadPlaylist({
     required List<MediaItem> items,
@@ -116,10 +119,6 @@ class QuranAudioHandler extends BaseAudioHandler
     bool preserveIqamaSchedule = false,
   }) {
     _checkDisposed();
-
-    if (!preserveIqamaSchedule) {
-      _cancelPendingIqama();
-    }
 
     if (items.isEmpty) {
       return Future.error(
@@ -137,6 +136,25 @@ class QuranAudioHandler extends BaseAudioHandler
       return Future.error(
         ArgumentError('موضع التشغيل غير صحيح'),
       );
+    }
+
+    if (preserveIqamaSchedule) {
+      final containsPrayerAudio = items.any((item) {
+        final type = item.extras?['audio_type'];
+        return type == 'adhan' || type == 'dua';
+      });
+
+      if (!containsPrayerAudio) {
+        _cancelPendingIqama();
+
+        return Future.error(
+          ArgumentError(
+            'لا يمكن الاحتفاظ بجدولة الإقامة مع قائمة غير خاصة بالأذان',
+          ),
+        );
+      }
+    } else {
+      _cancelPendingIqama();
     }
 
     final playlist = List<MediaItem>.unmodifiable(items);
@@ -186,9 +204,9 @@ class QuranAudioHandler extends BaseAudioHandler
     });
   }
 
-  // --------------------------------------------------
+  // ==================================================
   // إنشاء مصدر الصوت
-  // --------------------------------------------------
+  // ==================================================
 
   AudioSource _createAudioSource(MediaItem item) {
     final id = item.id.trim();
@@ -226,9 +244,9 @@ class QuranAudioHandler extends BaseAudioHandler
     );
   }
 
-  // --------------------------------------------------
+  // ==================================================
   // تشغيل الأذان والدعاء والإقامة
-  // --------------------------------------------------
+  // ==================================================
 
   Future<void> playPrayerAudio({
     required String adhanAssetPath,
@@ -284,13 +302,11 @@ class QuranAudioHandler extends BaseAudioHandler
       _pendingIqamaAssetPath = _normalizeAssetPath(iqamaAssetPath);
       _pendingIqamaDelay = iqamaDelay;
 
-      // الاستماع يبدأ قبل تحميل قائمة الأذان.
-      // لا يتم حساب التأخير إلا بعد اكتمال الأذان والدعاء.
-      var playbackStarted = false;
-
       final expectedGeneration = _playbackGeneration + 1;
 
       _prayerPlaybackGeneration = expectedGeneration;
+
+      bool playbackStarted = false;
 
       _prayerCompletionSubscription =
           _player.processingStateStream.listen(
@@ -308,7 +324,8 @@ class QuranAudioHandler extends BaseAudioHandler
             playbackStarted = true;
           }
 
-          if (state == ProcessingState.completed && playbackStarted) {
+          if (state == ProcessingState.completed &&
+              playbackStarted) {
             _scheduleIqama(expectedGeneration);
           }
         },
@@ -332,21 +349,31 @@ class QuranAudioHandler extends BaseAudioHandler
     }
   }
 
-  // --------------------------------------------------
+  // ==================================================
   // جدولة الإقامة بعد انتهاء الأذان والدعاء
-  // --------------------------------------------------
+  // ==================================================
 
   void _scheduleIqama(int generation) {
     if (_disposed) return;
 
     if (generation != _playbackGeneration) return;
 
+    if (_iqamaScheduled) return;
+
     final iqamaPath = _pendingIqamaAssetPath;
 
     if (iqamaPath == null || iqamaPath.isEmpty) return;
 
-    // منع جدولة الإقامة أكثر من مرة.
-    if (_iqamaTimer != null) return;
+    final currentItems = queue.value;
+
+    final isPrayerPlaylist = currentItems.any((item) {
+      final type = item.extras?['audio_type'];
+      return type == 'adhan' || type == 'dua';
+    });
+
+    if (!isPrayerPlaylist) return;
+
+    _iqamaScheduled = true;
 
     final delay = _pendingIqamaDelay;
 
@@ -375,9 +402,9 @@ class QuranAudioHandler extends BaseAudioHandler
     });
   }
 
-  // --------------------------------------------------
+  // ==================================================
   // تشغيل الإقامة
-  // --------------------------------------------------
+  // ==================================================
 
   Future<void> _playScheduledIqama(
     String iqamaPath,
@@ -393,6 +420,7 @@ class QuranAudioHandler extends BaseAudioHandler
     _pendingIqamaAssetPath = null;
     _pendingIqamaDelay = Duration.zero;
     _prayerPlaybackGeneration = null;
+    _iqamaScheduled = false;
 
     try {
       debugPrint('Starting scheduled iqama');
@@ -418,9 +446,9 @@ class QuranAudioHandler extends BaseAudioHandler
     }
   }
 
-  // --------------------------------------------------
+  // ==================================================
   // توحيد مسارات الملفات
-  // --------------------------------------------------
+  // ==================================================
 
   String _normalizeAssetPath(String path) {
     final cleaned = path.trim().replaceAll('\\', '/');
@@ -436,14 +464,9 @@ class QuranAudioHandler extends BaseAudioHandler
     return 'assets/audio/$cleaned';
   }
 
-  // --------------------------------------------------
-  // متابعة حالة المشغل
-  // --------------------------------------------------
-
-  void _handlePlayerState(PlayerState state) {
-    if (_disposed) return;
-    _broadcastState();
-  }
+  // ==================================================
+  // تحديث الآية أو المقطع الحالي
+  // ==================================================
 
   void _updateCurrentMediaItem(int? index) {
     if (_disposed) return;
@@ -472,9 +495,9 @@ class QuranAudioHandler extends BaseAudioHandler
     );
   }
 
-  // --------------------------------------------------
+  // ==================================================
   // تحديث حالة التشغيل
-  // --------------------------------------------------
+  // ==================================================
 
   void _broadcastState() {
     if (_disposed) return;
@@ -527,9 +550,9 @@ class QuranAudioHandler extends BaseAudioHandler
     }
   }
 
-  // --------------------------------------------------
+  // ==================================================
   // أوامر التحكم
-  // --------------------------------------------------
+  // ==================================================
 
   @override
   Future<void> play() {
@@ -607,22 +630,24 @@ class QuranAudioHandler extends BaseAudioHandler
     });
   }
 
-  // --------------------------------------------------
+  // ==================================================
   // إيقاف جميع الصوتيات
-  // --------------------------------------------------
+  // ==================================================
 
   Future<void> stopAllAudio() async {
     if (_disposed) return;
 
     _cancelPendingIqama();
 
-    // إبطال طلبات التشغيل والتحميل القديمة.
+    // إبطال أي تحميل أو تشغيل سابق.
     final generation = ++_playbackGeneration;
 
-    // إيقاف المشغل مباشرة.
-    await _player.stop();
-
+    // الإيقاف والتنظيف داخل طابور واحد لمنع التعارض.
     await _serialize(() async {
+      if (generation != _playbackGeneration) return;
+
+      await _player.stop();
+
       if (generation != _playbackGeneration) return;
 
       await _player.clearAudioSources();
@@ -636,9 +661,9 @@ class QuranAudioHandler extends BaseAudioHandler
     });
   }
 
-  // --------------------------------------------------
+  // ==================================================
   // فحص الخدمة
-  // --------------------------------------------------
+  // ==================================================
 
   void _checkDisposed() {
     if (_disposed) {
@@ -648,9 +673,9 @@ class QuranAudioHandler extends BaseAudioHandler
     }
   }
 
-  // --------------------------------------------------
+  // ==================================================
   // إغلاق الخدمة
-  // --------------------------------------------------
+  // ==================================================
 
   Future<void> dispose() async {
     if (_disposed) return;
