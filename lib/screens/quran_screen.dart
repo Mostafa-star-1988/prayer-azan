@@ -1,6 +1,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
@@ -1667,13 +1668,35 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                       isCurrent ? FontWeight.bold : FontWeight.normal,
                 ),
               ),
-              TextSpan(
-                text: '  ۝$ayahNumber  ',
-                style: TextStyle(
-                  fontSize: fontSize * 0.72,
-                  color: _quranGold,
-                  fontWeight: FontWeight.bold,
+              const WidgetSpan(
+                alignment: PlaceholderAlignment.middle,
+                child: SizedBox(width: 5),
+              ),
+              WidgetSpan(
+                alignment: PlaceholderAlignment.middle,
+                child: SizedBox(
+                  width: 34,
+                  height: 34,
+                  child: CustomPaint(
+                    painter: _AyahNumberDecorationPainter(),
+                    child: Center(
+                      child: Text(
+                        _toArabicIndicDigits('$ayahNumber'),
+                        textDirection: TextDirection.rtl,
+                        style: const TextStyle(
+                          color: _quranPurple,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          height: 1,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
+              ),
+              const WidgetSpan(
+                alignment: PlaceholderAlignment.middle,
+                child: SizedBox(width: 3),
               ),
             ],
           ),
@@ -1681,6 +1704,14 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
           textDirection: TextDirection.rtl,
         ),
       ),
+    );
+  }
+
+  String _toArabicIndicDigits(String value) {
+    const digits = '٠١٢٣٤٥٦٧٨٩';
+    return value.replaceAllMapped(
+      RegExp(r'[0-9]'),
+      (match) => digits[int.parse(match.group(0)!)],
     );
   }
 
@@ -2232,4 +2263,49 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       ),
     );
   }
+}
+
+/// إطار سداسي زخرفي لرقم الآية، بلون ذهبي وبنفسجي.
+class _AyahNumberDecorationPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final outerRadius = size.shortestSide * 0.47;
+    final innerRadius = size.shortestSide * 0.39;
+
+    Path hexagon(double radius) {
+      final path = Path();
+      for (var i = 0; i < 6; i++) {
+        final angle = (i * 60 - 90) * 3.141592653589793 / 180;
+        final point = Offset(
+          center.dx + radius * math.cos(angle),
+          center.dy + radius * math.sin(angle),
+        );
+        if (i == 0) {
+          path.moveTo(point.dx, point.dy);
+        } else {
+          path.lineTo(point.dx, point.dy);
+        }
+      }
+      return path..close();
+    }
+
+    final outerPaint = Paint()
+      ..color = _quranGold
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.8
+      ..strokeJoin = StrokeJoin.round;
+
+    final innerPaint = Paint()
+      ..color = _quranPurple
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0
+      ..strokeJoin = StrokeJoin.round;
+
+    canvas.drawPath(hexagon(outerRadius), outerPaint);
+    canvas.drawPath(hexagon(innerRadius), innerPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
