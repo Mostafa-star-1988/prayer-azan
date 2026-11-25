@@ -1874,63 +1874,171 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     );
   }
 
+  Future<void> _openReciterSelector() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: _quranCard,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetContext) {
+        return Directionality(
+          textDirection: TextDirection.rtl,
+          child: SafeArea(
+            child: SizedBox(
+              height: MediaQuery.of(sheetContext).size.height * 0.68,
+              child: Column(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 5,
+                    margin: const EdgeInsets.only(top: 12, bottom: 14),
+                    decoration: BoxDecoration(
+                      color: _quranGold,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(18, 0, 18, 12),
+                    child: Row(
+                      children: [
+                        Icon(Icons.headphones_rounded, color: _quranPurple),
+                        SizedBox(width: 9),
+                        Text(
+                          'اختيار القارئ',
+                          style: TextStyle(
+                            color: _quranPurple,
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: ListView.separated(
+                      itemCount: reciters.length,
+                      separatorBuilder: (_, __) => Divider(
+                        height: 1,
+                        color: _quranGold.withOpacity(0.35),
+                      ),
+                      itemBuilder: (context, index) {
+                        final entry = reciters.entries.elementAt(index);
+                        final selected = entry.value == edition;
+                        return ListTile(
+                          leading: Icon(
+                            selected
+                                ? Icons.radio_button_checked
+                                : Icons.radio_button_off,
+                            color: selected ? _quranGold : _quranPurple,
+                          ),
+                          title: Text(
+                            entry.key,
+                            style: TextStyle(
+                              color: _quranPurple,
+                              fontWeight: selected
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
+                            ),
+                          ),
+                          trailing: selected
+                              ? const Icon(Icons.check_circle, color: _quranGold)
+                              : null,
+                          onTap: () {
+                            Navigator.pop(sheetContext);
+                            if (!selected) changeReciter(entry.value);
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _showFontSizeDialog() async {
+    double selectedSize = fontSize;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return Directionality(
+          textDirection: TextDirection.rtl,
+          child: StatefulBuilder(
+            builder: (context, setDialogState) {
+              return AlertDialog(
+                backgroundColor: _quranCard,
+                title: const Text(
+                  'حجم خط المصحف',
+                  style: TextStyle(
+                    color: _quranPurple,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '${selectedSize.round()}',
+                      style: const TextStyle(
+                        color: _quranPurple,
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Slider(
+                      value: selectedSize.clamp(18.0, 34.0).toDouble(),
+                      min: 18,
+                      max: 34,
+                      divisions: 16,
+                      activeColor: _quranPurple,
+                      inactiveColor: _quranGold,
+                      onChanged: (value) {
+                        setDialogState(() => selectedSize = value);
+                      },
+                    ),
+                    const Text(
+                      'اسحب المؤشر لاختيار الحجم المناسب للقراءة',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: _quranPurple, fontSize: 12),
+                    ),
+                  ],
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext),
+                    child: const Text('إلغاء'),
+                  ),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _quranPurple,
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: () async {
+                      await _saveFontSize(selectedSize);
+                      if (dialogContext.mounted) Navigator.pop(dialogContext);
+                    },
+                    child: const Text('تطبيق'),
+                  ),
+                ],
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildFontSizeControl() {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 4, 12, 5),
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(
-        color: _quranCard,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: _quranGold.withOpacity(0.8)),
-      ),
-      child: Row(
-        children: [
-          IconButton(
-            tooltip: 'تصغير الخط',
-            onPressed: fontSize > 18
-                ? () => _saveFontSize(fontSize - 1)
-                : null,
-            icon: const Icon(
-              Icons.remove_circle_outline,
-              color: _quranPurple,
-            ),
-          ),
-          const Text(
-            'حجم الخط',
-            style: TextStyle(
-              color: _quranPurple,
-              fontWeight: FontWeight.bold,
-              fontSize: 11,
-            ),
-          ),
-          Expanded(
-            child: Slider(
-              value: fontSize.clamp(18.0, 34.0).toDouble(),
-              min: 18,
-              max: 34,
-              divisions: 16,
-              activeColor: _quranPurple,
-              inactiveColor: _quranGold,
-              onChanged: (value) {
-                setState(() {
-                  fontSize = value;
-                });
-              },
-              onChangeEnd: _saveFontSize,
-            ),
-          ),
-          IconButton(
-            tooltip: 'تكبير الخط',
-            onPressed: fontSize < 34
-                ? () => _saveFontSize(fontSize + 1)
-                : null,
-            icon: const Icon(
-              Icons.add_circle_outline,
-              color: _quranPurple,
-            ),
-          ),
-        ],
-      ),
+    return IconButton(
+      tooltip: 'حجم الخط',
+      onPressed: _showFontSizeDialog,
+      icon: const Icon(Icons.format_size_rounded, color: _quranPurple),
     );
   }
 
@@ -2041,229 +2149,166 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: _quranBackground,
-        appBar: AppBar(
-          title: Text(
-            widget.surahName,
-            style: const TextStyle(
-              color: _quranPurple,
-              fontWeight: FontWeight.bold,
-              fontSize: 18,
-            ),
-          ),
-          backgroundColor: _quranCard,
-          foregroundColor: _quranPurple,
-          centerTitle: true,
-          elevation: 0,
-          bottom: PreferredSize(
-            preferredSize: const Size.fromHeight(1),
-            child: Container(height: 1, color: _quranGold.withOpacity(0.7)),
-          ),
-          actions: [
-            IconButton(
-              tooltip: 'فهرس السور',
-              onPressed: _openSurahIndex,
-              icon: const Icon(Icons.list_alt_rounded),
-            ),
-            if (bookmarkedSurahNumber != null)
-              IconButton(
-                tooltip: 'حذف العلامة المرجعية',
-                onPressed: removeBookmark,
-                icon: const Icon(Icons.bookmark_remove_rounded),
-              ),
-          ],
-        ),
-        body: loading
-            ? const Center(
-                child: CircularProgressIndicator(color: _quranPurple),
-              )
-            : error != null
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(
-                            Icons.wifi_off_rounded,
-                            size: 43,
-                            color: _quranPurple,
-                          ),
-                          const SizedBox(height: 12),
-                          Text(error!, textAlign: TextAlign.center),
-                          const SizedBox(height: 16),
-                          ElevatedButton(
-                            onPressed: loadSurah,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: _quranPurple,
-                              foregroundColor: Colors.white,
-                            ),
-                            child: const Text('إعادة المحاولة'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                : Column(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 9, 12, 4),
-                        child: DropdownButtonFormField<String>(
-                          value: edition,
-                          isExpanded: true,
-                          decoration: InputDecoration(
-                            labelText: 'اختر القارئ',
-                            labelStyle: const TextStyle(
-                              color: _quranPurple,
-                              fontSize: 12,
-                            ),
-                            prefixIcon: const Icon(
-                              Icons.headphones_rounded,
-                              color: _quranPurple,
-                            ),
-                            filled: true,
-                            fillColor: _quranCard,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 10,
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: const BorderSide(
-                                color: _quranGold,
-                              ),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: BorderSide(
-                                color: _quranGold.withOpacity(0.9),
-                              ),
-                            ),
-                          ),
-                          items: reciters.entries.map((entry) {
-                            return DropdownMenuItem<String>(
-                              value: entry.value,
-                              child: Text(
-                                entry.key,
-                                style: const TextStyle(
-                                  color: _quranPurple,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            );
-                          }).toList(),
-                          onChanged:
-                              isLoadingAudio ? null : changeReciter,
-                        ),
-                      ),
-
-                      _buildFontSizeControl(),
-
-                      _buildAudioStatus(),
-
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-                        child: Row(
+        backgroundColor: const Color(0xFFFFFDF8),
+        body: SafeArea(
+          child: loading
+              ? const Center(
+                  child: CircularProgressIndicator(color: _quranPurple),
+                )
+              : error != null
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 7),
-                              decoration: BoxDecoration(
-                                color: _quranPurple,
-                                borderRadius: BorderRadius.circular(25),
-                                border: Border.all(color: _quranGold),
+                            const Icon(
+                              Icons.wifi_off_rounded,
+                              size: 43,
+                              color: _quranPurple,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(error!, textAlign: TextAlign.center),
+                            const SizedBox(height: 16),
+                            ElevatedButton(
+                              onPressed: loadSurah,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: _quranPurple,
+                                foregroundColor: Colors.white,
                               ),
-                              child: Text(
-                                'صفحة $currentPage من $_totalMushafPages',
-                                style: const TextStyle(
-                                  color: _quranGold,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 12,
-                                ),
-                              ),
+                              child: const Text('إعادة المحاولة'),
                             ),
                           ],
                         ),
                       ),
-
-                      Expanded(child: _buildContinuousReader()),
-
-                      Container(
-                        decoration: BoxDecoration(
-                          color: _quranCard,
-                          border: Border(
-                            top: BorderSide(
-                              color: _quranGold.withOpacity(0.8),
+                    )
+                  : Column(
+                      children: [
+                        // شريط تحكم رفيع؛ مساحة القراءة هي الجزء الأكبر من الشاشة.
+                        Container(
+                          height: 48,
+                          padding: const EdgeInsets.symmetric(horizontal: 5),
+                          decoration: BoxDecoration(
+                            color: _quranCard,
+                            border: Border(
+                              bottom: BorderSide(
+                                color: _quranGold.withOpacity(0.75),
+                              ),
                             ),
                           ),
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: TextButton.icon(
-                                onPressed: _openSurahIndex,
+                          child: Row(
+                            children: [
+                              IconButton(
+                                tooltip: 'رجوع',
+                                onPressed: () => Navigator.maybePop(context),
                                 icon: const Icon(
-                                  Icons.menu_book_rounded,
+                                  Icons.arrow_back_rounded,
                                   color: _quranPurple,
                                 ),
-                                label: const Text(
-                                  'فهرس السور',
-                                  style: TextStyle(
+                              ),
+                              Expanded(
+                                child: Text(
+                                  widget.surahName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
                                     color: _quranPurple,
-                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 16,
                                   ),
                                 ),
                               ),
+                              IconButton(
+                                tooltip: 'اختيار القارئ',
+                                onPressed: isLoadingAudio
+                                    ? null
+                                    : _openReciterSelector,
+                                icon: const Icon(
+                                  Icons.headphones_rounded,
+                                  color: _quranPurple,
+                                ),
+                              ),
+                              _buildFontSizeControl(),
+                              IconButton(
+                                tooltip: 'فهرس السور',
+                                onPressed: _openSurahIndex,
+                                icon: const Icon(
+                                  Icons.list_alt_rounded,
+                                  color: _quranPurple,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (isLoadingAudio || isPlaying || isPaused || isCompleted)
+                          _buildAudioStatus(),
+                        Expanded(child: _buildContinuousReader()),
+                        Container(
+                          height: 43,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          decoration: BoxDecoration(
+                            color: _quranCard,
+                            border: Border(
+                              top: BorderSide(
+                                color: _quranGold.withOpacity(0.8),
+                              ),
                             ),
-                            Container(
-                              width: 1,
-                              height: 27,
-                              color: _quranGold.withOpacity(0.7),
-                            ),
-                            Expanded(
-                              child: TextButton.icon(
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'صفحة $currentPage من $_totalMushafPages',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: _quranPurple,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'حفظ موضع القراءة',
+                                visualDensity: VisualDensity.compact,
                                 onPressed: () {
                                   final ayah = _currentVisibleAyah;
                                   if (ayah is Map) {
                                     saveBookmark(ayah);
+                                  } else if (currentAyahIndex >= 0 &&
+                                      currentAyahIndex < surahAyahs.length) {
+                                    saveBookmark(surahAyahs[currentAyahIndex]);
                                   } else {
-                                    final index = currentAyahIndex;
-                                    if (index >= 0 &&
-                                        index < surahAyahs.length) {
-                                      saveBookmark(surahAyahs[index]);
-                                    } else {
-                                      _showMessage(
-                                        'اضغط مطولًا على الآية لحفظ موضعها',
-                                      );
-                                    }
+                                    _showMessage('اضغط على الآية لتحديد موضع القراءة');
                                   }
                                 },
                                 icon: const Icon(
                                   Icons.bookmark_add_outlined,
                                   color: _quranPurple,
-                                ),
-                                label: const Text(
-                                  'حفظ الموضع',
-                                  style: TextStyle(
-                                    color: _quranPurple,
-                                    fontSize: 12,
-                                  ),
+                                  size: 22,
                                 ),
                               ),
-                            ),
-                          ],
+                              if (bookmarkedSurahNumber != null)
+                                IconButton(
+                                  tooltip: 'حذف العلامة المرجعية',
+                                  visualDensity: VisualDensity.compact,
+                                  onPressed: removeBookmark,
+                                  icon: const Icon(
+                                    Icons.bookmark_remove_rounded,
+                                    color: _quranPurple,
+                                    size: 22,
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
+        ),
       ),
     );
   }
-}
+}}
 
 /// إطار سداسي زخرفي لرقم الآية، بلون ذهبي وبنفسجي.
 class _AyahNumberDecorationPainter extends CustomPainter {
