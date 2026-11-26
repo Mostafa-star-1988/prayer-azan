@@ -10,6 +10,16 @@ import '../services/app_language_service.dart';
 import '../services/quran_audio_handler.dart';
 
 // ======================================================
+// القراء
+// ======================================================
+
+const Map<String, String> reciters = {
+  'مشاري العفاسي': 'ar.alafasy',
+  'محمود خليل الحصري': 'ar.husary',
+  'عبد الباسط عبد الصمد': 'ar.abdulbasitmurattal',
+};
+
+// ======================================================
 // ألوان المصحف
 // ======================================================
 
@@ -379,7 +389,7 @@ class _QuranScreenState extends State<QuranScreen> {
           ),
           const SizedBox(height: 15),
           Text(
-            '${surahs.length} سورة • 604 صفحة',
+            '${surahs.length} سورة • $_totalMushafPages صفحة',
             style: const TextStyle(
               color: Colors.white,
               fontSize: 12,
@@ -656,8 +666,8 @@ class QuranReaderScreen extends StatefulWidget {
   @override
   State<QuranReaderScreen> createState() =>
       _QuranReaderScreenState();
-  
 }
+
 class _QuranReaderScreenState extends State<QuranReaderScreen> {
   // ======================================================
   // حالة شاشة المصحف
@@ -720,7 +730,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
   Future<void> _loadFontSize() async {
     final prefs = await SharedPreferences.getInstance();
-    final savedSize = prefs.getDouble('quran_font_size');
+    final savedSize = prefs.getDouble(_fontSizeKey);
 
     if (!mounted) return;
 
@@ -733,7 +743,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
   Future<void> _saveFontSize(double value) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setDouble('quran_font_size', value);
+    await prefs.setDouble(_fontSizeKey, value);
 
     if (!mounted) return;
 
@@ -749,8 +759,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   Future<void> _loadReciter() async {
     final prefs = await SharedPreferences.getInstance();
 
-    final savedReciter =
-        prefs.getString('quran_selected_reciter');
+    final savedReciter = prefs.getString(_reciterKey);
 
     if (!mounted) return;
 
@@ -765,7 +774,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   Future<void> _saveReciter(String name) async {
     final prefs = await SharedPreferences.getInstance();
 
-    await prefs.setString('quran_selected_reciter', name);
+    await prefs.setString(_reciterKey, name);
 
     if (!mounted) return;
 
@@ -788,7 +797,6 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
       final cachedAyahs = prefs.getStringList(cacheKey);
 
-      // عرض النسخة المحفوظة فوراً دون انتظار الإنترنت
       if (cachedAyahs != null && cachedAyahs.isNotEmpty) {
         final decodedAyahs = cachedAyahs
             .map((item) => jsonDecode(item) as Map<String, dynamic>)
@@ -796,7 +804,6 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
         await _applyLoadedAyahs(decodedAyahs);
 
-        // تحديث النسخة في الخلفية دون تعطيل القراءة
         unawaited(_refreshSurahInBackground());
 
         return true;
@@ -809,7 +816,6 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
         });
       }
 
-      // لا ننتظر الترجمة هنا
       final downloadedAyahs = await _downloadArabicAyahs();
 
       if (downloadedAyahs == null || downloadedAyahs.isEmpty) {
@@ -820,7 +826,6 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
       await _applyLoadedAyahs(downloadedAyahs);
 
-      // الترجمة تُحمّل في الخلفية فقط
       unawaited(_loadTranslationInBackground());
 
       return true;
@@ -970,7 +975,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     }
 
     final initialIndex = (initialAyahNumber - 1)
-        .clamp(0, newAyahs.length - 1);
+        .clamp(0, newAyahs.length - 1)
+        .toInt();
 
     final selectedAyah = newAyahs[initialIndex];
 
@@ -1001,7 +1007,6 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
     await saveReadingPosition(initialAyahNumber);
 
-    // لا نغيّر موضع القراءة عند تحديث البيانات بالخلفية
     if (!preservePosition) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -1056,7 +1061,6 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
       if (!mounted) return;
 
-      // تحديث الترجمة فقط دون إعادة تحميل الشاشة أو تحريك التمرير
       setState(() {
         surahAyahs = surahAyahs.map((ayah) {
           final updated = Map<String, dynamic>.from(ayah);
@@ -1073,7 +1077,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       // عدم توفر الترجمة لا يمنع عرض القرآن
     }
   }
-    // ======================================================
+
+  // ======================================================
   // الحصول على رقم السورة
   // ======================================================
 
@@ -1097,7 +1102,6 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   }
 
   String _removeLeadingBismillah(String text) {
-    // لا نفصل البسملة في الفاتحة أو التوبة
     if (widget.surahNumber == 1 || widget.surahNumber == 9) {
       return text;
     }
@@ -1112,8 +1116,6 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       return text;
     }
 
-    // الاحتفاظ بمواضع الأحرف الأصلية حتى لا نحذف التشكيل
-    // أو نغيّر النص القرآني الأصلي.
     int originalIndex = 0;
     int matchedCharacters = 0;
 
@@ -1144,7 +1146,6 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       originalIndex++;
     }
 
-    // تخطي التشكيل المتبقي بعد آخر حرف من البسملة
     while (originalIndex < text.length) {
       final character = text[originalIndex];
 
@@ -1168,6 +1169,19 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     final prefs = await SharedPreferences.getInstance();
 
     await prefs.setInt(savedPositionKey, ayahNumber);
+
+    // حفظ آخر موضع قراءة عام لاستخدامه من الشاشة الرئيسية
+    final generalPosition = {
+      'surahNumber': widget.surahNumber,
+      'surahName': widget.surahName,
+      'ayahNumber': ayahNumber,
+      'page': currentPage,
+    };
+
+    await prefs.setString(
+      _lastReadingKey,
+      jsonEncode(generalPosition),
+    );
   }
 
   // ======================================================
@@ -1265,9 +1279,9 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) {
+      builder: (modalContext) {
         return Container(
-          height: MediaQuery.of(context).size.height * 0.75,
+          height: MediaQuery.of(modalContext).size.height * 0.75,
           decoration: const BoxDecoration(
             color: _quranPurple,
             borderRadius: BorderRadius.vertical(
@@ -1297,9 +1311,9 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
               const SizedBox(height: 12),
               Expanded(
                 child: ListView.builder(
-                  itemCount: QuranScreen.surahs.length,
+                  itemCount: widget.surahs.length,
                   itemBuilder: (context, index) {
-                    final surah = QuranScreen.surahs[index];
+                    final surah = widget.surahs[index];
 
                     final number = surah['number'] as int;
                     final name = surah['name'] as String;
@@ -1325,14 +1339,15 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                       selected: number == widget.surahNumber,
                       selectedTileColor: Colors.white12,
                       onTap: () {
-                        Navigator.pop(context);
+                        Navigator.pop(modalContext);
 
                         if (number != widget.surahNumber) {
-                          Navigator.pushReplacement(
-                            context,
+                          Navigator.of(this.context).pushReplacement(
                             MaterialPageRoute(
                               builder: (_) => QuranReaderScreen(
                                 surahNumber: number,
+                                surahName: name,
+                                surahs: widget.surahs,
                               ),
                             ),
                           );
@@ -1361,6 +1376,18 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       _currentVisibleAyah,
     );
 
+    final bookmarkData = {
+      'surahNumber': widget.surahNumber,
+      'surahName': widget.surahName,
+      'ayahNumber': _currentVisibleAyah,
+      'page': currentPage,
+    };
+
+    await prefs.setString(
+      _bookmarkKey,
+      jsonEncode(bookmarkData),
+    );
+
     if (!mounted) return;
 
     setState(() {
@@ -1379,6 +1406,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     final prefs = await SharedPreferences.getInstance();
 
     await prefs.remove(bookmarkKey);
+    await prefs.remove(_bookmarkKey);
 
     if (!mounted) return;
 
@@ -1425,7 +1453,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
           decoded['data']['ayahs'] as List<dynamic>;
 
       final audioAyah = audioAyahs.firstWhere(
-        (item) => item['numberInSurah'] == ayah['numberInSurah'],
+        (item) =>
+            item['numberInSurah'] == ayah['numberInSurah'],
         orElse: () => null,
       );
 
@@ -1587,8 +1616,9 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
     final originalText = ayah['text'] as String? ?? '';
 
-    final displayedText =
-        index == 0 ? _removeLeadingBismillah(originalText) : originalText;
+    final displayedText = index == 0
+        ? _removeLeadingBismillah(originalText)
+        : originalText;
 
     final isCurrent = _currentVisibleAyah == number;
 
@@ -1658,12 +1688,17 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   // ======================================================
 
   Widget _buildSurahHeading() {
-    final surah = QuranScreen.surahs.firstWhere(
-      (item) => item['number'] == widget.surahNumber,
+    final surah = widget.surahs.firstWhere(
+      (item) =>
+          item is Map && item['number'] == widget.surahNumber,
       orElse: () => {
-        'name': 'سورة القرآن',
+        'name': widget.surahName,
       },
     );
+
+    final surahTitle = surah is Map
+        ? surah['name']?.toString() ?? widget.surahName
+        : widget.surahName;
 
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 20, 16, 12),
@@ -1679,7 +1714,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       child: Column(
         children: [
           Text(
-            surah['name'] as String,
+            surahTitle,
             style: const TextStyle(
               color: _quranGold,
               fontSize: 25,
@@ -2037,10 +2072,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
         foregroundColor: Colors.white,
         elevation: 0,
         title: Text(
-          QuranScreen.surahs.firstWhere(
-            (item) => item['number'] == widget.surahNumber,
-            orElse: () => {'name': 'المصحف'},
-          )['name'] as String,
+          widget.surahName,
           style: const TextStyle(
             fontWeight: FontWeight.bold,
           ),
