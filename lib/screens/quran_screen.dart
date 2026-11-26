@@ -1726,12 +1726,62 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     saveReadingPosition(ayah);
   }
 
+  // تحويل رقم الآية إلى أرقام عربية هندية لعرضها داخل العلامة الزخرفية.
+  String _toArabicDigits(int number) {
+    const digits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+    return number.toString().replaceAllMapped(
+      RegExp(r'[0-9]'),
+      (match) => digits[int.parse(match.group(0)!)],
+    );
+  }
+
+  // علامة زخرفية بنفسجية وذهبية تظهر بجوار نص كل آية داخل المصحف.
+  Widget _buildAyahNumberMarker(int ayahNumber) {
+    final markerSize = (fontSize * 1.48).clamp(34.0, 44.0).toDouble();
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 3),
+      child: SizedBox(
+        width: markerSize,
+        height: markerSize,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Icon(
+              Icons.stars_rounded,
+              size: markerSize,
+              color: const Color(0xFFB18A42),
+            ),
+            Icon(
+              Icons.stars_rounded,
+              size: markerSize * 0.82,
+              color: _quranPurple,
+            ),
+            Text(
+              _toArabicDigits(ayahNumber),
+              textDirection: TextDirection.rtl,
+              style: TextStyle(
+                color: _quranGold,
+                fontSize: (fontSize * 0.48).clamp(12.0, 17.0).toDouble(),
+                fontWeight: FontWeight.w900,
+                height: 1,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildPageAyah(dynamic ayah, int index) {
     if (ayah is! Map) {
       return const SizedBox.shrink();
     }
 
     final ayahNumber = ayah['numberInSurah'];
+    if (ayahNumber is! int) {
+      return const SizedBox.shrink();
+    }
 
     final isCurrent = index == currentAyahIndex;
 
@@ -1787,13 +1837,9 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                         : FontWeight.normal,
                   ),
                 ),
-                TextSpan(
-                  text: '  ۝$ayahNumber  ',
-                  style: TextStyle(
-                    fontSize: fontSize * 0.72,
-                    color: _quranGold,
-                    fontWeight: FontWeight.bold,
-                  ),
+                WidgetSpan(
+                  alignment: PlaceholderAlignment.middle,
+                  child: _buildAyahNumberMarker(ayahNumber),
                 ),
               ],
             ),
