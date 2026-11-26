@@ -16,19 +16,35 @@ import '../services/quran_audio_handler.dart';
 const Map<String, String> reciters = {
   'مشاري العفاسي': 'ar.alafasy',
   'محمود خليل الحصري': 'ar.husary',
-  'عبد الباسط عبد الصمد': 'ar.abdulbasitmurattal',
+  'محمود خليل الحصري - مجود': 'ar.husarymujawwad',
+  'عبد الباسط عبد الصمد': 'ar.abdulbasit',
+  'عبد الباسط عبد الصمد - مرتل': 'ar.abdulbasitmurattal',
+  'محمد صديق المنشاوي': 'ar.minshawi',
+  'محمد صديق المنشاوي - مجود': 'ar.minshawimujawwad',
+  'محمود علي البنا': 'ar.mahmoudalibrahim',
+  'محمد أيوب': 'ar.muhammadayyoub',
+  'سعود الشريم': 'ar.saoodshuraym',
+  'عبد الرحمن السديس': 'ar.abdurrahmaansudais',
+  'أبو بكر الشاطري': 'ar.shaatree',
+  'فارس عباد': 'ar.faressabb',
+  'ماهر المعيقلي': 'ar.mahermuaiqly',
+  'هاني الرفاعي': 'ar.hanirifai',
+  'علي جابر': 'ar.alijaber',
+  'أحمد العجمي': 'ar.ahmedajamy',
 };
 
 // ======================================================
-// ألوان المصحف
+// ألوان المصحف - تصميم فاتح
 // ======================================================
 
-const Color _quranPurple = Color(0xFF3A2543);
-const Color _quranGold = Color(0xFFE5C891);
-const Color _quranBackground = Color(0xFFF8F5EF);
-const Color _quranCard = Color(0xFFFFFDFA);
-const Color _quranSoftPurple = Color(0xFFEDE6EF);
-const Color _quranSoftGold = Color(0xFFF3EBD9);
+const Color _quranPurple = Color(0xFF476456);
+const Color _quranGold = Color(0xFFC6A15B);
+const Color _quranBackground = Color(0xFFF6F3EA);
+const Color _quranCard = Color(0xFFFFFEFA);
+const Color _quranSoftPurple = Color(0xFFE8EEE7);
+const Color _quranSoftGold = Color(0xFFF2E8D2);
+const Color _quranText = Color(0xFF34483D);
+const Color _quranSecondaryText = Color(0xFF718075);
 
 const String _bookmarkKey = 'quran_bookmark';
 const String _lastReadingKey = 'quran_last_reading_position';
@@ -346,9 +362,9 @@ class _QuranScreenState extends State<QuranScreen> {
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           colors: [
-            Color(0xFF302039),
+            Color(0xFF668477),
             _quranPurple,
-            Color(0xFF634C69),
+            Color(0xFF91A697),
           ],
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
@@ -383,7 +399,7 @@ class _QuranScreenState extends State<QuranScreen> {
           const Text(
             'نورٌ لقلبك وطمأنينةٌ لروحك',
             style: TextStyle(
-              color: _quranGold,
+              color: Color(0xFFFFE9B8),
               fontSize: 13,
             ),
           ),
@@ -422,10 +438,11 @@ class _QuranScreenState extends State<QuranScreen> {
           width: 45,
           height: 45,
           decoration: BoxDecoration(
-            color: _quranPurple,
+            color: _quranSoftPurple,
             borderRadius: BorderRadius.circular(13),
+            border: Border.all(color: _quranGold.withOpacity(0.6)),
           ),
-          child: Icon(icon, color: _quranGold),
+          child: Icon(icon, color: _quranPurple),
         ),
         title: Text(
           title,
@@ -436,7 +453,10 @@ class _QuranScreenState extends State<QuranScreen> {
         ),
         subtitle: Text(
           '$subtitle${actionText == null ? '' : '\n$actionText'}',
-          style: const TextStyle(fontSize: 11),
+          style: const TextStyle(
+            fontSize: 11,
+            color: _quranSecondaryText,
+          ),
         ),
         trailing: const Icon(
           Icons.arrow_forward_ios_rounded,
@@ -482,7 +502,10 @@ class _QuranScreenState extends State<QuranScreen> {
             fontWeight: FontWeight.bold,
           ),
         ),
-        subtitle: Text('$englishName • $ayahCount آية'),
+        subtitle: Text(
+          '$englishName • $ayahCount آية',
+          style: const TextStyle(color: _quranSecondaryText),
+        ),
         trailing: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -528,6 +551,7 @@ class _QuranScreenState extends State<QuranScreen> {
             Text(
               error ?? 'حدث خطأ أثناء تحميل البيانات',
               textAlign: TextAlign.center,
+              style: const TextStyle(color: _quranText),
             ),
             const SizedBox(height: 17),
             ElevatedButton.icon(
@@ -669,10 +693,6 @@ class QuranReaderScreen extends StatefulWidget {
 }
 
 class _QuranReaderScreenState extends State<QuranReaderScreen> {
-  // ======================================================
-  // حالة شاشة المصحف
-  // ======================================================
-
   final ScrollController _scrollController = ScrollController();
 
   List<Map<String, dynamic>> surahAyahs = [];
@@ -706,10 +726,6 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
   bool get _isArabic => AppLanguageService.isArabic;
 
-  // ======================================================
-  // تهيئة القارئ
-  // ======================================================
-
   @override
   void initState() {
     super.initState();
@@ -723,10 +739,6 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       loadSurah(),
     ]);
   }
-
-  // ======================================================
-  // تحميل حجم الخط
-  // ======================================================
 
   Future<void> _loadFontSize() async {
     final prefs = await SharedPreferences.getInstance();
@@ -752,13 +764,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     });
   }
 
-  // ======================================================
-  // تحميل القارئ المختار
-  // ======================================================
-
   Future<void> _loadReciter() async {
     final prefs = await SharedPreferences.getInstance();
-
     final savedReciter = prefs.getString(_reciterKey);
 
     if (!mounted) return;
@@ -773,7 +780,6 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
   Future<void> _saveReciter(String name) async {
     final prefs = await SharedPreferences.getInstance();
-
     await prefs.setString(_reciterKey, name);
 
     if (!mounted) return;
@@ -785,7 +791,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   }
 
   // ======================================================
-  // تحميل السورة: عرض النص العربي أولاً
+  // تحميل السورة
   // ======================================================
 
   Future<bool> loadSurah() async {
@@ -799,7 +805,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
       if (cachedAyahs != null && cachedAyahs.isNotEmpty) {
         final decodedAyahs = cachedAyahs
-            .map((item) => jsonDecode(item) as Map<String, dynamic>)
+            .map((item) =>
+                Map<String, dynamic>.from(jsonDecode(item) as Map))
             .toList();
 
         await _applyLoadedAyahs(decodedAyahs);
@@ -823,13 +830,14 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       }
 
       await _saveSurahCache(downloadedAyahs);
-
       await _applyLoadedAyahs(downloadedAyahs);
 
       unawaited(_loadTranslationInBackground());
 
       return true;
     } catch (e) {
+      debugPrint('Quran loading error: $e');
+
       if (!mounted) return false;
 
       setState(() {
@@ -841,10 +849,6 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       return false;
     }
   }
-
-  // ======================================================
-  // تنزيل النص العربي
-  // ======================================================
 
   Future<List<dynamic>?> _downloadArabicAyahs() async {
     final url = Uri.parse(
@@ -862,7 +866,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
     final decoded = jsonDecode(response.body);
 
-    if (decoded['code'] != 200 ||
+    if (decoded is! Map ||
+        decoded['code'] != 200 ||
         decoded['data'] == null ||
         decoded['data']['ayahs'] == null) {
       throw Exception('Invalid Quran response');
@@ -877,10 +882,6 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     return ayahs;
   }
 
-  // ======================================================
-  // حفظ النص العربي محلياً
-  // ======================================================
-
   Future<void> _saveSurahCache(List<dynamic> ayahs) async {
     final prefs = await SharedPreferences.getInstance();
 
@@ -894,14 +895,9 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     await prefs.setStringList(cacheKey, encodedAyahs);
   }
 
-  // ======================================================
-  // تحديث السورة في الخلفية
-  // ======================================================
-
   Future<void> _refreshSurahInBackground() async {
     try {
       final preferredAyahNumber = _currentVisibleAyah;
-
       final downloadedAyahs = await _downloadArabicAyahs();
 
       if (downloadedAyahs == null || downloadedAyahs.isEmpty) {
@@ -920,12 +916,12 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
       unawaited(_loadTranslationInBackground());
     } catch (_) {
-      // عند فشل الإنترنت نستمر باستخدام النسخة المحفوظة
+      // نستمر باستخدام النسخة المحفوظة عند فشل الاتصال
     }
   }
 
   // ======================================================
-  // تجهيز الآيات وعرضها
+  // تجهيز الآيات
   // ======================================================
 
   Future<void> _applyLoadedAyahs(
@@ -948,7 +944,6 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
     final newAyahs = sourceAyahs.map((source) {
       final ayah = Map<String, dynamic>.from(source as Map);
-
       final number = ayah['numberInSurah'];
 
       if (number is int && oldTranslations.containsKey(number)) {
@@ -957,6 +952,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
       return ayah;
     }).toList();
+
+    if (newAyahs.isEmpty) return;
 
     final prefs = await SharedPreferences.getInstance();
 
@@ -979,9 +976,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
         .toInt();
 
     final selectedAyah = newAyahs[initialIndex];
-
     final page = selectedAyah['page'];
-
     final savedBookmark = prefs.getInt(bookmarkKey);
 
     if (!mounted) return;
@@ -1019,7 +1014,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   }
 
   // ======================================================
-  // تحميل الترجمة الإنجليزية في الخلفية
+  // تحميل الترجمة
   // ======================================================
 
   Future<void> _loadTranslationInBackground() async {
@@ -1039,7 +1034,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
       final decoded = jsonDecode(response.body);
 
-      if (decoded['code'] != 200 ||
+      if (decoded is! Map ||
+          decoded['code'] != 200 ||
           decoded['data'] == null ||
           decoded['data']['ayahs'] == null) {
         return;
@@ -1079,15 +1075,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   }
 
   // ======================================================
-  // الحصول على رقم السورة
-  // ======================================================
-
-  int _getSurahNumber() {
-    return widget.surahNumber;
-  }
-
-  // ======================================================
-  // فصل البسملة عن بداية السورة للعرض فقط
+  // معالجة البسملة للعرض فقط
   // ======================================================
 
   String _normalizeArabicForComparison(String value) {
@@ -1102,7 +1090,11 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   }
 
   String _removeLeadingBismillah(String text) {
-    if (widget.surahNumber == 1 || widget.surahNumber == 9) {
+    // الفاتحة والتوبة لا تعرض لهما بسملة منفصلة هنا.
+    // البقرة مستثناة صراحةً للحفاظ على الآية الأولى "الم".
+    if (widget.surahNumber == 1 ||
+        widget.surahNumber == 2 ||
+        widget.surahNumber == 9) {
       return text;
     }
 
@@ -1170,7 +1162,6 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
     await prefs.setInt(savedPositionKey, ayahNumber);
 
-    // حفظ آخر موضع قراءة عام لاستخدامه من الشاشة الرئيسية
     final generalPosition = {
       'surahNumber': widget.surahNumber,
       'surahName': widget.surahName,
@@ -1185,13 +1176,11 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   }
 
   // ======================================================
-  // التمرير إلى آية محددة
+  // التمرير إلى آية
   // ======================================================
 
   void _scrollToAyah(int index) {
-    if (!mounted ||
-        index < 0 ||
-        index >= surahAyahs.length) {
+    if (!mounted || index < 0 || index >= surahAyahs.length) {
       return;
     }
 
@@ -1199,11 +1188,11 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       if (!mounted) return;
 
       final key = _ayahKeys[index];
-      final context = key?.currentContext;
+      final itemContext = key?.currentContext;
 
-      if (context != null) {
+      if (itemContext != null) {
         Scrollable.ensureVisible(
-          context,
+          itemContext,
           duration: const Duration(milliseconds: 450),
           curve: Curves.easeInOut,
           alignment: 0.25,
@@ -1213,7 +1202,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   }
 
   // ======================================================
-  // متابعة الآية الظاهرة أثناء التمرير
+  // متابعة الآية الظاهرة
   // ======================================================
 
   void _onScrollChanged() {
@@ -1233,8 +1222,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
       final renderObject = itemContext.findRenderObject();
 
-      if (renderObject is! RenderBox ||
-          !renderObject.hasSize) {
+      if (renderObject is! RenderBox || !renderObject.hasSize) {
         continue;
       }
 
@@ -1271,7 +1259,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   }
 
   // ======================================================
-  // الفهرس وقائمة السور
+  // فهرس السور
   // ======================================================
 
   void _showSurahIndex() {
@@ -1283,7 +1271,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
         return Container(
           height: MediaQuery.of(modalContext).size.height * 0.75,
           decoration: const BoxDecoration(
-            color: _quranPurple,
+            color: _quranCard,
             borderRadius: BorderRadius.vertical(
               top: Radius.circular(24),
             ),
@@ -1295,7 +1283,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                 width: 42,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: Colors.white38,
+                  color: _quranGold,
                   borderRadius: BorderRadius.circular(10),
                 ),
               ),
@@ -1303,7 +1291,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
               const Text(
                 'فهرس السور',
                 style: TextStyle(
-                  color: Colors.white,
+                  color: _quranPurple,
                   fontSize: 21,
                   fontWeight: FontWeight.bold,
                 ),
@@ -1315,12 +1303,16 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                   itemBuilder: (context, index) {
                     final surah = widget.surahs[index];
 
+                    if (surah is! Map) {
+                      return const SizedBox.shrink();
+                    }
+
                     final number = surah['number'] as int;
                     final name = surah['name'] as String;
 
                     return ListTile(
                       leading: CircleAvatar(
-                        backgroundColor: _quranGold,
+                        backgroundColor: _quranSoftGold,
                         child: Text(
                           '$number',
                           style: const TextStyle(
@@ -1332,12 +1324,12 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                       title: Text(
                         name,
                         style: const TextStyle(
-                          color: Colors.white,
+                          color: _quranPurple,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                       selected: number == widget.surahNumber,
-                      selectedTileColor: Colors.white12,
+                      selectedTileColor: _quranSoftPurple,
                       onTap: () {
                         Navigator.pop(modalContext);
 
@@ -1365,7 +1357,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   }
 
   // ======================================================
-  // حفظ العلامة المرجعية
+  // العلامة المرجعية
   // ======================================================
 
   Future<void> _saveBookmark() async {
@@ -1423,9 +1415,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     if (index < 0 || index >= surahAyahs.length) return;
 
     final ayah = surahAyahs[index];
-    final ayahNumber = ayah['number'];
 
-    if (ayahNumber == null) return;
+    if (ayah['number'] == null) return;
 
     try {
       final url = Uri.parse(
@@ -1443,7 +1434,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
       final decoded = jsonDecode(response.body);
 
-      if (decoded['code'] != 200 ||
+      if (decoded is! Map ||
+          decoded['code'] != 200 ||
           decoded['data'] == null ||
           decoded['data']['ayahs'] == null) {
         throw Exception('بيانات الصوت غير متاحة');
@@ -1452,7 +1444,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       final audioAyahs =
           decoded['data']['ayahs'] as List<dynamic>;
 
-      final audioAyah = audioAyahs.firstWhere(
+      final audioAyah = audioAyahs.cast<dynamic>().firstWhere(
         (item) =>
             item['numberInSurah'] == ayah['numberInSurah'],
         orElse: () => null,
@@ -1511,7 +1503,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   }
 
   // ======================================================
-  // أرقام الآيات العربية
+  // الأرقام العربية
   // ======================================================
 
   String _toArabicNumbers(int number) {
@@ -1534,7 +1526,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   }
 
   // ======================================================
-  // عرض ترجمة الآية
+  // ترجمة الآية
   // ======================================================
 
   Widget _buildTranslation(Map<String, dynamic> ayah) {
@@ -1560,7 +1552,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
           translation,
           textAlign: TextAlign.left,
           style: const TextStyle(
-            color: Colors.white70,
+            color: _quranSecondaryText,
             fontSize: 15,
             height: 1.6,
           ),
@@ -1584,7 +1576,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
           color: _quranGold,
           width: 1.5,
         ),
-        color: _quranPurple,
+        color: _quranSoftGold,
         boxShadow: [
           BoxShadow(
             color: _quranGold.withOpacity(0.18),
@@ -1596,7 +1588,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
         child: Text(
           _toArabicNumbers(number),
           style: const TextStyle(
-            color: _quranGold,
+            color: _quranPurple,
             fontSize: 13,
             fontWeight: FontWeight.bold,
           ),
@@ -1613,9 +1605,10 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     final ayah = surahAyahs[index];
 
     final number = ayah['numberInSurah'] as int? ?? index + 1;
-
     final originalText = ayah['text'] as String? ?? '';
 
+    // لا يتم تغيير نص الآية الأولى من البقرة "الم".
+    // الفصل يطبق فقط إذا كانت بداية النص هي البسملة بالفعل.
     final displayedText = index == 0
         ? _removeLeadingBismillah(originalText)
         : originalText;
@@ -1631,15 +1624,15 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: isCurrent
-            ? _quranGold.withOpacity(0.13)
-            : Colors.transparent,
+            ? _quranSoftGold.withOpacity(0.65)
+            : _quranCard,
         borderRadius: BorderRadius.circular(14),
-        border: isCurrent
-            ? Border.all(
-                color: _quranGold.withOpacity(0.7),
-                width: 1,
-              )
-            : null,
+        border: Border.all(
+          color: isCurrent
+              ? _quranGold.withOpacity(0.85)
+              : _quranGold.withOpacity(0.2),
+          width: isCurrent ? 1.2 : 0.7,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1654,7 +1647,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                   displayedText,
                   textAlign: TextAlign.justify,
                   style: TextStyle(
-                    color: Colors.white,
+                    color: _quranText,
                     fontSize: fontSize,
                     height: 2.0,
                     fontFamily: 'Uthmanic',
@@ -1674,7 +1667,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                 isCurrent && isPlaying
                     ? Icons.equalizer
                     : Icons.play_circle_outline,
-                color: _quranGold,
+                color: _quranPurple,
               ),
             ),
           ),
@@ -1709,14 +1702,21 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
           width: 1.2,
         ),
         borderRadius: BorderRadius.circular(16),
-        color: Colors.white.withOpacity(0.04),
+        color: _quranCard,
+        boxShadow: [
+          BoxShadow(
+            color: _quranPurple.withOpacity(0.05),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
       ),
       child: Column(
         children: [
           Text(
             surahTitle,
             style: const TextStyle(
-              color: _quranGold,
+              color: _quranPurple,
               fontSize: 25,
               fontWeight: FontWeight.bold,
             ),
@@ -1725,7 +1725,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
           Text(
             'عدد الآيات: ${surahAyahs.length}',
             style: const TextStyle(
-              color: Colors.white70,
+              color: _quranSecondaryText,
               fontSize: 13,
             ),
           ),
@@ -1755,7 +1755,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
           textAlign: TextAlign.center,
           textDirection: TextDirection.rtl,
           style: TextStyle(
-            color: _quranGold,
+            color: _quranPurple,
             fontSize: fontSize,
             height: 1.8,
             fontFamily: 'Uthmanic',
@@ -1766,7 +1766,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   }
 
   // ======================================================
-  // بناء المصحف المتصل
+  // المصحف المتصل
   // ======================================================
 
   Widget _buildContinuousReader() {
@@ -1795,13 +1795,13 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   }
 
   // ======================================================
-  // اختيار حجم الخط
+  // حجم الخط
   // ======================================================
 
   void _showFontSizeSettings() {
     showModalBottomSheet(
       context: context,
-      backgroundColor: _quranPurple,
+      backgroundColor: _quranCard,
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setModalState) {
@@ -1813,7 +1813,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                   const Text(
                     'حجم خط المصحف',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: _quranPurple,
                       fontSize: 19,
                       fontWeight: FontWeight.bold,
                     ),
@@ -1823,18 +1823,18 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                     'معاينة النص القرآني',
                     textDirection: TextDirection.rtl,
                     style: TextStyle(
-                      color: _quranGold,
+                      color: _quranPurple,
                       fontSize: fontSize,
                       fontFamily: 'Uthmanic',
                     ),
                   ),
                   Slider(
-                    value: fontSize.clamp(18, 48),
+                    value: fontSize.clamp(18, 48).toDouble(),
                     min: 18,
                     max: 48,
                     divisions: 30,
-                    activeColor: _quranGold,
-                    inactiveColor: Colors.white24,
+                    activeColor: _quranPurple,
+                    inactiveColor: _quranSoftPurple,
                     label: fontSize.round().toString(),
                     onChanged: (value) {
                       setModalState(() {
@@ -1859,7 +1859,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                     child: const Text(
                       'استعادة الحجم الافتراضي',
                       style: TextStyle(
-                        color: _quranGold,
+                        color: _quranPurple,
                       ),
                     ),
                   ),
@@ -1881,7 +1881,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: _quranPurple,
+      backgroundColor: _quranCard,
       builder: (context) {
         return SafeArea(
           child: SizedBox(
@@ -1893,11 +1893,15 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                   child: Text(
                     'اختيار القارئ',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: _quranPurple,
                       fontSize: 21,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
+                ),
+                const Divider(
+                  color: _quranSoftGold,
+                  height: 1,
                 ),
                 Expanded(
                   child: ListView(
@@ -1915,8 +1919,11 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                           name,
                           style: TextStyle(
                             color: selected
-                                ? _quranGold
-                                : Colors.white,
+                                ? _quranPurple
+                                : _quranText,
+                            fontWeight: selected
+                                ? FontWeight.bold
+                                : FontWeight.normal,
                           ),
                         ),
                         onTap: () async {
@@ -1939,7 +1946,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   }
 
   // ======================================================
-  // شريط التحكم بالصوت
+  // التحكم بالصوت
   // ======================================================
 
   Widget _buildAudioControls() {
@@ -1949,12 +1956,19 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
         vertical: 8,
       ),
       decoration: BoxDecoration(
-        color: Colors.black.withOpacity(0.18),
+        color: _quranCard,
         border: Border(
           top: BorderSide(
-            color: _quranGold.withOpacity(0.35),
+            color: _quranGold.withOpacity(0.5),
           ),
         ),
+        boxShadow: [
+          BoxShadow(
+            color: _quranPurple.withOpacity(0.05),
+            blurRadius: 8,
+            offset: const Offset(0, -2),
+          ),
+        ],
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -1966,7 +1980,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                 : null,
             icon: const Icon(
               Icons.skip_previous,
-              color: Colors.white,
+              color: _quranPurple,
             ),
           ),
           IconButton(
@@ -1974,7 +1988,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
             onPressed: () => playAyah(currentAyahIndex),
             icon: const Icon(
               Icons.play_arrow,
-              color: _quranGold,
+              color: _quranPurple,
               size: 30,
             ),
           ),
@@ -1992,7 +2006,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
             },
             icon: const Icon(
               Icons.pause,
-              color: Colors.white,
+              color: _quranPurple,
             ),
           ),
           IconButton(
@@ -2009,7 +2023,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
             },
             icon: const Icon(
               Icons.stop,
-              color: Colors.white,
+              color: _quranPurple,
             ),
           ),
           IconButton(
@@ -2019,7 +2033,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                 : null,
             icon: const Icon(
               Icons.skip_next,
-              color: Colors.white,
+              color: _quranPurple,
             ),
           ),
         ],
@@ -2033,6 +2047,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
   Widget _buildPageIndicator() {
     return Container(
+      color: _quranBackground,
       padding: const EdgeInsets.symmetric(
         horizontal: 16,
         vertical: 8,
@@ -2043,15 +2058,16 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
           Text(
             'الآية ${_toArabicNumbers(_currentVisibleAyah)}',
             style: const TextStyle(
-              color: Colors.white70,
+              color: _quranSecondaryText,
               fontSize: 13,
             ),
           ),
           Text(
             'صفحة ${_toArabicNumbers(currentPage)}',
             style: const TextStyle(
-              color: _quranGold,
+              color: _quranPurple,
               fontSize: 13,
+              fontWeight: FontWeight.bold,
             ),
           ),
         ],
@@ -2065,111 +2081,122 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: _quranPurple,
-      appBar: AppBar(
-        backgroundColor: _quranPurple,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        title: Text(
-          widget.surahName,
-          style: const TextStyle(
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'فهرس السور',
-            onPressed: _showSurahIndex,
-            icon: const Icon(Icons.menu_book),
-          ),
-          IconButton(
-            tooltip: 'اختيار القارئ',
-            onPressed: _showReciterSelector,
-            icon: const Icon(Icons.record_voice_over),
-          ),
-          IconButton(
-            tooltip: 'حجم الخط',
-            onPressed: _showFontSizeSettings,
-            icon: const Icon(Icons.text_fields),
-          ),
-          IconButton(
-            tooltip: 'العلامة المرجعية',
-            onPressed: isBookmarked
-                ? _removeBookmark
-                : _saveBookmark,
-            icon: Icon(
-              isBookmarked
-                  ? Icons.bookmark
-                  : Icons.bookmark_border,
-              color: _quranGold,
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: _quranBackground,
+        appBar: AppBar(
+          backgroundColor: _quranCard,
+          foregroundColor: _quranPurple,
+          elevation: 0,
+          title: Text(
+            widget.surahName,
+            style: const TextStyle(
+              color: _quranPurple,
+              fontWeight: FontWeight.bold,
             ),
           ),
-        ],
-      ),
-      body: isLoading
-          ? const Center(
-              child: CircularProgressIndicator(
+          actions: [
+            IconButton(
+              tooltip: 'فهرس السور',
+              onPressed: _showSurahIndex,
+              icon: const Icon(Icons.menu_book),
+            ),
+            IconButton(
+              tooltip: 'اختيار القارئ',
+              onPressed: _showReciterSelector,
+              icon: const Icon(Icons.record_voice_over),
+            ),
+            IconButton(
+              tooltip: 'حجم الخط',
+              onPressed: _showFontSizeSettings,
+              icon: const Icon(Icons.text_fields),
+            ),
+            IconButton(
+              tooltip: 'العلامة المرجعية',
+              onPressed: isBookmarked
+                  ? _removeBookmark
+                  : _saveBookmark,
+              icon: Icon(
+                isBookmarked
+                    ? Icons.bookmark
+                    : Icons.bookmark_border,
                 color: _quranGold,
               ),
-            )
-          : errorMessage != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.wifi_off,
-                          color: _quranGold,
-                          size: 45,
-                        ),
-                        const SizedBox(height: 14),
-                        Text(
-                          errorMessage!,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 16,
+            ),
+          ],
+        ),
+        body: isLoading
+            ? const Center(
+                child: CircularProgressIndicator(
+                  color: _quranPurple,
+                ),
+              )
+            : errorMessage != null
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.wifi_off,
+                            color: _quranPurple,
+                            size: 45,
                           ),
-                        ),
-                        const SizedBox(height: 16),
-                        ElevatedButton(
-                          onPressed: loadSurah,
-                          child: const Text('إعادة المحاولة'),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-              : surahAyahs.isEmpty
-                  ? const Center(
-                      child: Text(
-                        'لا توجد آيات لعرضها',
-                        style: TextStyle(
-                          color: Colors.white,
-                        ),
+                          const SizedBox(height: 14),
+                          Text(
+                            errorMessage!,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: _quranText,
+                              fontSize: 16,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          ElevatedButton(
+                            onPressed: loadSurah,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: _quranPurple,
+                              foregroundColor: Colors.white,
+                            ),
+                            child: const Text('إعادة المحاولة'),
+                          ),
+                        ],
                       ),
-                    )
-                  : Column(
-                      children: [
-                        _buildPageIndicator(),
-                        Expanded(
-                          child: NotificationListener<ScrollNotification>(
-                            onNotification: (notification) {
-                              if (notification is ScrollUpdateNotification ||
-                                  notification is ScrollEndNotification) {
-                                _onScrollChanged();
-                              }
-                              return false;
-                            },
-                            child: _buildContinuousReader(),
+                    ),
+                  )
+                : surahAyahs.isEmpty
+                    ? const Center(
+                        child: Text(
+                          'لا توجد آيات لعرضها',
+                          style: TextStyle(
+                            color: _quranText,
                           ),
                         ),
-                        _buildAudioControls(),
-                      ],
-                    ),
+                      )
+                    : Column(
+                        children: [
+                          _buildPageIndicator(),
+                          Expanded(
+                            child: NotificationListener<
+                                ScrollNotification>(
+                              onNotification: (notification) {
+                                if (notification
+                                        is ScrollUpdateNotification ||
+                                    notification
+                                        is ScrollEndNotification) {
+                                  _onScrollChanged();
+                                }
+                                return false;
+                              },
+                              child: _buildContinuousReader(),
+                            ),
+                          ),
+                          _buildAudioControls(),
+                        ],
+                      ),
+      ),
     );
   }
 
