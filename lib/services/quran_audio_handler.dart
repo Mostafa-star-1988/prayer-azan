@@ -15,20 +15,16 @@ class QuranAudioHandler extends BaseAudioHandler
   StreamSubscription<PlaybackEvent>? _eventSubscription;
   StreamSubscription<PlayerState>? _playerStateSubscription;
   StreamSubscription<Duration?>? _durationSubscription;
-  StreamSubscription<ProcessingState>? _prayerCompletionSubscription;
-
-  Timer? _iqamaTimer;
-
-  String? _pendingIqamaAssetPath;
-  Duration _pendingIqamaDelay = Duration.zero;
 
   bool _disposed = false;
-  bool _iqamaScheduled = false;
-
   int _playbackGeneration = 0;
-  int? _prayerPlaybackGeneration;
 
   Future<void> _operation = Future<void>.value();
+
+  Timer? _iqamaTimer;
+  String? _pendingIqamaAssetPath;
+  Duration _pendingIqamaDelay = Duration.zero;
+  bool _iqamaScheduled = false;
 
   AudioPlayer get player => _player;
 
@@ -49,7 +45,7 @@ class QuranAudioHandler extends BaseAudioHandler
     );
 
     _playerStateSubscription = _player.playerStateStream.listen(
-      (_) => _broadcastState(),
+      _handlePlayerState,
       onError: (Object error) {
         debugPrint('Player state error: $error');
         _broadcastState();
@@ -64,9 +60,9 @@ class QuranAudioHandler extends BaseAudioHandler
     );
   }
 
-  // ==================================================
+  // --------------------------------------------------
   // تنظيم العمليات المتتابعة
-  // ==================================================
+  // --------------------------------------------------
 
   Future<T> _serialize<T>(
     Future<T> Function() action,
@@ -86,37 +82,71 @@ class QuranAudioHandler extends BaseAudioHandler
     return result;
   }
 
-  // ==================================================
-  // إلغاء الإقامة المؤجلة
-  // ==================================================
+  // --------------------------------------------------
+  // إلغاء الإقامة المعلقة
+  // --------------------------------------------------
 
   void _cancelPendingIqama() {
     _iqamaTimer?.cancel();
     _iqamaTimer = null;
 
-    final subscription = _prayerCompletionSubscription;
-    _prayerCompletionSubscription = null;
-
-    if (subscription != null) {
-      unawaited(subscription.cancel());
-    }
-
     _pendingIqamaAssetPath = null;
     _pendingIqamaDelay = Duration.zero;
-    _prayerPlaybackGeneration = null;
     _iqamaScheduled = false;
   }
 
-  // ==================================================
-  // تحميل قائمة التشغيل
-  // ==================================================
+  // --------------------------------------------------
+  // جدولة الإقامة بعد انتهاء الأذان والدعاء
+  // --------------------------------------------------
+
+  void _scheduleIqamaAfterAdhan() {
+    if (_disposed ||
+        _iqamaScheduled ||
+        _pendingIqamaAssetPath == null) {
+      return;
+    }
+
+    _iqamaScheduled = true;
+
+    final generation = _playbackGeneration;
+    final iqamaPath = _pendingIqamaAssetPath!;
+    final delay = _pendingIqamaDelay;
+
+    _iqamaTimer?.cancel();
+
+    _iqamaTimer = Timer(delay, () {
+      if (_disposed ||
+          generation != _playbackGeneration) {
+        return;
+      }
+
+      _pendingIqamaAssetPath = null;
+      _pendingIqamaDelay = Duration.zero;
+      _iqamaTimer = null;
+      _iqamaScheduled = false;
+
+      unawaited(
+        _playIqamaAudio(iqamaPath).catchError(
+          (Object error, StackTrace stackTrace) {
+            debugPrint(
+              'Automatic iqama playback error: $error',
+            );
+            debugPrintStack(stackTrace: stackTrace);
+          },
+        ),
+      );
+    });
+  }
+
+  // --------------------------------------------------
+  // تحميل قائمة القرآن أو الصوتيات
+  // --------------------------------------------------
 
   Future<void> loadPlaylist({
     required List<MediaItem> items,
     required int initialIndex,
     Duration initialPosition = Duration.zero,
     bool autoPlay = true,
-    bool preserveIqamaSchedule = false,
   }) {
     _checkDisposed();
 
@@ -126,7 +156,8 @@ class QuranAudioHandler extends BaseAudioHandler
       );
     }
 
-    if (initialIndex < 0 || initialIndex >= items.length) {
+    if (initialIndex < 0 ||
+        initialIndex >= items.length) {
       return Future.error(
         ArgumentError('رقم المقطع غير صحيح'),
       );
@@ -138,24 +169,8 @@ class QuranAudioHandler extends BaseAudioHandler
       );
     }
 
-    if (preserveIqamaSchedule) {
-      final containsPrayerAudio = items.any((item) {
-        final type = item.extras?['audio_type'];
-        return type == 'adhan' || type == 'dua';
-      });
-
-      if (!containsPrayerAudio) {
-        _cancelPendingIqama();
-
-        return Future.error(
-          ArgumentError(
-            'لا يمكن الاحتفاظ بجدولة الإقامة مع قائمة غير خاصة بالأذان',
-          ),
-        );
-      }
-    } else {
-      _cancelPendingIqama();
-    }
+    // أي قائمة جديدة تلغي الإقامة القديمة.
+    _cancelPendingIqama();
 
     final playlist = List<MediaItem>.unmodifiable(items);
     final generation = ++_playbackGeneration;
@@ -190,7 +205,8 @@ class QuranAudioHandler extends BaseAudioHandler
       _updateCurrentMediaItem(_player.currentIndex);
       _broadcastState();
 
-      if (autoPlay && generation == _playbackGeneration) {
+      if (autoPlay &&
+          generation == _playbackGeneration) {
         unawaited(
           _player.play().catchError(
             (Object error, StackTrace stackTrace) {
@@ -204,9 +220,9 @@ class QuranAudioHandler extends BaseAudioHandler
     });
   }
 
-  // ==================================================
+  // --------------------------------------------------
   // إنشاء مصدر الصوت
-  // ==================================================
+  // --------------------------------------------------
 
   AudioSource _createAudioSource(MediaItem item) {
     final id = item.id.trim();
@@ -215,7 +231,9 @@ class QuranAudioHandler extends BaseAudioHandler
       final path = id.substring('asset:'.length).trim();
 
       if (path.isEmpty) {
-        throw ArgumentError('مسار الملف الصوتي غير صحيح');
+        throw ArgumentError(
+          'مسار الملف الصوتي غير صحيح',
+        );
       }
 
       return AudioSource.asset(
@@ -234,8 +252,12 @@ class QuranAudioHandler extends BaseAudioHandler
     }
 
     if (uri == null ||
-        (uri.scheme != 'http' && uri.scheme != 'https')) {
-      throw ArgumentError('رابط الملف الصوتي غير صحيح: $id');
+        (uri.scheme != 'http' &&
+            uri.scheme != 'https') ||
+        uri.host.isEmpty) {
+      throw ArgumentError(
+        'رابط الملف الصوتي غير صحيح: $id',
+      );
     }
 
     return AudioSource.uri(
@@ -244,9 +266,9 @@ class QuranAudioHandler extends BaseAudioHandler
     );
   }
 
-  // ==================================================
+  // --------------------------------------------------
   // تشغيل الأذان والدعاء والإقامة
-  // ==================================================
+  // --------------------------------------------------
 
   Future<void> playPrayerAudio({
     required String adhanAssetPath,
@@ -258,15 +280,18 @@ class QuranAudioHandler extends BaseAudioHandler
     _checkDisposed();
 
     if (adhanAssetPath.trim().isEmpty) {
-      throw ArgumentError('مسار ملف الأذان غير موجود');
+      throw ArgumentError(
+        'مسار ملف الأذان غير موجود',
+      );
     }
 
     if (iqamaDelay.isNegative) {
-      throw ArgumentError('مدة تأخير الإقامة غير صحيحة');
+      throw ArgumentError(
+        'مدة تأخير الإقامة غير صحيحة',
+      );
     }
 
-    _cancelPendingIqama();
-
+    // تجهيز قائمة الأذان والدعاء.
     final items = <MediaItem>[
       MediaItem(
         id: 'asset:${_normalizeAssetPath(adhanAssetPath)}',
@@ -279,7 +304,8 @@ class QuranAudioHandler extends BaseAudioHandler
       ),
     ];
 
-    if (duaAssetPath != null && duaAssetPath.trim().isNotEmpty) {
+    if (duaAssetPath != null &&
+        duaAssetPath.trim().isNotEmpty) {
       items.add(
         MediaItem(
           id: 'asset:${_normalizeAssetPath(duaAssetPath)}',
@@ -293,162 +319,58 @@ class QuranAudioHandler extends BaseAudioHandler
       );
     }
 
-    final shouldScheduleIqama =
-        autoPlay &&
-        iqamaAssetPath != null &&
-        iqamaAssetPath.trim().isNotEmpty;
-
-    if (shouldScheduleIqama) {
-      _pendingIqamaAssetPath = _normalizeAssetPath(iqamaAssetPath);
-      _pendingIqamaDelay = iqamaDelay;
-
-      final expectedGeneration = _playbackGeneration + 1;
-
-      _prayerPlaybackGeneration = expectedGeneration;
-
-      bool playbackStarted = false;
-
-      _prayerCompletionSubscription =
-          _player.processingStateStream.listen(
-        (state) {
-          if (_disposed) return;
-
-          if (_prayerPlaybackGeneration != expectedGeneration ||
-              _playbackGeneration != expectedGeneration) {
-            return;
-          }
-
-          if (state == ProcessingState.loading ||
-              state == ProcessingState.buffering ||
-              state == ProcessingState.ready) {
-            playbackStarted = true;
-          }
-
-          if (state == ProcessingState.completed &&
-              playbackStarted) {
-            _scheduleIqama(expectedGeneration);
-          }
-        },
-        onError: (Object error) {
-          debugPrint('Prayer completion stream error: $error');
-          _cancelPendingIqama();
-        },
-      );
-    }
-
-    try {
-      await loadPlaylist(
-        items: items,
-        initialIndex: 0,
-        autoPlay: autoPlay,
-        preserveIqamaSchedule: shouldScheduleIqama,
-      );
-    } catch (_) {
-      _cancelPendingIqama();
-      rethrow;
-    }
-  }
-
-  // ==================================================
-  // جدولة الإقامة بعد انتهاء الأذان والدعاء
-  // ==================================================
-
-  void _scheduleIqama(int generation) {
-    if (_disposed) return;
-
-    if (generation != _playbackGeneration) return;
-
-    if (_iqamaScheduled) return;
-
-    final iqamaPath = _pendingIqamaAssetPath;
-
-    if (iqamaPath == null || iqamaPath.isEmpty) return;
-
-    final currentItems = queue.value;
-
-    final isPrayerPlaylist = currentItems.any((item) {
-      final type = item.extras?['audio_type'];
-      return type == 'adhan' || type == 'dua';
-    });
-
-    if (!isPrayerPlaylist) return;
-
-    _iqamaScheduled = true;
-
-    final delay = _pendingIqamaDelay;
-
-    final subscription = _prayerCompletionSubscription;
-    _prayerCompletionSubscription = null;
-
-    if (subscription != null) {
-      unawaited(subscription.cancel());
-    }
-
-    debugPrint(
-      'Iqama scheduled after ${delay.inMinutes} minutes',
+    // تحميل الأذان والدعاء.
+    await loadPlaylist(
+      items: items,
+      initialIndex: 0,
+      autoPlay: autoPlay,
     );
 
-    _iqamaTimer = Timer(delay, () {
-      if (_disposed) return;
+    // تسجيل الإقامة بعد تحميل القائمة.
+    // نتحقق من انتهاء الصوت أيضاً حتى لا نفقد
+    // الجدولة إذا انتهى الصوت بسرعة.
+    if (iqamaAssetPath != null &&
+        iqamaAssetPath.trim().isNotEmpty) {
+      _pendingIqamaAssetPath =
+          _normalizeAssetPath(iqamaAssetPath);
 
-      if (generation != _playbackGeneration) return;
+      _pendingIqamaDelay = iqamaDelay;
+      _iqamaScheduled = false;
 
-      unawaited(
-        _playScheduledIqama(
-          iqamaPath,
-          generation,
-        ),
-      );
-    });
-  }
-
-  // ==================================================
-  // تشغيل الإقامة
-  // ==================================================
-
-  Future<void> _playScheduledIqama(
-    String iqamaPath,
-    int generation,
-  ) async {
-    if (_disposed) return;
-
-    if (generation != _playbackGeneration) return;
-
-    _iqamaTimer?.cancel();
-    _iqamaTimer = null;
-
-    _pendingIqamaAssetPath = null;
-    _pendingIqamaDelay = Duration.zero;
-    _prayerPlaybackGeneration = null;
-    _iqamaScheduled = false;
-
-    try {
-      debugPrint('Starting scheduled iqama');
-
-      await loadPlaylist(
-        items: [
-          MediaItem(
-            id: 'asset:$iqamaPath',
-            title: 'الإقامة',
-            artist: 'PRAYER AZAN',
-            album: 'إقامة الصلاة',
-            extras: const {
-              'audio_type': 'iqama',
-            },
-          ),
-        ],
-        initialIndex: 0,
-        autoPlay: true,
-      );
-    } catch (error, stackTrace) {
-      debugPrint('Scheduled iqama error: $error');
-      debugPrintStack(stackTrace: stackTrace);
+      if (_player.processingState ==
+          ProcessingState.completed) {
+        _scheduleIqamaAfterAdhan();
+      }
     }
   }
 
-  // ==================================================
+  // --------------------------------------------------
+  // تشغيل الإقامة تلقائياً
+  // --------------------------------------------------
+
+  Future<void> _playIqamaAudio(String assetPath) async {
+    if (_disposed) return;
+
+    final item = MediaItem(
+      id: 'asset:$assetPath',
+      title: 'الإقامة',
+      artist: 'PRAYER AZAN',
+      album: 'الإقامة',
+      extras: const {
+        'audio_type': 'iqama',
+      },
+    );
+
+    await loadPlaylist(
+      items: [item],
+      initialIndex: 0,
+      autoPlay: true,
+    );
+  }
+
+  // --------------------------------------------------
   // توحيد مسارات الملفات
-  // ==================================================
+  // --------------------------------------------------
 
   String _normalizeAssetPath(String path) {
     final cleaned = path.trim().replaceAll('\\', '/');
@@ -464,16 +386,33 @@ class QuranAudioHandler extends BaseAudioHandler
     return 'assets/audio/$cleaned';
   }
 
-  // ==================================================
-  // تحديث الآية أو المقطع الحالي
-  // ==================================================
+  // --------------------------------------------------
+  // متابعة حالة المشغل
+  // --------------------------------------------------
+
+  void _handlePlayerState(PlayerState state) {
+    if (_disposed) return;
+
+    final currentItem = mediaItem.value;
+    final audioType = currentItem?.extras?['audio_type'];
+
+    // الإقامة لا تُجدول إلا عند انتهاء الأذان أو الدعاء.
+    if (state.processingState == ProcessingState.completed &&
+        (audioType == 'adhan' || audioType == 'dua')) {
+      _scheduleIqamaAfterAdhan();
+    }
+
+    _broadcastState();
+  }
 
   void _updateCurrentMediaItem(int? index) {
     if (_disposed) return;
 
     final items = queue.value;
 
-    if (index == null || index < 0 || index >= items.length) {
+    if (index == null ||
+        index < 0 ||
+        index >= items.length) {
       return;
     }
 
@@ -486,7 +425,8 @@ class QuranAudioHandler extends BaseAudioHandler
 
     final currentItem = mediaItem.value;
 
-    if (currentItem == null || currentItem.duration == duration) {
+    if (currentItem == null ||
+        currentItem.duration == duration) {
       return;
     }
 
@@ -495,9 +435,9 @@ class QuranAudioHandler extends BaseAudioHandler
     );
   }
 
-  // ==================================================
+  // --------------------------------------------------
   // تحديث حالة التشغيل
-  // ==================================================
+  // --------------------------------------------------
 
   void _broadcastState() {
     if (_disposed) return;
@@ -550,9 +490,9 @@ class QuranAudioHandler extends BaseAudioHandler
     }
   }
 
-  // ==================================================
+  // --------------------------------------------------
   // أوامر التحكم
-  // ==================================================
+  // --------------------------------------------------
 
   @override
   Future<void> play() {
@@ -566,7 +506,9 @@ class QuranAudioHandler extends BaseAudioHandler
       unawaited(
         _player.play().catchError(
           (Object error, StackTrace stackTrace) {
-            debugPrint('Audio playback command error: $error');
+            debugPrint(
+              'Audio playback command error: $error',
+            );
             debugPrintStack(stackTrace: stackTrace);
             _broadcastState();
           },
@@ -619,7 +561,8 @@ class QuranAudioHandler extends BaseAudioHandler
   @override
   Future<void> skipToQueueItem(int index) {
     return _serialize(() async {
-      if (index < 0 || index >= queue.value.length) {
+      if (index < 0 ||
+          index >= queue.value.length) {
         return;
       }
 
@@ -630,24 +573,21 @@ class QuranAudioHandler extends BaseAudioHandler
     });
   }
 
-  // ==================================================
+  // --------------------------------------------------
   // إيقاف جميع الصوتيات
-  // ==================================================
+  // --------------------------------------------------
 
   Future<void> stopAllAudio() async {
     if (_disposed) return;
 
     _cancelPendingIqama();
 
-    // إبطال أي تحميل أو تشغيل سابق.
+    // إبطال طلبات التشغيل والتحميل القديمة.
     final generation = ++_playbackGeneration;
 
-    // الإيقاف والتنظيف داخل طابور واحد لمنع التعارض.
+    await _player.stop();
+
     await _serialize(() async {
-      if (generation != _playbackGeneration) return;
-
-      await _player.stop();
-
       if (generation != _playbackGeneration) return;
 
       await _player.clearAudioSources();
@@ -661,9 +601,9 @@ class QuranAudioHandler extends BaseAudioHandler
     });
   }
 
-  // ==================================================
+  // --------------------------------------------------
   // فحص الخدمة
-  // ==================================================
+  // --------------------------------------------------
 
   void _checkDisposed() {
     if (_disposed) {
@@ -673,9 +613,9 @@ class QuranAudioHandler extends BaseAudioHandler
     }
   }
 
-  // ==================================================
+  // --------------------------------------------------
   // إغلاق الخدمة
-  // ==================================================
+  // --------------------------------------------------
 
   Future<void> dispose() async {
     if (_disposed) return;
