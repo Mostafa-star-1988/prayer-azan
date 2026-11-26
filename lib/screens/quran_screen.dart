@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/app_language_service.dart';
 import '../services/quran_audio_handler.dart';
 
 // ======================================================
@@ -809,6 +810,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
         .key;
   }
 
+  bool get _isArabic => AppLanguageService.isArabic;
+
   @override
   void initState() {
     super.initState();
@@ -824,7 +827,17 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     playbackSubscription =
         handler.playbackState.listen(_onPlaybackStateChanged);
 
+    AppLanguageService.localeNotifier.addListener(_onLanguageChanged);
+
     _initializeReader();
+  }
+
+  void _onLanguageChanged() {
+    if (!mounted) return;
+
+    // النص العربي والترجمة محمّلان مسبقاً.
+    // تغيير اللغة يغيّر طريقة العرض فقط ولا يغيّر النص القرآني.
+    setState(() {});
   }
 
   Future<void> _initializeReader() async {
@@ -894,6 +907,10 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     }
   }
 
+  // ====================================================
+  // تحميل القرآن العربي والترجمة بصورة مستقلة عن القارئ
+  // ====================================================
+
   Future<bool> loadSurah() async {
     if (!mounted) return false;
 
@@ -903,32 +920,91 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     });
 
     try {
-      final response = await http
+      // تحميل النص القرآني العربي بالتشكيل.
+      // هذا المصدر ثابت ولا يتغير عند تغيير القارئ.
+      final arabicResponse = await http
           .get(
             Uri.parse(
               'https://api.alquran.cloud/v1/surah/'
-              '${widget.surahNumber}/$edition',
+              '${widget.surahNumber}/quran-uthmani',
             ),
           )
           .timeout(const Duration(seconds: 25));
 
-      if (response.statusCode != 200) {
-        throw Exception('تعذر تحميل بيانات السورة');
+      if (arabicResponse.statusCode != 200) {
+        throw Exception('تعذر تحميل النص القرآني العربي');
       }
 
-      final decoded = jsonDecode(response.body);
+      final arabicDecoded = jsonDecode(arabicResponse.body);
 
-      if (decoded is! Map ||
-          decoded['data'] is! Map ||
-          decoded['data']['ayahs'] is! List) {
-        throw Exception('بيانات السورة غير صالحة');
+      if (arabicDecoded is! Map ||
+          arabicDecoded['data'] is! Map ||
+          arabicDecoded['data']['ayahs'] is! List) {
+        throw Exception('بيانات الآيات العربية غير صالحة');
       }
 
-      final loadedAyahs =
-          decoded['data']['ayahs'] as List<dynamic>;
+      final loadedAyahs = List<dynamic>.from(
+        arabicDecoded['data']['ayahs'] as List,
+      );
 
       if (loadedAyahs.isEmpty) {
         throw Exception('السورة لا تحتوي على آيات');
+      }
+
+      // تحميل ترجمة المعاني الإنجليزية بصورة مستقلة.
+      // إذا فشل تحميل الترجمة، يظل المصحف العربي متاحاً.
+      List<dynamic> translatedAyahs = [];
+
+      try {
+        final translationResponse = await http
+            .get(
+              Uri.parse(
+                'https://api.alquran.cloud/v1/surah/'
+                '${widget.surahNumber}/en.sahih',
+              ),
+            )
+            .timeout(const Duration(seconds: 25));
+
+        if (translationResponse.statusCode == 200) {
+          final translationDecoded =
+              jsonDecode(translationResponse.body);
+
+          if (translationDecoded is Map &&
+              translationDecoded['data'] is Map &&
+              translationDecoded['data']['ayahs'] is List) {
+            translatedAyahs =
+                translationDecoded['data']['ayahs'] as List<dynamic>;
+          }
+        }
+      } catch (translationError) {
+        debugPrint(
+          'Translation loading error: $translationError',
+        );
+      }
+
+      // ربط الترجمة برقم الآية داخل السورة.
+      final Map<int, String> translations = {};
+
+      for (final translatedAyah in translatedAyahs) {
+        if (translatedAyah is Map &&
+            translatedAyah['numberInSurah'] is int) {
+          final number =
+              translatedAyah['numberInSurah'] as int;
+
+          translations[number] =
+              translatedAyah['text']?.toString() ?? '';
+        }
+      }
+
+      // إضافة الترجمة إلى بيانات العرض فقط.
+      // لا نغير النص العربي الأصلي.
+      for (final ayah in loadedAyahs) {
+        if (ayah is Map && ayah['numberInSurah'] is int) {
+          final number = ayah['numberInSurah'] as int;
+
+          ayah['englishTranslation'] =
+              translations[number] ?? '';
+        }
       }
 
       final prefs = await SharedPreferences.getInstance();
@@ -969,6 +1045,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       if (bookmarkValue != null) {
         try {
           final value = jsonDecode(bookmarkValue);
+
           if (value is Map) {
             savedBookmark = Map<String, dynamic>.from(value);
           }
@@ -1377,6 +1454,10 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     }
   }
 
+  // ====================================================
+  // تشغيل التلاوة
+  // ====================================================
+
   Future<void> playAyah(dynamic targetAyah) async {
     if (!mounted || isLoadingAudio || targetAyah is! Map) {
       return;
@@ -1398,6 +1479,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     });
 
     try {
+      // صوت القارئ يُحمّل من الإصدار الخاص بالقارئ المختار.
+      // لا نستخدم نص هذا الإصدار لعرض الآيات.
       final response = await http
           .get(
             Uri.parse(
@@ -1470,7 +1553,6 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
       if (!mounted) return;
 
-      // تفعيل متابعة التلاوة قبل تحميل قائمة التشغيل.
       setState(() {
         _ownsCurrentAudio = true;
       });
@@ -1653,6 +1735,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
       await _saveReciter(value);
 
+      // إعادة تحميل بيانات العرض العربية والترجمة.
+      // لا يتغير مصدر النص بسبب تغيير القارئ.
       final loaded = await loadSurah();
 
       if (!mounted) return;
@@ -1726,18 +1810,25 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     saveReadingPosition(ayah);
   }
 
-  // تحويل رقم الآية إلى أرقام عربية هندية لعرضها داخل العلامة الزخرفية.
+  // ====================================================
+  // أرقام الآيات والزخرفة
+  // ====================================================
+
   String _toArabicDigits(int number) {
-    const digits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+    const digits = [
+      '٠', '١', '٢', '٣', '٤',
+      '٥', '٦', '٧', '٨', '٩',
+    ];
+
     return number.toString().replaceAllMapped(
       RegExp(r'[0-9]'),
       (match) => digits[int.parse(match.group(0)!)],
     );
   }
 
-  // علامة زخرفية بنفسجية وذهبية تظهر بجوار نص كل آية داخل المصحف.
   Widget _buildAyahNumberMarker(int ayahNumber) {
-    final markerSize = (fontSize * 1.48).clamp(34.0, 44.0).toDouble();
+    final markerSize =
+        (fontSize * 1.48).clamp(34.0, 44.0).toDouble();
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 3),
@@ -1762,7 +1853,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
               textDirection: TextDirection.rtl,
               style: TextStyle(
                 color: _quranGold,
-                fontSize: (fontSize * 0.48).clamp(12.0, 17.0).toDouble(),
+                fontSize:
+                    (fontSize * 0.48).clamp(12.0, 17.0).toDouble(),
                 fontWeight: FontWeight.w900,
                 height: 1,
               ),
@@ -1773,12 +1865,57 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     );
   }
 
+  // ====================================================
+  // الترجمة الإنجليزية
+  // ====================================================
+
+  Widget _buildEnglishTranslation(String translation) {
+    if (translation.trim().isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 9, bottom: 3),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 12,
+        vertical: 10,
+      ),
+      decoration: BoxDecoration(
+        color: _quranSoftPurple.withOpacity(0.65),
+        borderRadius: BorderRadius.circular(10),
+        border: Border(
+          left: BorderSide(
+            color: _quranGold.withOpacity(0.9),
+            width: 3,
+          ),
+        ),
+      ),
+      child: Text(
+        translation,
+        textDirection: TextDirection.ltr,
+        textAlign: TextAlign.left,
+        style: TextStyle(
+          color: _quranPurple.withOpacity(0.92),
+          fontSize: (fontSize * 0.57).clamp(13.0, 21.0).toDouble(),
+          height: 1.65,
+          fontWeight: FontWeight.w400,
+        ),
+      ),
+    );
+  }
+
+  // ====================================================
+  // عرض الآية العربية والترجمة
+  // ====================================================
+
   Widget _buildPageAyah(dynamic ayah, int index) {
     if (ayah is! Map) {
       return const SizedBox.shrink();
     }
 
     final ayahNumber = ayah['numberInSurah'];
+
     if (ayahNumber is! int) {
       return const SizedBox.shrink();
     }
@@ -1789,7 +1926,13 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
         bookmarkedSurahNumber == widget.surahNumber &&
         bookmarkedAyahNumber == ayahNumber;
 
-    final text = ayah['text']?.toString() ?? '';
+    final arabicText = ayah['text']?.toString() ?? '';
+
+    final englishTranslation =
+        ayah['englishTranslation']?.toString() ?? '';
+
+    final showTranslation = !_isArabic &&
+        englishTranslation.trim().isNotEmpty;
 
     return KeyedSubtree(
       key: _ayahKeys[index],
@@ -1801,8 +1944,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
           width: double.infinity,
           margin: const EdgeInsets.symmetric(vertical: 3),
           padding: const EdgeInsets.symmetric(
-            horizontal: 8,
-            vertical: 7,
+            horizontal: 10,
+            vertical: 10,
           ),
           decoration: BoxDecoration(
             color: isCurrent
@@ -1810,7 +1953,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                 : isBookmarked
                     ? _quranSoftGold.withOpacity(0.75)
                     : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(12),
             border: isCurrent
                 ? Border.all(
                     color: _quranGold,
@@ -1823,28 +1966,35 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                       )
                     : null,
           ),
-          child: Text.rich(
-            TextSpan(
-              children: [
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text.rich(
                 TextSpan(
-                  text: text,
-                  style: TextStyle(
-                    fontSize: fontSize,
-                    height: 1.95,
-                    color: _quranPurple,
-                    fontWeight: isCurrent
-                        ? FontWeight.bold
-                        : FontWeight.normal,
-                  ),
+                  children: [
+                    TextSpan(
+                      text: arabicText,
+                      style: TextStyle(
+                        fontSize: fontSize,
+                        height: 1.95,
+                        color: _quranPurple,
+                        fontWeight: isCurrent
+                            ? FontWeight.bold
+                            : FontWeight.normal,
+                      ),
+                    ),
+                    WidgetSpan(
+                      alignment: PlaceholderAlignment.middle,
+                      child: _buildAyahNumberMarker(ayahNumber),
+                    ),
+                  ],
                 ),
-                WidgetSpan(
-                  alignment: PlaceholderAlignment.middle,
-                  child: _buildAyahNumberMarker(ayahNumber),
-                ),
-              ],
-            ),
-            textAlign: TextAlign.center,
-            textDirection: TextDirection.rtl,
+                textAlign: TextAlign.center,
+                textDirection: TextDirection.rtl,
+              ),
+              if (showTranslation)
+                _buildEnglishTranslation(englishTranslation),
+            ],
           ),
         ),
       ),
@@ -1914,6 +2064,10 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       },
     );
   }
+
+  // ====================================================
+  // عنوان السورة والبسملة
+  // ====================================================
 
   Widget _buildSurahHeading() {
     return Container(
@@ -1989,6 +2143,10 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       ),
     );
   }
+
+  // ====================================================
+  // المصحف بالتمرير الرأسي
+  // ====================================================
 
   Widget _buildContinuousReader() {
     return Container(
@@ -2360,6 +2518,10 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
   @override
   void dispose() {
+    AppLanguageService.localeNotifier.removeListener(
+      _onLanguageChanged,
+    );
+
     mediaItemSubscription?.cancel();
     playbackSubscription?.cancel();
 
@@ -2371,6 +2533,10 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     // لا نوقف التلاوة عند الخروج من شاشة المصحف.
     super.dispose();
   }
+
+  // ====================================================
+  // واجهة شاشة قراءة المصحف
+  // ====================================================
 
   @override
   Widget build(BuildContext context) {
