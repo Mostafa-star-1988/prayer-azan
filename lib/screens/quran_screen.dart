@@ -25,6 +25,9 @@ const String _lastReadingKey = 'quran_last_reading_position';
 const String _fontSizeKey = 'quran_font_size';
 const String _reciterKey = 'quran_selected_reciter';
 
+// تخزين فهرس السور محلياً لتسريع فتح المصحف.
+const String _surahsCacheKey = 'quran_surahs_cache_v1';
+
 const int _totalMushafPages = 604;
 
 // ======================================================
@@ -50,8 +53,11 @@ class _QuranScreenState extends State<QuranScreen> {
   @override
   void initState() {
     super.initState();
+
     _loadSavedData();
-    loadSurahs();
+
+    // تحميل الفهرس من الذاكرة أولاً، ثم تحديثه في الخلفية.
+    unawaited(_loadSurahsSmartly());
   }
 
   Future<void> _loadSavedData() async {
@@ -105,18 +111,74 @@ class _QuranScreenState extends State<QuranScreen> {
     }
   }
 
-  Future<bool> loadSurahs() async {
+  // ====================================================
+  // تحميل فهرس السور من التخزين المحلي أولاً
+  // ====================================================
+
+  Future<void> _loadSurahsSmartly() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final cachedValue = prefs.getString(_surahsCacheKey);
+
+      if (cachedValue != null && cachedValue.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(cachedValue);
+
+          if (decoded is List && decoded.length == 114) {
+            if (!mounted) return;
+
+            setState(() {
+              surahs = List<dynamic>.from(decoded);
+              loading = false;
+              error = null;
+            });
+
+            // القائمة ظهرت بالفعل؛ حدّثها في الخلفية دون إخفائها.
+            unawaited(_refreshSurahsInBackground());
+            return;
+          }
+        } catch (e) {
+          debugPrint('Surahs cache decoding error: $e');
+        }
+      }
+
+      // لا توجد نسخة محفوظة، لذلك نحمّل القائمة من الإنترنت.
+      await _downloadSurahs(showLoading: true);
+    } catch (e) {
+      debugPrint('Surahs cache loading error: $e');
+
+      if (!mounted) return;
+
+      // في حالة تعذر قراءة التخزين المحلي نحاول الإنترنت.
+      await _downloadSurahs(showLoading: true);
+    }
+  }
+
+  // تحديث الفهرس في الخلفية دون إظهار شاشة تحميل.
+  Future<void> _refreshSurahsInBackground() async {
+    await _downloadSurahs(showLoading: false);
+  }
+
+  // ====================================================
+  // تحميل السور وحفظها محلياً
+  // ====================================================
+
+  Future<bool> _downloadSurahs({
+    required bool showLoading,
+  }) async {
     if (!mounted) return false;
 
-    setState(() {
-      loading = true;
-      error = null;
-    });
+    if (showLoading && surahs.isEmpty) {
+      setState(() {
+        loading = true;
+        error = null;
+      });
+    }
 
     try {
       final response = await http
           .get(Uri.parse('https://api.alquran.cloud/v1/surah'))
-          .timeout(const Duration(seconds: 20));
+          .timeout(const Duration(seconds: 12));
 
       if (response.statusCode != 200) {
         throw Exception('تعذر تحميل قائمة السور');
@@ -128,10 +190,29 @@ class _QuranScreenState extends State<QuranScreen> {
         throw Exception('بيانات السور غير صالحة');
       }
 
+      final downloadedSurahs =
+          List<dynamic>.from(decoded['data'] as List);
+
+      if (downloadedSurahs.length != 114) {
+        throw Exception('قائمة السور غير مكتملة');
+      }
+
+      // حفظ القائمة محلياً لاستخدامها في المرات القادمة.
+      try {
+        final prefs = await SharedPreferences.getInstance();
+
+        await prefs.setString(
+          _surahsCacheKey,
+          jsonEncode(downloadedSurahs),
+        );
+      } catch (e) {
+        debugPrint('Surahs cache saving error: $e');
+      }
+
       if (!mounted) return false;
 
       setState(() {
-        surahs = decoded['data'] as List<dynamic>;
+        surahs = downloadedSurahs;
         loading = false;
         error = null;
       });
@@ -144,11 +225,33 @@ class _QuranScreenState extends State<QuranScreen> {
 
       setState(() {
         loading = false;
-        error = 'تعذر تحميل السور. تحقق من اتصال الإنترنت.';
+
+        // لا نمسح القائمة المحفوظة إذا فشل تحديث الإنترنت.
+        if (surahs.isEmpty) {
+          error = 'تعذر تحميل السور. تحقق من اتصال الإنترنت.';
+        } else {
+          error = null;
+        }
       });
 
       return false;
     }
+  }
+
+  // إعادة تحميل يدوية من الإنترنت.
+  Future<bool> loadSurahs() async {
+    if (!mounted) return false;
+
+    setState(() {
+      error = null;
+
+      // لا نظهر شاشة تحميل كاملة إذا كانت القائمة موجودة.
+      if (surahs.isEmpty) {
+        loading = true;
+      }
+    });
+
+    return _downloadSurahs(showLoading: true);
   }
 
   void openSurah(
@@ -444,7 +547,7 @@ class _QuranScreenState extends State<QuranScreen> {
             ),
             const SizedBox(height: 17),
             ElevatedButton.icon(
-              onPressed: loadSurahs,
+              onPressed: () => loadSurahs(),
               icon: const Icon(Icons.refresh),
               label: const Text('إعادة المحاولة'),
               style: ElevatedButton.styleFrom(
@@ -478,13 +581,15 @@ class _QuranScreenState extends State<QuranScreen> {
           centerTitle: true,
           elevation: 0,
         ),
-        body: loading
+        body: loading && surahs.isEmpty
             ? _buildLoading()
-            : error != null
+            : error != null && surahs.isEmpty
                 ? _buildError()
                 : RefreshIndicator(
                     color: _quranPurple,
-                    onRefresh: loadSurahs,
+                    onRefresh: () async {
+                      await loadSurahs();
+                    },
                     child: ListView(
                       padding: const EdgeInsets.only(bottom: 22),
                       children: [
