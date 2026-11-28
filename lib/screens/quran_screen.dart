@@ -1091,9 +1091,10 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
   String _removeLeadingBismillah(String text) {
     // الفاتحة والتوبة لا تعرض لهما بسملة منفصلة هنا.
-    // البقرة مستثناة صراحةً للحفاظ على الآية الأولى "الم".
+    // لا نستثني البقرة: آيتها الأولى "الم" لا تبدأ بالبسملة،
+    // لذلك ستبقى كما هي، بينما تزال البسملة فقط إذا كانت موجودة
+    // فعلياً في بداية نص الآية القادمة من المصدر.
     if (widget.surahNumber == 1 ||
-        widget.surahNumber == 2 ||
         widget.surahNumber == 9) {
       return text;
     }
