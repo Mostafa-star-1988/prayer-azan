@@ -1,282 +1,298 @@
 workflows:
-  prayer-azan-ios:
-    name: PRAYER AZAN iOS Build
-    max_build_duration: 90
-    instance_type: mac_mini_m2
+prayer-azan-ios:
+name: PRAYER AZAN iOS Build
+max_build_duration: 90
+instance_type: mac_mini_m2
 
-    environment:
-      flutter: stable
-      xcode: latest
-      cocoapods: default
+environment:
+  flutter: stable
+  xcode: latest
+  cocoapods: default
+scripts:
+  - name: Check Flutter and Dart versions
+    script: |
+      set -euo pipefail
+      flutter --version
+      dart --version
+      xcodebuild -version
+      pod --version
+  - name: Configure iOS project and background audio
+    script: |
+      set -euo pipefail
+      if [ ! -f "ios/Runner.xcodeproj/project.pbxproj" ]; then
+        flutter create --platforms=ios --org com.prayerazan --project-name islamic_app .
+      fi
+      PLIST="ios/Runner/Info.plist"
+      test -f "$PLIST"
+      python3 - <<'PY'
+      import plistlib
+      path = "ios/Runner/Info.plist"
+      with open(path, "rb") as f:
+          data = plistlib.load(f)
+      data["CFBundleDisplayName"] = "PRAYER AZAN"
+      modes = data.get("UIBackgroundModes", [])
+      if not isinstance(modes, list):
+          modes = []
+      if "audio" not in modes:
+          modes.append("audio")
+      data["UIBackgroundModes"] = modes
+      data["NSLocationWhenInUseUsageDescription"] = (
+          "يحتاج التطبيق إلى موقعك لحساب مواقيت الصلاة واتجاه القبلة."
+      )
+      with open(path, "wb") as f:
+          plistlib.dump(data, f)
+      print("Background audio configured.")
+      PY
+      plutil -lint "$PLIST"
+  - name: Get Flutter packages
+    script: |
+      set -euo pipefail
+      flutter pub get
+  - name: Prepare iOS project
+    script: |
+      set -euo pipefail
+      flutter build ios --config-only --release --no-codesign
+      cd ios
+      pod install
+      cd ..
+  - name: Build unsigned iPhone app
+    script: |
+      set -euo pipefail
+      flutter build ios --release --no-codesign
+      APP_PATH="build/ios/iphoneos/Runner.app"
+      test -d "$APP_PATH"
+      echo "iOS application built successfully."
+  - name: Install audio conversion tools
+    script: |
+      set -euo pipefail
+      if ! command -v ffmpeg >/dev/null 2>&1; then
+        brew install ffmpeg
+      fi
+      command -v ffmpeg
+      command -v afconvert
+  - name: Convert notification audio to CAF
+    script: |
+      set -euo pipefail
+      APP_PATH="build/ios/iphoneos/Runner.app"
+      AUDIO_PATH="assets/audio"
+      TEMP_PATH="build/ios/notification_audio_temp"
+      test -d "$APP_PATH"
+      test -d "$AUDIO_PATH"
+      mkdir -p "$TEMP_PATH"
+      convert_notification_sound() {
+        INPUT="$1"
+        OUTPUT="$2"
+        SOURCE="$AUDIO_PATH/$INPUT"
+        TEMP_WAV="$TEMP_PATH/${OUTPUT%.caf}.wav"
+        DESTINATION="$APP_PATH/$OUTPUT"
+        if [ ! -s "$SOURCE" ]; then
+          echo "WARNING: Missing audio file: $SOURCE"
+          return 0
+        fi
+        ffmpeg -y \
+          -i "$SOURCE" \
+          -t 29 \
+          -vn \
+          -ac 1 \
+          -ar 44100 \
+          -c:a pcm_s16le \
+          "$TEMP_WAV"
+        afconvert \
+          -f caff \
+          -d LEI16 \
+          -r 44100 \
+          "$TEMP_WAV" \
+          "$DESTINATION"
+        test -s "$DESTINATION"
+        echo "Converted: $OUTPUT"
+      }
+      convert_notification_sound "adhan_mohamed_refaat1.mp3" "adhan_mohamed_refaat1.caf"
+      convert_notification_sound "adhan_mohamed_refaat2.mp3" "adhan_mohamed_refaat2.caf"
+      convert_notification_sound "adhan_Abed Albase.mp3" "adhan_Abed_Albase.caf"
+      convert_notification_sound "adhan_Ahmad Nuyne3.mp3" "adhan_Ahmad_Nuyne3.caf"
+      convert_notification_sound "adhan_Al-fajer - Malek chebae.mp3" "adhan_Al_fajer_Malek_chebae.caf"
+      convert_notification_sound "adhan_Ghazi A-Sa'adoni.mp3" "adhan_Ghazi_A_Sa_adoni.caf"
+      convert_notification_sound "adhan_Hamad Deghreri.mp3" "adhan_Hamad_Deghreri.caf"
+      convert_notification_sound "adhan_Hamdan Almalki.mp3" "adhan_Hamdan_Almalki.caf"
+      convert_notification_sound "adhan_Ibrahim Al-Arkani.mp3" "adhan_Ibrahim_Al_Arkani.caf"
+      convert_notification_sound "adhan_Majed Al-hamathani.mp3" "adhan_Majed_Al_hamathani.caf"
+      convert_notification_sound "adhan_Makkah.mp3" "adhan_Makkah.caf"
+      convert_notification_sound "adhan_Mansoor Az-Zahrani.mp3" "adhan_Mansoor_Az_Zahrani.caf"
+      convert_notification_sound "adhan_Mishary Alafasi.mp3" "adhan_Mishary_Alafasi.caf"
+      convert_notification_sound "adhan_Mohammad Almenshawy.mp3" "adhan_Mohammad_Almenshawy.caf"
+      convert_notification_sound "adhan_Nasser Alqatami.mp3" "adhan_Nasser_Alqatami.caf"
+      convert_notification_sound "adhan_Suhaib Khatba.mp3" "adhan_Suhaib_Khatba.caf"
+      convert_notification_sound "Allahmsally.mp3" "Allahmsally.caf"
+      convert_notification_sound "dua_shaarawy.mp3" "dua_shaarawy_30s.caf"
+      convert_notification_sound "Timesalla.mp3" "Timesalla.caf"
+      convert_notification_sound "Timesalla1.mp3" "Timesalla1.caf"
+      convert_notification_sound "Timesalla2.mp3" "Timesalla2.caf"
+      echo "Notification audio conversion completed."
+  - name: Verify iOS application
+    script: |
+      set -euo pipefail
+      APP_PATH="build/ios/iphoneos/Runner.app"
+      PLIST="$APP_PATH/Info.plist"
+      test -d "$APP_PATH"
+      test -f "$PLIST"
+      python3 - <<'PY'
+      import plistlib
+      path = "build/ios/iphoneos/Runner.app/Info.plist"
+      with open(path, "rb") as f:
+          data = plistlib.load(f)
+      if "audio" not in data.get("UIBackgroundModes", []):
+          raise SystemExit("ERROR: Background audio is not enabled.")
+      print("Background audio verified.")
+      print("Application:", data.get("CFBundleDisplayName"))
+      PY
+      find "$APP_PATH" -maxdepth 1 -name "*.caf" -type f -print
+  - name: Create unsigned IPA
+    script: |
+      set -euo pipefail
+      PROJECT_DIR="$CM_BUILD_DIR"
+      APP_PATH="$PROJECT_DIR/build/ios/iphoneos/Runner.app"
+      PACKAGE_DIR="$PROJECT_DIR/build/ios/ipa_package"
+      IPA_PATH="$PROJECT_DIR/build/ios/PRAYER-AZAN-unsigned.ipa"
+      APP_ZIP="$PROJECT_DIR/build/ios/PRAYER-AZAN-Runner-app.zip"
+      test -d "$APP_PATH"
+      rm -rf "$PACKAGE_DIR"
+      mkdir -p "$PACKAGE_DIR/Payload"
+      cp -R "$APP_PATH" "$PACKAGE_DIR/Payload/Runner.app"
+      cd "$PACKAGE_DIR"
+      /usr/bin/zip -qry "$IPA_PATH" Payload
+      cd "$PROJECT_DIR"
+      /usr/bin/zip -qry "$APP_ZIP" "build/ios/iphoneos/Runner.app"
+      test -s "$IPA_PATH"
+      test -s "$APP_ZIP"
+      echo "Unsigned IPA created successfully."
+artifacts:
+  - build/ios/PRAYER-AZAN-unsigned.ipa
+  - build/ios/PRAYER-AZAN-Runner-app.zip
+  - build/ios/iphoneos/Runner.app
+  - build/ios/**/*.dSYM
+publishing:
+  email:
+    recipients:
+      - mostafa_star_1988@hotmail.com
+    notify:
+      success: false
+      failure: true
 
-    scripts:
-      - name: Check Flutter and Dart versions
-        script: |
-          set -euo pipefail
-          flutter --version
-          dart --version
-          xcodebuild -version
-          pod --version
+prayer-azan-android:
+name: PRAYER AZAN Android Build
+max_build_duration: 90
+instance_type: mac_mini_m2
 
-      - name: Configure iOS project and background audio
-        script: |
-          set -euo pipefail
-
-          if [ ! -f "ios/Runner.xcodeproj/project.pbxproj" ]; then
-            flutter create --platforms=ios --org com.prayerazan --project-name islamic_app .
-          fi
-
-          PLIST="ios/Runner/Info.plist"
-          test -f "$PLIST"
-
-          python3 - <<'PY'
-          import plistlib
-
-          path = "ios/Runner/Info.plist"
-
-          with open(path, "rb") as f:
-              data = plistlib.load(f)
-
-          data["CFBundleDisplayName"] = "PRAYER AZAN"
-
-          modes = data.get("UIBackgroundModes", [])
-          if not isinstance(modes, list):
-              modes = []
-
-          if "audio" not in modes:
-              modes.append("audio")
-
-          data["UIBackgroundModes"] = modes
-          data["NSLocationWhenInUseUsageDescription"] = (
-              "يحتاج التطبيق إلى موقعك لحساب مواقيت الصلاة واتجاه القبلة."
-          )
-
-          with open(path, "wb") as f:
-              plistlib.dump(data, f)
-
-          print("Background audio configured.")
-          PY
-
-          plutil -lint "$PLIST"
-
-      - name: Get Flutter packages
-        script: |
-          set -euo pipefail
-          flutter pub get
-
-      - name: Prepare iOS project
-        script: |
-          set -euo pipefail
-
-          flutter build ios --config-only --release --no-codesign
-
-          cd ios
-          pod install
-          cd ..
-
-      - name: Build unsigned iPhone app
-        script: |
-          set -euo pipefail
-
-          flutter build ios --release --no-codesign
-
-          APP_PATH="build/ios/iphoneos/Runner.app"
-          test -d "$APP_PATH"
-
-          echo "iOS application built successfully."
-
-      - name: Install audio conversion tools
-        script: |
-          set -euo pipefail
-
-          if ! command -v ffmpeg >/dev/null 2>&1; then
-            brew install ffmpeg
-          fi
-
-          command -v ffmpeg
-          command -v afconvert
-
-      - name: Convert notification audio to CAF
-        script: |
-          set -euo pipefail
-
-          APP_PATH="build/ios/iphoneos/Runner.app"
-          AUDIO_PATH="assets/audio"
-          TEMP_PATH="build/ios/notification_audio_temp"
-
-          test -d "$APP_PATH"
-          test -d "$AUDIO_PATH"
-
-          mkdir -p "$TEMP_PATH"
-
-          convert_notification_sound() {
-            INPUT="$1"
-            OUTPUT="$2"
-
-            SOURCE="$AUDIO_PATH/$INPUT"
-            TEMP_WAV="$TEMP_PATH/${OUTPUT%.caf}.wav"
-            DESTINATION="$APP_PATH/$OUTPUT"
-
-            if [ ! -s "$SOURCE" ]; then
-              echo "WARNING: Missing audio file: $SOURCE"
-              return 0
-            fi
-
-            ffmpeg -y \
-              -i "$SOURCE" \
-              -t 29 \
-              -vn \
-              -ac 1 \
-              -ar 44100 \
-              -c:a pcm_s16le \
-              "$TEMP_WAV"
-
-            afconvert \
-              -f caff \
-              -d LEI16 \
-              -r 44100 \
-              "$TEMP_WAV" \
-              "$DESTINATION"
-
-            test -s "$DESTINATION"
-            echo "Converted: $OUTPUT"
+environment:
+  flutter: stable
+  java: 17
+scripts:
+  - name: Check Flutter and Android tools
+    script: |
+      set -euo pipefail
+      flutter --version
+      dart --version
+      java -version
+  - name: Generate and verify Android platform
+    script: |
+      set -euo pipefail
+      echo "Checking Android platform..."
+      if [ ! -d "android" ] || \
+         [ ! -f "android/gradlew" ] || \
+         { [ ! -f "android/app/build.gradle" ] && \
+           [ ! -f "android/app/build.gradle.kts" ]; }; then
+        echo "Generating missing Android files..."
+        flutter create \
+          --platforms=android \
+          --org com.prayerazan \
+          --project-name islamic_app \
+          .
+      fi
+      test -f android/gradlew
+      test -f android/settings.gradle || \
+      test -f android/settings.gradle.kts
+      test -f android/app/build.gradle || \
+      test -f android/app/build.gradle.kts
+      chmod +x android/gradlew
+      echo "Android platform verified."
+  - name: Configure Java and Kotlin JVM 17
+    script: |
+      set -euo pipefail
+      python3 - <<'PY'
+      from pathlib import Path
+      marker = "// PRAYER AZAN JVM 17 CONFIGURATION"
+      groovy = Path("android/build.gradle")
+      kotlin = Path("android/build.gradle.kts")
+      groovy_config = """
+      // PRAYER AZAN JVM 17 CONFIGURATION
+      subprojects {
+          tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
           }
-
-          convert_notification_sound "adhan_mohamed_refaat1.mp3" "adhan_mohamed_refaat1.caf"
-          convert_notification_sound "adhan_mohamed_refaat2.mp3" "adhan_mohamed_refaat2.caf"
-          convert_notification_sound "adhan_Abed Albase.mp3" "adhan_Abed_Albase.caf"
-          convert_notification_sound "adhan_Ahmad Nuyne3.mp3" "adhan_Ahmad_Nuyne3.caf"
-          convert_notification_sound "adhan_Al-fajer - Malek chebae.mp3" "adhan_Al_fajer_Malek_chebae.caf"
-          convert_notification_sound "adhan_Ghazi A-Sa'adoni.mp3" "adhan_Ghazi_A_Sa_adoni.caf"
-          convert_notification_sound "adhan_Hamad Deghreri.mp3" "adhan_Hamad_Deghreri.caf"
-          convert_notification_sound "adhan_Hamdan Almalki.mp3" "adhan_Hamdan_Almalki.caf"
-          convert_notification_sound "adhan_Ibrahim Al-Arkani.mp3" "adhan_Ibrahim_Al_Arkani.caf"
-          convert_notification_sound "adhan_Majed Al-hamathani.mp3" "adhan_Majed_Al_hamathani.caf"
-          convert_notification_sound "adhan_Makkah.mp3" "adhan_Makkah.caf"
-          convert_notification_sound "adhan_Mansoor Az-Zahrani.mp3" "adhan_Mansoor_Az_Zahrani.caf"
-          convert_notification_sound "adhan_Mishary Alafasi.mp3" "adhan_Mishary_Alafasi.caf"
-          convert_notification_sound "adhan_Mohammad Almenshawy.mp3" "adhan_Mohammad_Almenshawy.caf"
-          convert_notification_sound "adhan_Nasser Alqatami.mp3" "adhan_Nasser_Alqatami.caf"
-          convert_notification_sound "adhan_Suhaib Khatba.mp3" "adhan_Suhaib_Khatba.caf"
-          convert_notification_sound "Allahmsally.mp3" "Allahmsally.caf"
-          convert_notification_sound "dua_shaarawy.mp3" "dua_shaarawy_30s.caf"
-          convert_notification_sound "Timesalla.mp3" "Timesalla.caf"
-          convert_notification_sound "Timesalla1.mp3" "Timesalla1.caf"
-          convert_notification_sound "Timesalla2.mp3" "Timesalla2.caf"
-
-          echo "Notification audio conversion completed."
-
-      - name: Verify iOS application
-        script: |
-          set -euo pipefail
-
-          APP_PATH="build/ios/iphoneos/Runner.app"
-          PLIST="$APP_PATH/Info.plist"
-
-          test -d "$APP_PATH"
-          test -f "$PLIST"
-
-          python3 - <<'PY'
-          import plistlib
-
-          path = "build/ios/iphoneos/Runner.app/Info.plist"
-
-          with open(path, "rb") as f:
-              data = plistlib.load(f)
-
-          if "audio" not in data.get("UIBackgroundModes", []):
-              raise SystemExit("ERROR: Background audio is not enabled.")
-
-          print("Background audio verified.")
-          print("Application:", data.get("CFBundleDisplayName"))
-          PY
-
-          find "$APP_PATH" -maxdepth 1 -name "*.caf" -type f -print
-
-      - name: Create unsigned IPA
-        script: |
-          set -euo pipefail
-
-          PROJECT_DIR="$CM_BUILD_DIR"
-          APP_PATH="$PROJECT_DIR/build/ios/iphoneos/Runner.app"
-          PACKAGE_DIR="$PROJECT_DIR/build/ios/ipa_package"
-          IPA_PATH="$PROJECT_DIR/build/ios/PRAYER-AZAN-unsigned.ipa"
-          APP_ZIP="$PROJECT_DIR/build/ios/PRAYER-AZAN-Runner-app.zip"
-
-          test -d "$APP_PATH"
-
-          rm -rf "$PACKAGE_DIR"
-          mkdir -p "$PACKAGE_DIR/Payload"
-
-          cp -R "$APP_PATH" "$PACKAGE_DIR/Payload/Runner.app"
-
-          cd "$PACKAGE_DIR"
-          /usr/bin/zip -qry "$IPA_PATH" Payload
-
-          cd "$PROJECT_DIR"
-          /usr/bin/zip -qry "$APP_ZIP" "build/ios/iphoneos/Runner.app"
-
-          test -s "$IPA_PATH"
-          test -s "$APP_ZIP"
-
-          echo "Unsigned IPA created successfully."
-
-    artifacts:
-      - build/ios/PRAYER-AZAN-unsigned.ipa
-      - build/ios/PRAYER-AZAN-Runner-app.zip
-      - build/ios/iphoneos/Runner.app
-      - build/ios/**/*.dSYM
-
-    publishing:
-      email:
-        recipients:
-          - mostafa_star_1988@hotmail.com
-        notify:
-          success: false
-          failure: true
-
-  prayer-azan-android:
-    name: PRAYER AZAN Android Build
-    max_build_duration: 90
-    instance_type: mac_mini_m2
-
-    environment:
-      flutter: stable
-
-    scripts:
-      - name: Check Flutter and Android tools
-        script: |
-          set -euo pipefail
-          flutter --version
-          dart --version
-          java -version
-
-      - name: Generate Android platform if missing
-        script: |
-          set -euo pipefail
-
-          if [ ! -f "android/app/build.gradle" ] && [ ! -f "android/app/build.gradle.kts" ]; then
-            flutter create --platforms=android --org com.prayerazan --project-name islamic_app .
-          fi
-
-          test -f "android/gradlew"
-          test -f "android/app/build.gradle" || test -f "android/app/build.gradle.kts"
-
-      - name: Get Flutter packages
-        script: |
-          set -euo pipefail
-          flutter pub get
-
-      - name: Build Android release APK
-        script: |
-          set -euo pipefail
-          flutter build apk --release
-
-      - name: Build Android release App Bundle
-        script: |
-          set -euo pipefail
-          flutter build appbundle --release
-
-    artifacts:
-      - build/app/outputs/flutter-apk/*.apk
-      - build/app/outputs/bundle/release/*.aab
+          tasks.withType(JavaCompile).configureEach {
+              sourceCompatibility = "17"
+              targetCompatibility = "17"
+          }
+      }
+      """
+      kotlin_config = """
+      // PRAYER AZAN JVM 17 CONFIGURATION
+      subprojects {
+          tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+              kotlinOptions.jvmTarget = "17"
+          }
+          tasks.withType<JavaCompile>().configureEach {
+              sourceCompatibility = "17"
+              targetCompatibility = "17"
+          }
+      }
+      """
+      if groovy.exists():
+          path = groovy
+          config = groovy_config
+      elif kotlin.exists():
+          path = kotlin
+          config = kotlin_config
+      else:
+          raise SystemExit("ERROR: Android root Gradle file is missing.")
+      content = path.read_text()
+      if marker not in content:
+          path.write_text(content.rstrip() + "\n\n" + config)
+      print("Java and Kotlin JVM 17 configuration applied.")
+      print("Updated:", path)
+      PY
+  - name: Get Flutter packages
+    script: |
+      set -euo pipefail
+      flutter pub get
+  - name: Verify Android Gradle configuration
+    script: |
+      set -euo pipefail
+      echo "Checking Gradle wrapper..."
+      cd android
+      ./gradlew --version
+      cd ..
+      echo "Checking JVM configuration..."
+      if [ -f android/app/build.gradle.kts ]; then
+        grep -n "VERSION_17\|jvmTarget" android/app/build.gradle.kts || true
+      elif [ -f android/app/build.gradle ]; then
+        grep -n "VERSION_17\|jvmTarget" android/app/build.gradle || true
+      fi
+      echo "Gradle verification completed."
+  - name: Build Android release APK
+    script: |
+      set -euo pipefail
+      flutter build apk --release
+      test -s build/app/outputs/flutter-apk/app-release.apk
+      echo "Android APK built successfully."
+  - name: Build Android release App Bundle
+    script: |
+      set -euo pipefail
+      flutter build appbundle --release
+      test -s build/app/outputs/bundle/release/app-release.aab
+      echo "Android App Bundle built successfully."
+artifacts:
+  - build/app/outputs/flutter-apk/*.apk
+  - build/app/outputs/bundle/release/*.aab
