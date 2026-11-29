@@ -393,7 +393,7 @@ class NotificationService {
     String? iosSound;
 
     if (postAdhanDua) {
-      channelId = 'post_adhan_dua_30s_v3';
+      channelId = 'post_adhan_dua_silent_v4';
       channelName = 'دعاء الشيخ الشعراوي';
       channelDescription = 'دعاء بعد الأذان';
 
@@ -507,7 +507,8 @@ class NotificationService {
       'دعاء الشيخ الشعراوي',
       'اللهم تقبل صلاتنا ودعاءنا',
       duaTime,
-      _notificationDetails(postAdhanDua: true),
+      // الإشعار تذكيري صامت؛ الدعاء الصوتي يُشغّل من قائمة التشغيل بعد اكتمال الأذان.
+      _notificationDetails(postAdhanDua: true, playSound: false),
       androidScheduleMode:
           AndroidScheduleMode.inexactAllowWhileIdle,
       uiLocalNotificationDateInterpretation:
