@@ -197,8 +197,7 @@ scripts:
     script: |
       set -euo pipefail
       echo "Checking Android platform..."
-      if [ ! -d "android" ] || \
-         [ ! -f "android/gradlew" ] || \
+      if [ ! -f "android/gradlew" ] || \
          { [ ! -f "android/app/build.gradle" ] && \
            [ ! -f "android/app/build.gradle.kts" ]; }; then
         echo "Generating missing Android files..."
@@ -270,16 +269,9 @@ scripts:
   - name: Verify Android Gradle configuration
     script: |
       set -euo pipefail
-      echo "Checking Gradle wrapper..."
       cd android
       ./gradlew --version
       cd ..
-      echo "Checking JVM configuration..."
-      if [ -f android/app/build.gradle.kts ]; then
-        grep -n "VERSION_17\|jvmTarget" android/app/build.gradle.kts || true
-      elif [ -f android/app/build.gradle ]; then
-        grep -n "VERSION_17\|jvmTarget" android/app/build.gradle || true
-      fi
       echo "Gradle verification completed."
   - name: Build Android release APK
     script: |
