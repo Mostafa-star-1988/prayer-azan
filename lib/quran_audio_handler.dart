@@ -1,4 +1,4 @@
-
+```dart
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
@@ -189,6 +189,9 @@ class QuranAudioHandler extends BaseAudioHandler
       mediaItem.add(null);
       queue.add(const <MediaItem>[]);
 
+      // إيقاف التكرار لضمان الانتقال الطبيعي بين الأذان والدعاء.
+      await _player.setLoopMode(LoopMode.off);
+
       await _player.setAudioSources(
         sources,
         initialIndex: initialIndex,
@@ -299,7 +302,7 @@ class QuranAudioHandler extends BaseAudioHandler
   }
 
   // --------------------------------------------------
-  // تشغيل الأذان والدعاء والإقامة
+  // تشغيل الأذان ثم الدعاء ثم الإقامة
   // --------------------------------------------------
 
   Future<void> playPrayerAudio({
@@ -323,10 +326,25 @@ class QuranAudioHandler extends BaseAudioHandler
       );
     }
 
-    // تجهيز قائمة الأذان والدعاء.
+    final normalizedAdhan =
+        _normalizeAssetPath(adhanAssetPath);
+
+    final normalizedDua =
+        duaAssetPath == null ||
+                duaAssetPath.trim().isEmpty
+            ? null
+            : _normalizeAssetPath(duaAssetPath);
+
+    final normalizedIqama =
+        iqamaAssetPath == null ||
+                iqamaAssetPath.trim().isEmpty
+            ? null
+            : _normalizeAssetPath(iqamaAssetPath);
+
+    // القائمة مرتبة: الأذان أولًا.
     final items = <MediaItem>[
       MediaItem(
-        id: 'asset:${_normalizeAssetPath(adhanAssetPath)}',
+        id: 'asset:$normalizedAdhan',
         title: 'الأذان',
         artist: 'PRAYER AZAN',
         album: 'أوقات الصلاة',
@@ -336,14 +354,14 @@ class QuranAudioHandler extends BaseAudioHandler
       ),
     ];
 
-    if (duaAssetPath != null &&
-        duaAssetPath.trim().isNotEmpty) {
+    // الدعاء عنصر مستقل يأتي بعد انتهاء الأذان.
+    if (normalizedDua != null) {
       items.add(
         MediaItem(
-          id: 'asset:${_normalizeAssetPath(duaAssetPath)}',
+          id: 'asset:$normalizedDua',
           title: 'دعاء الشيخ الشعراوي',
-          artist: 'PRAYER AZAN',
-          album: 'بعد الأذان',
+          artist: 'الشيخ محمد متولي الشعراوي',
+          album: 'الدعاء بعد الأذان',
           extras: const {
             'audio_type': 'dua',
           },
@@ -351,24 +369,22 @@ class QuranAudioHandler extends BaseAudioHandler
       );
     }
 
-    // تحميل الأذان والدعاء.
+    // تحميل القائمة بالترتيب وتشغيلها.
+    // لا نستخدم مؤقتًا لتحديد موعد الدعاء.
+    // المشغل ينتقل للدعاء بعد اكتمال ملف الأذان.
     await loadPlaylist(
       items: items,
       initialIndex: 0,
       autoPlay: autoPlay,
     );
 
-    // تسجيل الإقامة بعد تحميل القائمة.
-    // نتحقق من انتهاء الصوت أيضاً حتى لا نفقد
-    // الجدولة إذا انتهى الصوت بسرعة.
-    if (iqamaAssetPath != null &&
-        iqamaAssetPath.trim().isNotEmpty) {
-      _pendingIqamaAssetPath =
-          _normalizeAssetPath(iqamaAssetPath);
-
+    // تجهيز الإقامة بعد تحميل قائمة الأذان والدعاء.
+    if (normalizedIqama != null) {
+      _pendingIqamaAssetPath = normalizedIqama;
       _pendingIqamaDelay = iqamaDelay;
       _iqamaScheduled = false;
 
+      // في حالة انتهاء القائمة قبل تسجيل الإقامة.
       if (_player.processingState ==
           ProcessingState.completed) {
         _scheduleIqamaAfterAdhan();
@@ -428,7 +444,8 @@ class QuranAudioHandler extends BaseAudioHandler
     final currentItem = mediaItem.value;
     final audioType = currentItem?.extras?['audio_type'];
 
-    // الإقامة لا تُجدول إلا عند انتهاء الأذان أو الدعاء.
+    // لا تبدأ الإقامة عند الانتقال من الأذان إلى الدعاء.
+    // تبدأ فقط بعد اكتمال آخر عنصر في القائمة.
     if (state.processingState == ProcessingState.completed &&
         (audioType == 'adhan' || audioType == 'dua')) {
       _scheduleIqamaAfterAdhan();
@@ -614,7 +631,7 @@ class QuranAudioHandler extends BaseAudioHandler
 
     _cancelPendingIqama();
 
-    // إبطال أي تحميل أو تشغيل سابق قبل تنفيذ الإيقاف داخل الطابور نفسه.
+    // إبطال أي تحميل أو تشغيل سابق.
     final generation = ++_playbackGeneration;
 
     return _serialize(() async {
@@ -666,10 +683,11 @@ class QuranAudioHandler extends BaseAudioHandler
 
   @override
   Future<void> onTaskRemoved() async {
-    // لا توقف التلاوة إذا أغلق المستخدم واجهة التطبيق بينما الصوت يعمل؛
-    // اترك خدمة الصوت الخلفية تكمل التشغيل.
+    // لا توقف التلاوة إذا أغلق المستخدم واجهة التطبيق
+    // بينما الصوت يعمل؛ اترك خدمة الصوت الخلفية تكمل التشغيل.
     if (!_player.playing) {
       await stop();
     }
   }
 }
+```
