@@ -14,26 +14,33 @@ workflows:
       - name: Check project
         script: |
           set -e
+          echo "Checking PRAYER AZAN..."
           flutter --version
           dart --version
           test -f pubspec.yaml
           test -d lib
+          echo "Project check completed"
 
       - name: Get Flutter packages
         script: |
           set -e
           flutter pub get
 
-      - name: Prepare iOS dependencies
+      - name: Prepare iOS project
         script: |
           set -e
-          if [ ! -d ios ]; then
-            flutter create --platforms=ios \
+
+          if [ ! -f ios/Runner.xcodeproj/project.pbxproj ]; then
+            echo "Generating iOS project..."
+            flutter create \
+              --platforms=ios \
               --org com.prayerazan \
               --project-name islamic_app .
           fi
+
           cd ios
           pod install --repo-update
+          cd ..
 
       - name: Build unsigned iOS application
         script: |
@@ -43,17 +50,25 @@ workflows:
       - name: Package unsigned IPA
         script: |
           set -e
+
           APP_PATH="build/ios/iphoneos/Runner.app"
           IPA_DIR="build/ios/ipa"
 
-          test -d "$APP_PATH"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "ERROR: Runner.app was not generated"
+            exit 1
+          fi
+
           rm -rf "$IPA_DIR"
           mkdir -p "$IPA_DIR/Payload"
+
           cp -R "$APP_PATH" "$IPA_DIR/Payload/Runner.app"
 
           cd "$IPA_DIR"
           /usr/bin/zip -qry PRAYER-AZAN-iOS.ipa Payload
+
           test -f PRAYER-AZAN-iOS.ipa
+          echo "IPA package created successfully"
 
     artifacts:
       - build/ios/ipa/*.ipa
@@ -70,69 +85,53 @@ workflows:
       java: 17
 
     scripts:
-      - name: Check Android project
+      - name: Check and generate Android project
         script: |
           set -e
 
-          test -f pubspec.yaml
+          echo "Checking Android project..."
+
+          if [ ! -f pubspec.yaml ]; then
+            echo "ERROR: pubspec.yaml not found"
+            exit 1
+          fi
 
           if [ ! -f android/gradlew ]; then
-            echo "Android project is missing"
+            echo "Android Gradle wrapper is missing."
+            echo "Generating Android platform..."
+
+            flutter create \
+              --platforms=android \
+              --org com.prayerazan \
+              --project-name islamic_app .
+          fi
+
+          if [ ! -f android/gradlew ]; then
+            echo "ERROR: Android Gradle wrapper generation failed"
             exit 1
           fi
 
           chmod +x android/gradlew
+
+          echo "Android project is ready"
 
       - name: Get Flutter packages
         script: |
           set -e
           flutter pub get
 
-      - name: Force Java and Kotlin JVM 17
+      - name: Configure Java and Kotlin JVM 17
         script: |
           set -e
 
-          cat > /tmp/prayer_azan_jvm17.gradle <<'GRADLE'
-          allprojects {
-              afterEvaluate {
-                  tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
-                      kotlinOptions {
-                          jvmTarget = "17"
-                      }
-                  }
+          echo "Configuring Java and Kotlin targets..."
 
-                  tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {
-                      sourceCompatibility = "17"
-                      targetCompatibility = "17"
-                  }
-              }
-          }
-          GRADLE
+          if [ -f android/build.gradle ]; then
 
-          if [ -f android/gradle.properties ]; then
-            if ! grep -q "prayer_azan_jvm17" android/gradle.properties; then
-              echo "org.gradle.jvmargs=-Xmx4G -Dfile.encoding=UTF-8" >> android/gradle.properties
-              echo "prayer_azan_jvm17=true" >> android/gradle.properties
-            fi
-          else
-            touch android/gradle.properties
-            echo "prayer_azan_jvm17=true" >> android/gradle.properties
-          fi
+            GRADLE_FILE="android/build.gradle"
 
-          echo "JVM configuration prepared"
-
-      - name: Configure Gradle JVM targets
-        script: |
-          set -e
-
-          GRADLE_FILE="android/build.gradle"
-
-          if [ -f android/build.gradle.kts ]; then
-            GRADLE_FILE="android/build.gradle.kts"
-          fi
-
-          if [ "$GRADLE_FILE" = "android/build.gradle" ]; then
-            cat >> "$GRADLE_FILE" <<'GRADLE'
+            if ! grep -q "PRAYER_AZAN_JVM17" "$GRADLE_FILE"; then
+              cat >> "$GRADLE_FILE" <<'GRADLE'
 
           // PRAYER_AZAN_JVM17
           subprojects {
@@ -148,8 +147,14 @@ workflows:
               }
           }
           GRADLE
-          else
-            cat >> "$GRADLE_FILE" <<'GRADLE'
+            fi
+
+          elif [ -f android/build.gradle.kts ]; then
+
+            GRADLE_FILE="android/build.gradle.kts"
+
+            if ! grep -q "PRAYER_AZAN_JVM17" "$GRADLE_FILE"; then
+              cat >> "$GRADLE_FILE" <<'GRADLE'
 
           // PRAYER_AZAN_JVM17
           subprojects {
@@ -165,32 +170,61 @@ workflows:
               }
           }
           GRADLE
+            fi
+
+          else
+            echo "ERROR: Android root Gradle file not found"
+            exit 1
           fi
 
-      - name: Check Java and Gradle
+          echo "JVM 17 configuration completed"
+
+      - name: Verify Android Gradle
         script: |
           set -e
+
           java -version
+
           cd android
           ./gradlew --version
+          cd ..
 
       - name: Clean Android build
         script: |
           set -e
+
           flutter clean
           flutter pub get
 
       - name: Build Android APK
         script: |
           set -e
+
           flutter build apk --release
-          test -f build/app/outputs/flutter-apk/app-release.apk
+
+          APK_PATH="build/app/outputs/flutter-apk/app-release.apk"
+
+          if [ ! -f "$APK_PATH" ]; then
+            echo "ERROR: APK was not generated"
+            exit 1
+          fi
+
+          echo "APK generated successfully"
 
       - name: Build Android App Bundle
         script: |
           set -e
+
           flutter build appbundle --release
-          test -f build/app/outputs/bundle/release/app-release.aab
+
+          AAB_PATH="build/app/outputs/bundle/release/app-release.aab"
+
+          if [ ! -f "$AAB_PATH" ]; then
+            echo "ERROR: AAB was not generated"
+            exit 1
+          fi
+
+          echo "AAB generated successfully"
 
     artifacts:
       - build/app/outputs/flutter-apk/*.apk
