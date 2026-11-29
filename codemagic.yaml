@@ -215,9 +215,10 @@ workflows:
       - build/ios/iphoneos/Runner.app
       - build/ios/**/*.dSYM
 
-    publishing:
+        publishing:
       email:
-        recipients: []
+        recipients:
+          - mostafa_star_1988@hotmail.com
         notify:
           success: false
           failure: true
