@@ -1,4 +1,4 @@
-```dart
+
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
@@ -690,4 +690,3 @@ class QuranAudioHandler extends BaseAudioHandler
     }
   }
 }
-```
