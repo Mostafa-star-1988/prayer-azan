@@ -1,157 +1,130 @@
+
 workflows:
-prayer-azan-ios:
-name: PRAYER AZAN - iOS
-max_build_duration: 120
-instance_type: mac_mini_m2
+  prayer-azan-ios:
+    name: PRAYER AZAN - iOS
+    max_build_duration: 120
+    instance_type: mac_mini_m2
 
-environment:
-  flutter: stable
-  xcode: latest
-  cocoapods: default
-scripts:
-  - name: Check project
-    script: |
-      echo "Checking PRAYER AZAN project..."
-      flutter --version
-      dart --version
-      if [ ! -f "pubspec.yaml" ]; then
-        echo "ERROR: pubspec.yaml not found"
-        exit 1
-      fi
-      if [ ! -d "ios/Runner.xcodeproj" ]; then
-        echo "ERROR: iOS project not found"
-        exit 1
-      fi
-  - name: Get Flutter packages
-    script: |
-      flutter pub get
-  - name: Install iOS dependencies
-    script: |
-      cd ios
-      pod install
-      cd ..
-  - name: Build unsigned iOS application
-    script: |
-      flutter build ios --release --no-codesign
-  - name: Package unsigned IPA
-    script: |
-      set -e
-      APP_PATH="build/ios/iphoneos/Runner.app"
-      if [ ! -d "$APP_PATH" ]; then
-        echo "ERROR: Runner.app was not generated"
-        exit 1
-      fi
-      mkdir -p build/ios/ipa/Payload
-      rm -rf build/ios/ipa/Payload/Runner.app
-      cp -R "$APP_PATH" build/ios/ipa/Payload/Runner.app
-      cd build/ios/ipa
-      zip -r PRAYER-AZAN-iOS.ipa Payload
-      echo "Unsigned IPA created successfully"
-artifacts:
-  - build/ios/ipa/*.ipa
-  - build/ios/iphoneos/*.app
-  - /tmp/xcodebuild_logs/*.log
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
 
-prayer-azan-android:
-name: PRAYER AZAN - Android
-max_build_duration: 120
-instance_type: mac_mini_m2
+    scripts:
+      - name: Check project
+        script: |
+          set -e
+          echo "Checking PRAYER AZAN..."
+          flutter --version
+          dart --version
+          test -f pubspec.yaml
+          test -d lib
+          echo "Project check completed"
 
-environment:
-  flutter: stable
-  java: 17
-scripts:
-  - name: Check and prepare Android project
-    script: |
-      set -e
-      echo "Checking Android project..."
-      if [ ! -f "pubspec.yaml" ]; then
-        echo "ERROR: pubspec.yaml not found"
-        exit 1
-      fi
-      if [ ! -f "android/gradlew" ]; then
-        echo "Generating a clean Android platform..."
-        rm -rf android
-        flutter create \
-          --platforms=android \
-          --org com.prayerazan \
-          --project-name islamic_app \
-          .
-      fi
-      if [ ! -f "android/gradlew" ]; then
-        echo "ERROR: Gradle wrapper was not generated"
-        exit 1
-      fi
-      chmod +x android/gradlew
-      if [ ! -f "android/build.gradle" ] && [ ! -f "android/build.gradle.kts" ]; then
-        echo "ERROR: Android root Gradle file not found"
-        exit 1
-      fi
-  - name: Configure Java and Kotlin JVM 17
-    script: |
-      set -e
-      if [ -f "android/build.gradle" ]; then
-        GRADLE_FILE="android/build.gradle"
-        if ! grep -q "PRAYER_AZAN_JVM_17" "$GRADLE_FILE"; then
-          cat >> "$GRADLE_FILE" <<'GRADLE'
-      // PRAYER_AZAN_JVM_17
-      subprojects {
-          tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
-              kotlinOptions {
-                  jvmTarget = "17"
-              }
-          }
-          tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {
-              sourceCompatibility = "17"
-              targetCompatibility = "17"
-          }
-      }
-      GRADLE
-        fi
-      elif [ -f "android/build.gradle.kts" ]; then
-        GRADLE_FILE="android/build.gradle.kts"
-        if ! grep -q "PRAYER_AZAN_JVM_17" "$GRADLE_FILE"; then
-          cat >> "$GRADLE_FILE" <<'GRADLE'
-      // PRAYER_AZAN_JVM_17
-      subprojects {
-          tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-              kotlinOptions {
-                  jvmTarget = "17"
-              }
-          }
-          tasks.withType<org.gradle.api.tasks.compile.JavaCompile>().configureEach {
-              sourceCompatibility = "17"
-              targetCompatibility = "17"
-          }
-      }
-      GRADLE
-        fi
-      fi
-      echo "Java and Kotlin targets configured"
-  - name: Get Flutter packages
-    script: |
-      flutter pub get
-  - name: Verify Android Gradle
-    script: |
-      cd android
-      ./gradlew --version
-      cd ..
-  - name: Build Android APK
-    script: |
-      flutter build apk --release
-      if [ ! -f "build/app/outputs/flutter-apk/app-release.apk" ]; then
-        echo "ERROR: APK was not generated"
-        exit 1
-      fi
-  - name: Build Android App Bundle
-    script: |
-      flutter build appbundle --release
-      if [ ! -f "build/app/outputs/bundle/release/app-release.aab" ]; then
-        echo "ERROR: AAB was not generated"
-        exit 1
-      fi
-artifacts:
-  - build/app/outputs/flutter-apk/*.apk
-  - build/app/outputs/bundle/release/*.aab
-  - build/**/outputs/**/mapping.txt
-  - android/*.log
+      - name: Get Flutter packages
+        script: |
+          set -e
+          flutter pub get
+
+      - name: Prepare iOS dependencies
+        script: |
+          set -e
+          if [ ! -d ios ]; then
+            flutter create --platforms=ios \
+              --org com.prayerazan \
+              --project-name islamic_app .
+          fi
+          cd ios
+          pod install --repo-update
+          cd ..
+
+      - name: Build unsigned iOS application
+        script: |
+          set -e
+          flutter build ios --release --no-codesign
+
+      - name: Package unsigned IPA
+        script: |
+          set -e
+
+          APP_PATH="build/ios/iphoneos/Runner.app"
+          IPA_DIR="build/ios/ipa"
+
+          if [ ! -d "$APP_PATH" ]; then
+            echo "ERROR: Runner.app not found"
+            exit 1
+          fi
+
+          rm -rf "$IPA_DIR"
+          mkdir -p "$IPA_DIR/Payload"
+
+          cp -R "$APP_PATH" "$IPA_DIR/Payload/Runner.app"
+
+          cd "$IPA_DIR"
+          /usr/bin/zip -qry PRAYER-AZAN-iOS.ipa Payload
+
+          test -f PRAYER-AZAN-iOS.ipa
+          echo "Unsigned IPA created successfully"
+
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - build/ios/iphoneos/*.app
+      - /tmp/xcodebuild_logs/*.log
+
+  prayer-azan-android:
+    name: PRAYER AZAN - Android
+    max_build_duration: 120
+    instance_type: mac_mini_m2
+
+    environment:
+      flutter: stable
+      java: 17
+
+    scripts:
+      - name: Check Android project
+        script: |
+          set -e
+
+          if [ ! -f pubspec.yaml ]; then
+            echo "ERROR: pubspec.yaml not found"
+            exit 1
+          fi
+
+          if [ ! -f android/gradlew ]; then
+            rm -rf android
+            flutter create \
+              --platforms=android \
+              --org com.prayerazan \
+              --project-name islamic_app .
+          fi
+
+          chmod +x android/gradlew
+
+      - name: Get Flutter packages
+        script: |
+          set -e
+          flutter pub get
+
+      - name: Check Java
+        script: |
+          java -version
+          cd android
+          ./gradlew --version
+
+      - name: Build Android APK
+        script: |
+          set -e
+          flutter build apk --release
+          test -f build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Build Android App Bundle
+        script: |
+          set -e
+          flutter build appbundle --release
+          test -f build/app/outputs/bundle/release/app-release.aab
+
+    artifacts:
+      - build/app/outputs/flutter-apk/*.apk
+      - build/app/outputs/bundle/release/*.aab
+      - build/**/outputs/**/mapping.txt
+      - android/*.log
