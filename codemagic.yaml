@@ -209,12 +209,13 @@ workflows:
 
           echo "Unsigned IPA created successfully."
 
-    artifacts:
+     artifacts:
       - build/ios/PRAYER-AZAN-unsigned.ipa
       - build/ios/PRAYER-AZAN-Runner-app.zip
       - build/ios/iphoneos/Runner.app
       - build/ios/**/*.dSYM
-        publishing:
+
+    publishing:
       email:
         recipients:
           - mostafa_star_1988@hotmail.com
