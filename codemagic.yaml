@@ -14,12 +14,10 @@ workflows:
       - name: Check project
         script: |
           set -e
-          echo "Checking PRAYER AZAN..."
           flutter --version
           dart --version
           test -f pubspec.yaml
           test -d lib
-          echo "Project check completed"
 
       - name: Get Flutter packages
         script: |
@@ -36,7 +34,6 @@ workflows:
           fi
           cd ios
           pod install --repo-update
-          cd ..
 
       - name: Build unsigned iOS application
         script: |
@@ -46,25 +43,17 @@ workflows:
       - name: Package unsigned IPA
         script: |
           set -e
-
           APP_PATH="build/ios/iphoneos/Runner.app"
           IPA_DIR="build/ios/ipa"
 
-          if [ ! -d "$APP_PATH" ]; then
-            echo "ERROR: Runner.app not found"
-            exit 1
-          fi
-
+          test -d "$APP_PATH"
           rm -rf "$IPA_DIR"
           mkdir -p "$IPA_DIR/Payload"
-
           cp -R "$APP_PATH" "$IPA_DIR/Payload/Runner.app"
 
           cd "$IPA_DIR"
           /usr/bin/zip -qry PRAYER-AZAN-iOS.ipa Payload
-
           test -f PRAYER-AZAN-iOS.ipa
-          echo "Unsigned IPA created successfully"
 
     artifacts:
       - build/ios/ipa/*.ipa
@@ -85,37 +74,26 @@ workflows:
         script: |
           set -e
 
-          if [ ! -f pubspec.yaml ]; then
-            echo "ERROR: pubspec.yaml not found"
-            exit 1
-          fi
+          test -f pubspec.yaml
 
           if [ ! -f android/gradlew ]; then
-            rm -rf android
-            flutter create \
-              --platforms=android \
-              --org com.prayerazan \
-              --project-name islamic_app .
+            echo "Android project is missing"
+            exit 1
           fi
 
           chmod +x android/gradlew
 
       - name: Get Flutter packages
-      
+        script: |
+          set -e
+          flutter pub get
+
       - name: Force Java and Kotlin JVM 17
         script: |
           set -e
 
-          echo "Configuring all Android modules to JVM 17..."
-
-          if [ -f android/build.gradle ]; then
-            GRADLE_FILE="android/build.gradle"
-
-            if ! grep -q "PRAYER_AZAN_FORCE_JVM17" "$GRADLE_FILE"; then
-              cat >> "$GRADLE_FILE" <<'GRADLE'
-
-          // PRAYER_AZAN_FORCE_JVM17
-          subprojects {
+          cat > /tmp/prayer_azan_jvm17.gradle <<'GRADLE'
+          allprojects {
               afterEvaluate {
                   tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
                       kotlinOptions {
@@ -124,53 +102,83 @@ workflows:
                   }
 
                   tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {
-                      sourceCompatibility = JavaVersion.VERSION_17
-                      targetCompatibility = JavaVersion.VERSION_17
-                  }
-              }
-          }
-          GRADLE
-            fi
-
-          elif [ -f android/build.gradle.kts ]; then
-            GRADLE_FILE="android/build.gradle.kts"
-
-            if ! grep -q "PRAYER_AZAN_FORCE_JVM17" "$GRADLE_FILE"; then
-              cat >> "$GRADLE_FILE" <<'GRADLE'
-
-          // PRAYER_AZAN_FORCE_JVM17
-          subprojects {
-              afterEvaluate {
-                  tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-                      kotlinOptions {
-                          jvmTarget = "17"
-                      }
-                  }
-
-                  tasks.withType<org.gradle.api.tasks.compile.JavaCompile>().configureEach {
                       sourceCompatibility = "17"
                       targetCompatibility = "17"
                   }
               }
           }
           GRADLE
+
+          if [ -f android/gradle.properties ]; then
+            if ! grep -q "prayer_azan_jvm17" android/gradle.properties; then
+              echo "org.gradle.jvmargs=-Xmx4G -Dfile.encoding=UTF-8" >> android/gradle.properties
+              echo "prayer_azan_jvm17=true" >> android/gradle.properties
             fi
           else
-            echo "ERROR: Android Gradle configuration not found"
-            exit 1
+            touch android/gradle.properties
+            echo "prayer_azan_jvm17=true" >> android/gradle.properties
           fi
 
-          echo "JVM 17 configuration completed"
+          echo "JVM configuration prepared"
 
+      - name: Configure Gradle JVM targets
         script: |
           set -e
-          flutter pub get
 
-      - name: Check Java
+          GRADLE_FILE="android/build.gradle"
+
+          if [ -f android/build.gradle.kts ]; then
+            GRADLE_FILE="android/build.gradle.kts"
+          fi
+
+          if [ "$GRADLE_FILE" = "android/build.gradle" ]; then
+            cat >> "$GRADLE_FILE" <<'GRADLE'
+
+          // PRAYER_AZAN_JVM17
+          subprojects {
+              tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+                  kotlinOptions {
+                      jvmTarget = "17"
+                  }
+              }
+
+              tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {
+                  sourceCompatibility = "17"
+                  targetCompatibility = "17"
+              }
+          }
+          GRADLE
+          else
+            cat >> "$GRADLE_FILE" <<'GRADLE'
+
+          // PRAYER_AZAN_JVM17
+          subprojects {
+              tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+                  kotlinOptions {
+                      jvmTarget = "17"
+                  }
+              }
+
+              tasks.withType<org.gradle.api.tasks.compile.JavaCompile>().configureEach {
+                  sourceCompatibility = "17"
+                  targetCompatibility = "17"
+              }
+          }
+          GRADLE
+          fi
+
+      - name: Check Java and Gradle
         script: |
+          set -e
           java -version
           cd android
           ./gradlew --version
+
+      - name: Clean Android build
+        script: |
+          set -e
+          flutter clean
+          flutter pub get
 
       - name: Build Android APK
         script: |
