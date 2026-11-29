@@ -1,4 +1,4 @@
-```yaml
+
 workflows:
   prayer-azan-ios:
     name: PRAYER AZAN iOS Build
