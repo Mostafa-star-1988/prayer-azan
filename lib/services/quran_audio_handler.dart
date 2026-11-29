@@ -221,6 +221,38 @@ class QuranAudioHandler extends BaseAudioHandler
   }
 
   // --------------------------------------------------
+  // تشغيل رابط تلاوة آية من شاشة المصحف
+  // --------------------------------------------------
+
+  Future<void> playFromUri(
+    Uri uri, {
+    String title = 'القرآن الكريم',
+  }) async {
+    _checkDisposed();
+
+    if ((uri.scheme != 'https' && uri.scheme != 'http') ||
+        uri.host.isEmpty) {
+      throw ArgumentError('رابط التلاوة غير صالح: $uri');
+    }
+
+    final item = MediaItem(
+      id: uri.toString(),
+      title: title,
+      artist: 'PRAYER AZAN',
+      album: 'تلاوة القرآن الكريم',
+      extras: const {
+        'audio_type': 'quran',
+      },
+    );
+
+    await loadPlaylist(
+      items: [item],
+      initialIndex: 0,
+      autoPlay: true,
+    );
+  }
+
+  // --------------------------------------------------
   // إنشاء مصدر الصوت
   // --------------------------------------------------
 
