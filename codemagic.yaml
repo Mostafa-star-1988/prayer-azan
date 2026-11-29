@@ -20,7 +20,7 @@ workflows:
           xcodebuild -version
           pod --version
 
-      # 2. Create iOS project if it does not exist
+      # 2. Create and configure iOS project
       - name: Configure iOS project and background audio
         script: |
           set -euo pipefail
@@ -62,7 +62,7 @@ workflows:
           with open(path, "wb") as f:
               plistlib.dump(data, f)
 
-          print("iOS background audio configured.")
+          print("Background audio configured successfully.")
           PY
 
           plutil -lint "$PLIST"
@@ -73,7 +73,21 @@ workflows:
           set -euo pipefail
           flutter pub get
 
-      # 4. Build unsigned iOS application
+      # 4. Prepare iOS dependencies
+      - name: Prepare iOS project
+        script: |
+          set -euo pipefail
+
+          flutter build ios \
+            --config-only \
+            --release \
+            --no-codesign
+
+          cd ios
+          pod install
+          cd ..
+
+      # 5. Build unsigned iOS application
       - name: Build unsigned iPhone app
         script: |
           set -euo pipefail
@@ -91,7 +105,7 @@ workflows:
 
           echo "iOS application built successfully."
 
-      # 5. Install audio conversion tools
+      # 6. Install audio conversion tools
       - name: Install audio conversion tools
         script: |
           set -euo pipefail
@@ -100,12 +114,12 @@ workflows:
             brew install ffmpeg
           fi
 
-          command -v afconvert >/dev/null 2>&1
           command -v ffmpeg >/dev/null 2>&1
+          command -v afconvert >/dev/null 2>&1
 
-          echo "Audio conversion tools are ready."
+          echo "Audio tools are ready."
 
-      # 6. Convert notification sounds to iOS CAF format
+      # 7. Convert notification sounds
       - name: Convert notification audio to CAF
         script: |
           set -euo pipefail
@@ -128,7 +142,7 @@ workflows:
             DESTINATION="$APP_PATH/$OUTPUT"
 
             if [ ! -s "$SOURCE" ]; then
-              echo "WARNING: Audio file not found, skipping: $SOURCE"
+              echo "WARNING: Missing audio file: $SOURCE"
               return 0
             fi
 
@@ -155,7 +169,7 @@ workflows:
               exit 1
             fi
 
-            echo "Converted successfully: $OUTPUT"
+            echo "Converted: $OUTPUT"
           }
 
           convert_notification_sound "adhan_mohamed_refaat1.mp3" "adhan_mohamed_refaat1.caf"
@@ -182,9 +196,9 @@ workflows:
           convert_notification_sound "Timesalla1.mp3" "Timesalla1.caf"
           convert_notification_sound "Timesalla2.mp3" "Timesalla2.caf"
 
-          echo "Notification audio conversion finished."
+          echo "Notification audio conversion completed."
 
-      # 7. Verify app and background audio settings
+      # 8. Verify application and background audio
       - name: Verify iOS application
         script: |
           set -euo pipefail
@@ -206,27 +220,29 @@ workflows:
           modes = data.get("UIBackgroundModes", [])
 
           if "audio" not in modes:
-              raise SystemExit("ERROR: Background audio is not enabled.")
+              raise SystemExit(
+                  "ERROR: Background audio is not enabled."
+              )
 
           print("Background audio capability verified.")
-          print("App name:", data.get("CFBundleDisplayName"))
+          print("Application:", data.get("CFBundleDisplayName"))
           PY
 
-          echo "Checking converted notification sounds..."
-
+          echo "Converted notification sounds:"
           find "$APP_PATH" -maxdepth 1 -name "*.caf" -type f -print
 
           echo "Application verification completed."
 
-      # 8. Package unsigned IPA
+      # 9. Create unsigned IPA
       - name: Create unsigned IPA
         script: |
           set -euo pipefail
 
-          APP_PATH="build/ios/iphoneos/Runner.app"
-          PACKAGE_DIR="build/ios/ipa_package"
-          IPA_PATH="build/ios/PRAYER-AZAN-unsigned.ipa"
-          APP_ZIP="build/ios/PRAYER-AZAN-Runner-app.zip"
+          PROJECT_DIR="$CM_BUILD_DIR"
+          APP_PATH="$PROJECT_DIR/build/ios/iphoneos/Runner.app"
+          PACKAGE_DIR="$PROJECT_DIR/build/ios/ipa_package"
+          IPA_PATH="$PROJECT_DIR/build/ios/PRAYER-AZAN-unsigned.ipa"
+          APP_ZIP="$PROJECT_DIR/build/ios/PRAYER-AZAN-Runner-app.zip"
 
           test -d "$APP_PATH"
 
@@ -235,27 +251,23 @@ workflows:
 
           cp -R "$APP_PATH" "$PACKAGE_DIR/Payload/Runner.app"
 
-          mkdir -p build/ios
-
           cd "$PACKAGE_DIR"
           /usr/bin/zip -qry "$IPA_PATH" Payload
 
-          cd "$CM_BUILD_DIR"
-
-          /usr/bin/zip -qry "$APP_ZIP" "$APP_PATH"
+          cd "$PROJECT_DIR"
+          /usr/bin/zip -qry "$APP_ZIP" \
+            "build/ios/iphoneos/Runner.app"
 
           test -s "$IPA_PATH"
           test -s "$APP_ZIP"
 
           echo "Unsigned IPA created successfully."
-          echo "Unsigned IPA: $IPA_PATH"
-          echo "App archive: $APP_ZIP"
+          echo "$IPA_PATH"
 
     artifacts:
       - build/ios/PRAYER-AZAN-unsigned.ipa
       - build/ios/PRAYER-AZAN-Runner-app.zip
       - build/ios/iphoneos/Runner.app
-      - flutter_drive.log
       - build/ios/**/*.dSYM
 
     publishing:
