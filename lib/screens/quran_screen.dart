@@ -37,21 +37,22 @@ const Map<String, String> reciters = {
 // ألوان المصحف - تصميم فاتح
 // ======================================================
 
-const Color _quranPurple = Color(0xFF476456);
-const Color _quranGold = Color(0xFFC6A15B);
-const Color _quranBackground = Color(0xFFF6F3EA);
+const Color _quranPurple = Color(0xFF3A2543);
+const Color _quranGold = Color(0xFFE5C891);
+const Color _quranBackground = Color(0xFFF8F5EF);
 const Color _quranCard = Color(0xFFFFFEFA);
-const Color _quranSoftPurple = Color(0xFFE8EEE7);
-const Color _quranSoftGold = Color(0xFFF2E8D2);
-const Color _quranText = Color(0xFF34483D);
-const Color _quranSecondaryText = Color(0xFF718075);
+const Color _quranSoftPurple = Color(0xFFF0EAF1);
+const Color _quranSoftGold = Color(0xFFF5EBD8);
+const Color _quranText = Color(0xFF34233B);
+const Color _quranSecondaryText = Color(0xFF796D7D);
 
 const String _bookmarkKey = 'quran_bookmark';
 const String _lastReadingKey = 'quran_last_reading_position';
 const String _fontSizeKey = 'quran_font_size';
 const String _reciterKey = 'quran_selected_reciter';
 const String _surahsCacheKey = 'quran_surahs_cache_v1';
-const String _surahTextCachePrefix = 'quran_surah_text_v2_';
+// v3 لإجبار التطبيق على تجاهل أي نسخة قديمة ناقصة من نص السورة.
+const String _surahTextCachePrefix = 'quran_surah_text_v4_';
 
 const int _totalMushafPages = 604;
 
@@ -804,16 +805,25 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       final cachedAyahs = prefs.getStringList(cacheKey);
 
       if (cachedAyahs != null && cachedAyahs.isNotEmpty) {
-        final decodedAyahs = cachedAyahs
-            .map((item) =>
-                Map<String, dynamic>.from(jsonDecode(item) as Map))
-            .toList();
+        try {
+          final decodedAyahs = cachedAyahs
+              .map((item) =>
+                  Map<String, dynamic>.from(jsonDecode(item) as Map))
+              .toList();
 
-        await _applyLoadedAyahs(decodedAyahs);
+          // لا نعرض كاش البقرة إلا إذا كانت الآية الأولى موجودة وصحيحة.
+          // هذا يمنع استمرار النسخة القديمة التي كانت تبدأ بعد "الم".
+          if (_isValidAyahList(decodedAyahs)) {
+            await _applyLoadedAyahs(decodedAyahs);
+            unawaited(_refreshSurahInBackground());
+            if (!_isArabic) unawaited(_loadTranslationInBackground());
+            return true;
+          }
+        } catch (e) {
+          debugPrint('Invalid Quran cache: $e');
+        }
 
-        unawaited(_refreshSurahInBackground());
-
-        return true;
+        await prefs.remove(cacheKey);
       }
 
       if (mounted) {
@@ -825,8 +835,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
       final downloadedAyahs = await _downloadArabicAyahs();
 
-      if (downloadedAyahs == null || downloadedAyahs.isEmpty) {
-        throw Exception('لم يتم العثور على آيات السورة');
+      if (downloadedAyahs == null || !_isValidAyahList(downloadedAyahs)) {
+        throw Exception('بيانات السورة غير مكتملة أو أن أول آية غير صحيحة');
       }
 
       await _saveSurahCache(downloadedAyahs);
@@ -875,11 +885,33 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
     final ayahs = decoded['data']['ayahs'] as List<dynamic>;
 
-    if (ayahs.isEmpty) {
-      throw Exception('Empty surah');
+    if (!_isValidAyahList(ayahs)) {
+      throw Exception('Invalid or incomplete ayah list');
     }
 
     return ayahs;
+  }
+
+  bool _isValidAyahList(List<dynamic> ayahs) {
+    if (ayahs.isEmpty) return false;
+
+    final first = ayahs.first;
+    if (first is! Map) return false;
+    if (first['numberInSurah'] != 1) return false;
+    if (first['text'] is! String) return false;
+
+    // لا نرفض بيانات السورة لمجرد اختلاف طريقة كتابة علامات الضبط
+    // في أول آية من البقرة؛ يتم ضمان ظهور (الم) عند بناء الآية نفسها.
+
+    // نتحقق من عدد الآيات اعتمادًا على بيانات فهرس السور إن توفرت.
+    final metadata = widget.surahs.where((item) =>
+        item is Map && item['number'] == widget.surahNumber).toList();
+    if (metadata.isNotEmpty && metadata.first is Map) {
+      final expected = (metadata.first as Map)['numberOfAyahs'];
+      if (expected is int && ayahs.length != expected) return false;
+    }
+
+    return true;
   }
 
   Future<void> _saveSurahCache(List<dynamic> ayahs) async {
@@ -900,7 +932,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       final preferredAyahNumber = _currentVisibleAyah;
       final downloadedAyahs = await _downloadArabicAyahs();
 
-      if (downloadedAyahs == null || downloadedAyahs.isEmpty) {
+      if (downloadedAyahs == null || !_isValidAyahList(downloadedAyahs)) {
         return;
       }
 
@@ -1095,6 +1127,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     // لذلك ستبقى كما هي، بينما تزال البسملة فقط إذا كانت موجودة
     // فعلياً في بداية نص الآية القادمة من المصدر.
     if (widget.surahNumber == 1 ||
+        widget.surahNumber == 2 ||
         widget.surahNumber == 9) {
       return text;
     }
@@ -1608,11 +1641,15 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     final number = ayah['numberInSurah'] as int? ?? index + 1;
     final originalText = ayah['text'] as String? ?? '';
 
-    // لا يتم تغيير نص الآية الأولى من البقرة "الم".
-    // الفصل يطبق فقط إذا كانت بداية النص هي البسملة بالفعل.
-    final displayedText = index == 0
-        ? _removeLeadingBismillah(originalText)
-        : originalText;
+    // أول آية في سورة البقرة هي الحروف المقطعة (الم) وحدها.
+    // نحتفظ بنص المصدر إذا كان صحيحًا، ونستخدم الرسم العثماني المعروف
+    // كبديل فقط إذا وصل النص فارغًا أو ناقصًا من المصدر/الكاش.
+    final normalizedFirstText = _normalizeArabicForComparison(originalText);
+    final displayedText = (widget.surahNumber == 2 && number == 1)
+        ? (normalizedFirstText.startsWith('الم') ? originalText : 'الٓمٓ')
+        : (index == 0
+            ? _removeLeadingBismillah(originalText)
+            : originalText);
 
     final isCurrent = _currentVisibleAyah == number;
 
