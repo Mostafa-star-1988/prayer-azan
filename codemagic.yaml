@@ -276,4 +276,3 @@ workflows:
         notify:
           success: false
           failure: true
-
