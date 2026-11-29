@@ -1,4 +1,4 @@
-
+```yaml
 workflows:
   prayer-azan-ios:
     name: PRAYER AZAN iOS Build
@@ -21,7 +21,9 @@ workflows:
         script: |
           set -euo pipefail
 
-          if [ ! -f "ios/Runner/Info.plist" ]; then
+          if [ ! -f "ios/Runner.xcodeproj/project.pbxproj" ]; then
+            rm -rf ios
+
             flutter create \
               --platforms=ios \
               --org com.prayerazan \
@@ -42,6 +44,13 @@ workflows:
 
           data["CFBundleDisplayName"] = "PRAYER AZAN"
 
+          background_modes = data.get("UIBackgroundModes", [])
+
+          if "audio" not in background_modes:
+              background_modes.append("audio")
+
+          data["UIBackgroundModes"] = background_modes
+
           data["NSLocationWhenInUseUsageDescription"] = (
               "يحتاج التطبيق إلى موقعك لحساب مواقيت الصلاة واتجاه القبلة."
           )
@@ -50,6 +59,7 @@ workflows:
               plistlib.dump(data, f)
 
           print("iOS project configured successfully")
+          print("Background audio enabled")
           PY
 
           plutil -lint "$PLIST"
@@ -230,56 +240,4 @@ workflows:
           adhan_Ghazi_A_Sa_adoni.caf
           adhan_Hamad_Deghreri.caf
           adhan_Hamdan_Almalki.caf
-          adhan_Ibrahim_Al_Arkani.caf
-          adhan_Majed_Al_hamathani.caf
-          adhan_Makkah.caf
-          adhan_Mansoor_Az_Zahrani.caf
-          adhan_Mishary_Alafasi.caf
-          adhan_Mohammad_Almenshawy.caf
-          adhan_Nasser_Alqatami.caf
-          adhan_Suhaib_Khatba.caf
-          Allahmsally.caf
-          dua_shaarawy_30s.caf
-          Timesalla.caf
-          Timesalla1.caf
-          Timesalla2.caf
-          "
-
-          COUNT=0
-
-          for SOUND in $SOUNDS; do
-            if [ ! -s "$APP_PATH/$SOUND" ]; then
-              echo "ERROR: Missing sound: $SOUND"
-              exit 1
-            fi
-
-            echo "OK: $SOUND"
-            COUNT=$((COUNT + 1))
-          done
-
-          echo "Verified $COUNT notification sound files"
-
-      - name: Package unsigned IPA
-        script: |
-          set -euo pipefail
-
-          cd build/ios/iphoneos
-
-          rm -rf Payload PRAYER-AZAN.ipa
-
-          mkdir Payload
-          cp -R Runner.app Payload/
-
-          zip -qry PRAYER-AZAN.ipa Payload
-
-          test -s PRAYER-AZAN.ipa || {
-            echo "ERROR: IPA packaging failed"
-            exit 1
-          }
-
-          echo "PRAYER AZAN IPA created successfully"
-          ls -lh PRAYER-AZAN.ipa
-
-    artifacts:
-      - build/ios/iphoneos/PRAYER-AZAN.ipa
-      - build/ios/iphoneos/Runner.app
+          adhan_Ibrahim_Al_
