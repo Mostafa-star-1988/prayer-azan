@@ -214,7 +214,6 @@ workflows:
       - build/ios/PRAYER-AZAN-Runner-app.zip
       - build/ios/iphoneos/Runner.app
       - build/ios/**/*.dSYM
-
         publishing:
       email:
         recipients:
