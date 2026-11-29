@@ -1,4 +1,7 @@
 
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -15,10 +18,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
-    }
-
     defaultConfig {
         applicationId = "com.prayerazan.islamic_app"
         minSdk = flutter.minSdkVersion
@@ -28,9 +27,19 @@ android {
     }
 
     buildTypes {
-        release {
-            signingConfig = signingConfigs.debug
+        getByName("debug") {
         }
+
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+}
+
+// Kotlin JVM 17 using the modern compilerOptions DSL
+tasks.withType<KotlinCompile>().configureEach {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
     }
 }
 
