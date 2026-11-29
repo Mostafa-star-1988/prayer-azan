@@ -101,6 +101,67 @@ workflows:
           chmod +x android/gradlew
 
       - name: Get Flutter packages
+      
+      - name: Force Java and Kotlin JVM 17
+        script: |
+          set -e
+
+          echo "Configuring all Android modules to JVM 17..."
+
+          if [ -f android/build.gradle ]; then
+            GRADLE_FILE="android/build.gradle"
+
+            if ! grep -q "PRAYER_AZAN_FORCE_JVM17" "$GRADLE_FILE"; then
+              cat >> "$GRADLE_FILE" <<'GRADLE'
+
+          // PRAYER_AZAN_FORCE_JVM17
+          subprojects {
+              afterEvaluate {
+                  tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+                      kotlinOptions {
+                          jvmTarget = "17"
+                      }
+                  }
+
+                  tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {
+                      sourceCompatibility = JavaVersion.VERSION_17
+                      targetCompatibility = JavaVersion.VERSION_17
+                  }
+              }
+          }
+          GRADLE
+            fi
+
+          elif [ -f android/build.gradle.kts ]; then
+            GRADLE_FILE="android/build.gradle.kts"
+
+            if ! grep -q "PRAYER_AZAN_FORCE_JVM17" "$GRADLE_FILE"; then
+              cat >> "$GRADLE_FILE" <<'GRADLE'
+
+          // PRAYER_AZAN_FORCE_JVM17
+          subprojects {
+              afterEvaluate {
+                  tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+                      kotlinOptions {
+                          jvmTarget = "17"
+                      }
+                  }
+
+                  tasks.withType<org.gradle.api.tasks.compile.JavaCompile>().configureEach {
+                      sourceCompatibility = "17"
+                      targetCompatibility = "17"
+                  }
+              }
+          }
+          GRADLE
+            fi
+          else
+            echo "ERROR: Android Gradle configuration not found"
+            exit 1
+          fi
+
+          echo "JVM 17 configuration completed"
+
         script: |
           set -e
           flutter pub get
