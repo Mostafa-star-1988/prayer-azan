@@ -122,9 +122,21 @@ workflows:
               return 0
             fi
 
-            ffmpeg -y -i "$SOURCE" -t 29 -vn -ac 1 -ar 44100 -c:a pcm_s16le "$TEMP_WAV"
+            ffmpeg -y \
+              -i "$SOURCE" \
+              -t 29 \
+              -vn \
+              -ac 1 \
+              -ar 44100 \
+              -c:a pcm_s16le \
+              "$TEMP_WAV"
 
-            afconvert -f caff -d LEI16 -r 44100 "$TEMP_WAV" "$DESTINATION"
+            afconvert \
+              -f caff \
+              -d LEI16 \
+              -r 44100 \
+              "$TEMP_WAV" \
+              "$DESTINATION"
 
             test -s "$DESTINATION"
             echo "Converted: $OUTPUT"
@@ -209,7 +221,7 @@ workflows:
 
           echo "Unsigned IPA created successfully."
 
-     artifacts:
+    artifacts:
       - build/ios/PRAYER-AZAN-unsigned.ipa
       - build/ios/PRAYER-AZAN-Runner-app.zip
       - build/ios/iphoneos/Runner.app
