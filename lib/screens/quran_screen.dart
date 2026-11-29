@@ -1310,16 +1310,36 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   // التمرير إلى آية
   // ======================================================
 
-  void _scrollToAyah(int index) {
-    if (!mounted || index < 0 || index >= surahAyahs.length) {
-      return;
-    }
+  
+void _scrollToAyah(int index) {
+  if (!mounted || index < 0 || index >= surahAyahs.length) {
+    return;
+  }
+
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mounted || !_scrollController.hasClients) return;
+
+    final position = _scrollController.position;
+    final totalItems = surahAyahs.length + 3;
+    final targetItem = index + 2;
+
+    final progress = (targetItem / (totalItems - 1))
+        .clamp(0.0, 1.0);
+
+    final estimatedOffset =
+        position.maxScrollExtent * progress;
+
+    _scrollController.jumpTo(
+      estimatedOffset.clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      ),
+    );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
 
-      final key = _ayahKeys[index];
-      final itemContext = key?.currentContext;
+      final itemContext = _ayahKeys[index]?.currentContext;
 
       if (itemContext != null) {
         Scrollable.ensureVisible(
@@ -1330,7 +1350,9 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
         );
       }
     });
-  }
+  });
+}
+
 
   // ======================================================
   // متابعة الآية الظاهرة
