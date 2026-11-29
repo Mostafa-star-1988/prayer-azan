@@ -14,12 +14,10 @@ workflows:
       - name: Check project
         script: |
           set -e
-          echo "Checking PRAYER AZAN..."
           flutter --version
           dart --version
           test -f pubspec.yaml
           test -d lib
-          echo "Project check completed"
 
       - name: Get Flutter packages
         script: |
@@ -31,7 +29,6 @@ workflows:
           set -e
 
           if [ ! -f ios/Runner.xcodeproj/project.pbxproj ]; then
-            echo "Generating iOS project..."
             flutter create \
               --platforms=ios \
               --org com.prayerazan \
@@ -55,20 +52,18 @@ workflows:
           IPA_DIR="build/ios/ipa"
 
           if [ ! -d "$APP_PATH" ]; then
-            echo "ERROR: Runner.app was not generated"
+            echo "ERROR: Runner.app not found"
             exit 1
           fi
 
           rm -rf "$IPA_DIR"
           mkdir -p "$IPA_DIR/Payload"
-
           cp -R "$APP_PATH" "$IPA_DIR/Payload/Runner.app"
 
           cd "$IPA_DIR"
           /usr/bin/zip -qry PRAYER-AZAN-iOS.ipa Payload
 
           test -f PRAYER-AZAN-iOS.ipa
-          echo "IPA package created successfully"
 
     artifacts:
       - build/ios/ipa/*.ipa
@@ -89,15 +84,9 @@ workflows:
         script: |
           set -e
 
-          echo "Checking Android project..."
-
-          if [ ! -f pubspec.yaml ]; then
-            echo "ERROR: pubspec.yaml not found"
-            exit 1
-          fi
+          test -f pubspec.yaml
 
           if [ ! -f android/gradlew ]; then
-            echo "Android Gradle wrapper is missing."
             echo "Generating Android platform..."
 
             flutter create \
@@ -107,13 +96,11 @@ workflows:
           fi
 
           if [ ! -f android/gradlew ]; then
-            echo "ERROR: Android Gradle wrapper generation failed"
+            echo "ERROR: Gradle wrapper generation failed"
             exit 1
           fi
 
           chmod +x android/gradlew
-
-          echo "Android project is ready"
 
       - name: Get Flutter packages
         script: |
@@ -124,43 +111,67 @@ workflows:
         script: |
           set -e
 
-          echo "Configuring Java and Kotlin targets..."
+          echo "Configuring Java and Kotlin JVM 17..."
 
-          if [ -f android/build.gradle ]; then
-
-            GRADLE_FILE="android/build.gradle"
-
-            if ! grep -q "PRAYER_AZAN_JVM17" "$GRADLE_FILE"; then
-              cat >> "$GRADLE_FILE" <<'GRADLE'
-
-          // PRAYER_AZAN_JVM17
-          subprojects {
-              tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
-                  kotlinOptions {
-                      jvmTarget = "17"
-                  }
-              }
-
-              tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {
-                  sourceCompatibility = "17"
-                  targetCompatibility = "17"
-              }
-          }
-          GRADLE
-            fi
-
-          elif [ -f android/build.gradle.kts ]; then
-
+          if [ -f android/build.gradle.kts ]; then
             GRADLE_FILE="android/build.gradle.kts"
+            GRADLE_TYPE="kotlin"
+          elif [ -f android/build.gradle ]; then
+            GRADLE_FILE="android/build.gradle"
+            GRADLE_TYPE="groovy"
+          else
+            echo "ERROR: Android Gradle file not found"
+            exit 1
+          fi
 
-            if ! grep -q "PRAYER_AZAN_JVM17" "$GRADLE_FILE"; then
-              cat >> "$GRADLE_FILE" <<'GRADLE'
+          export GRADLE_FILE GRADLE_TYPE
 
-          // PRAYER_AZAN_JVM17
+          python3 <<'PY'
+          import os
+
+          path = os.environ["GRADLE_FILE"]
+          kind = os.environ["GRADLE_TYPE"]
+
+          with open(path, "r", encoding="utf-8") as f:
+              content = f.read()
+
+          markers = [
+              "PRAYER_AZAN_JVM17",
+              "PRAYER_AZAN_FORCE_JVM17",
+              "PRAYER_AZAN_COMPILER_OPTIONS_17"
+          ]
+
+          for marker in markers:
+              while marker in content:
+                  pos = content.index(marker)
+                  start = content.rfind("\n", 0, pos) + 1
+                  brace = content.find("{", pos)
+
+                  if brace == -1:
+                      content = content[:start]
+                      break
+
+                  depth = 0
+                  end = brace
+
+                  for i in range(brace, len(content)):
+                      if content[i] == "{":
+                          depth += 1
+                      elif content[i] == "}":
+                          depth -= 1
+                          if depth == 0:
+                              end = i + 1
+                              break
+
+                  content = content[:start] + content[end:].lstrip("\n")
+
+          if kind == "kotlin":
+              block = """
+          // PRAYER_AZAN_COMPILER_OPTIONS_17
           subprojects {
               tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-                  kotlinOptions {
-                      jvmTarget = "17"
+                  compilerOptions {
+                      jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
                   }
               }
 
@@ -169,17 +180,33 @@ workflows:
                   targetCompatibility = "17"
               }
           }
-          GRADLE
-            fi
+          """
+          else:
+              block = """
+          // PRAYER_AZAN_COMPILER_OPTIONS_17
+          subprojects {
+              tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+                  compilerOptions {
+                      jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+                  }
+              }
 
-          else
-            echo "ERROR: Android root Gradle file not found"
-            exit 1
-          fi
+              tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {
+                  sourceCompatibility = "17"
+                  targetCompatibility = "17"
+              }
+          }
+          """
 
-          echo "JVM 17 configuration completed"
+          content = content.rstrip() + "\n\n" + block.strip() + "\n"
 
-      - name: Verify Android Gradle
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(content)
+
+          print("Java and Kotlin targets configured to JVM 17")
+          PY
+
+      - name: Verify Android project
         script: |
           set -e
 
@@ -192,7 +219,6 @@ workflows:
       - name: Clean Android build
         script: |
           set -e
-
           flutter clean
           flutter pub get
 
