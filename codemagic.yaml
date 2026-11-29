@@ -231,4 +231,37 @@ workflows:
           test -d "$APP_PATH"
 
           rm -rf "$PACKAGE_DIR"
-          mkdir -p "$PACKAGE
+          mkdir -p "$PACKAGE_DIR/Payload"
+
+          cp -R "$APP_PATH" "$PACKAGE_DIR/Payload/Runner.app"
+
+          mkdir -p build/ios
+
+          cd "$PACKAGE_DIR"
+          /usr/bin/zip -qry "$IPA_PATH" Payload
+
+          cd "$CM_BUILD_DIR"
+
+          /usr/bin/zip -qry "$APP_ZIP" "$APP_PATH"
+
+          test -s "$IPA_PATH"
+          test -s "$APP_ZIP"
+
+          echo "Unsigned IPA created successfully."
+          echo "Unsigned IPA: $IPA_PATH"
+          echo "App archive: $APP_ZIP"
+
+    artifacts:
+      - build/ios/PRAYER-AZAN-unsigned.ipa
+      - build/ios/PRAYER-AZAN-Runner-app.zip
+      - build/ios/iphoneos/Runner.app
+      - flutter_drive.log
+      - build/ios/**/*.dSYM
+
+    publishing:
+      email:
+        recipients: []
+        notify:
+          success: false
+          failure: true
+```
