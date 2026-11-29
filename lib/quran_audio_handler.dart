@@ -21,7 +21,6 @@ class QuranAudioHandler extends BaseAudioHandler
 
   Future<void> _operation = Future<void>.value();
 
-  // إدارة الإقامة التلقائية.
   Timer? _iqamaTimer;
   String? _pendingIqamaAssetPath;
   Duration _pendingIqamaDelay = Duration.zero;
@@ -124,12 +123,10 @@ class QuranAudioHandler extends BaseAudioHandler
       _pendingIqamaAssetPath = null;
       _pendingIqamaDelay = Duration.zero;
       _iqamaTimer = null;
+      _iqamaScheduled = false;
 
       unawaited(
-        playPrayerAudio(
-          adhanAssetPath: iqamaPath,
-          autoPlay: true,
-        ).catchError(
+        _playIqamaAudio(iqamaPath).catchError(
           (Object error, StackTrace stackTrace) {
             debugPrint(
               'Automatic iqama playback error: $error',
@@ -224,6 +221,38 @@ class QuranAudioHandler extends BaseAudioHandler
   }
 
   // --------------------------------------------------
+  // تشغيل رابط تلاوة آية من شاشة المصحف
+  // --------------------------------------------------
+
+  Future<void> playFromUri(
+    Uri uri, {
+    String title = 'القرآن الكريم',
+  }) async {
+    _checkDisposed();
+
+    if ((uri.scheme != 'https' && uri.scheme != 'http') ||
+        uri.host.isEmpty) {
+      throw ArgumentError('رابط التلاوة غير صالح: $uri');
+    }
+
+    final item = MediaItem(
+      id: uri.toString(),
+      title: title,
+      artist: 'PRAYER AZAN',
+      album: 'تلاوة القرآن الكريم',
+      extras: const {
+        'audio_type': 'quran',
+      },
+    );
+
+    await loadPlaylist(
+      items: [item],
+      initialIndex: 0,
+      autoPlay: true,
+    );
+  }
+
+  // --------------------------------------------------
   // إنشاء مصدر الصوت
   // --------------------------------------------------
 
@@ -256,7 +285,8 @@ class QuranAudioHandler extends BaseAudioHandler
 
     if (uri == null ||
         (uri.scheme != 'http' &&
-            uri.scheme != 'https')) {
+            uri.scheme != 'https') ||
+        uri.host.isEmpty) {
       throw ArgumentError(
         'رابط الملف الصوتي غير صحيح: $id',
       );
@@ -293,6 +323,7 @@ class QuranAudioHandler extends BaseAudioHandler
       );
     }
 
+    // تجهيز قائمة الأذان والدعاء.
     final items = <MediaItem>[
       MediaItem(
         id: 'asset:${_normalizeAssetPath(adhanAssetPath)}',
@@ -320,13 +351,16 @@ class QuranAudioHandler extends BaseAudioHandler
       );
     }
 
+    // تحميل الأذان والدعاء.
     await loadPlaylist(
       items: items,
       initialIndex: 0,
       autoPlay: autoPlay,
     );
 
-    // حفظ الإقامة بعد تحميل قائمة الأذان والدعاء.
+    // تسجيل الإقامة بعد تحميل القائمة.
+    // نتحقق من انتهاء الصوت أيضاً حتى لا نفقد
+    // الجدولة إذا انتهى الصوت بسرعة.
     if (iqamaAssetPath != null &&
         iqamaAssetPath.trim().isNotEmpty) {
       _pendingIqamaAssetPath =
@@ -334,7 +368,36 @@ class QuranAudioHandler extends BaseAudioHandler
 
       _pendingIqamaDelay = iqamaDelay;
       _iqamaScheduled = false;
+
+      if (_player.processingState ==
+          ProcessingState.completed) {
+        _scheduleIqamaAfterAdhan();
+      }
     }
+  }
+
+  // --------------------------------------------------
+  // تشغيل الإقامة تلقائياً
+  // --------------------------------------------------
+
+  Future<void> _playIqamaAudio(String assetPath) async {
+    if (_disposed) return;
+
+    final item = MediaItem(
+      id: 'asset:$assetPath',
+      title: 'الإقامة',
+      artist: 'PRAYER AZAN',
+      album: 'الإقامة',
+      extras: const {
+        'audio_type': 'iqama',
+      },
+    );
+
+    await loadPlaylist(
+      items: [item],
+      initialIndex: 0,
+      autoPlay: true,
+    );
   }
 
   // --------------------------------------------------
@@ -362,8 +425,12 @@ class QuranAudioHandler extends BaseAudioHandler
   void _handlePlayerState(PlayerState state) {
     if (_disposed) return;
 
-    if (state.processingState ==
-        ProcessingState.completed) {
+    final currentItem = mediaItem.value;
+    final audioType = currentItem?.extras?['audio_type'];
+
+    // الإقامة لا تُجدول إلا عند انتهاء الأذان أو الدعاء.
+    if (state.processingState == ProcessingState.completed &&
+        (audioType == 'adhan' || audioType == 'dua')) {
       _scheduleIqamaAfterAdhan();
     }
 
@@ -542,27 +609,24 @@ class QuranAudioHandler extends BaseAudioHandler
   // إيقاف جميع الصوتيات
   // --------------------------------------------------
 
-  Future<void> stopAllAudio() async {
-    if (_disposed) return;
+  Future<void> stopAllAudio() {
+    if (_disposed) return Future<void>.value();
 
-    // إلغاء الإقامة ومنع تشغيلها لاحقاً.
     _cancelPendingIqama();
 
-    // إبطال طلبات التشغيل والتحميل القديمة.
+    // إبطال أي تحميل أو تشغيل سابق قبل تنفيذ الإيقاف داخل الطابور نفسه.
     final generation = ++_playbackGeneration;
 
-    await _player.stop();
-
-    await _serialize(() async {
+    return _serialize(() async {
       if (generation != _playbackGeneration) return;
 
+      await _player.stop();
       await _player.clearAudioSources();
 
       if (generation != _playbackGeneration) return;
 
       queue.add(const <MediaItem>[]);
       mediaItem.add(null);
-
       _broadcastState();
     });
   }
@@ -602,6 +666,10 @@ class QuranAudioHandler extends BaseAudioHandler
 
   @override
   Future<void> onTaskRemoved() async {
-    await stop();
+    // لا توقف التلاوة إذا أغلق المستخدم واجهة التطبيق بينما الصوت يعمل؛
+    // اترك خدمة الصوت الخلفية تكمل التشغيل.
+    if (!_player.playing) {
+      await stop();
+    }
   }
 }
