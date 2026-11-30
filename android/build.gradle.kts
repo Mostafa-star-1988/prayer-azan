@@ -1,6 +1,7 @@
 
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+import org.gradle.api.tasks.compile.JavaCompile
 
 allprojects {
     repositories {
@@ -24,6 +25,15 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
+// توحيد Java على الإصدار 17 لجميع الإضافات
+subprojects {
+    tasks.withType<JavaCompile>().configureEach {
+        sourceCompatibility = "17"
+        targetCompatibility = "17"
+    }
+}
+
+// توحيد Kotlin على الإصدار 17 لجميع الإضافات
 subprojects {
     tasks.withType<KotlinCompile>().configureEach {
         compilerOptions {
