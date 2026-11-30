@@ -206,15 +206,23 @@ workflows:
           print("Java and Kotlin targets configured to JVM 17")
           PY
 
-      - name: Verify Android project
+      
+      - name: Verify Android project and Java
         script: |
           set -e
 
+          export JAVA_HOME=$(/usr/libexec/java_home -v 17)
+          export PATH="$JAVA_HOME/bin:$PATH"
+
+          flutter config --jdk-dir="$JAVA_HOME"
+
+          echo "JAVA_HOME=$JAVA_HOME"
           java -version
 
           cd android
           ./gradlew --version
           cd ..
+
 
       - name: Clean Android build
         script: |
