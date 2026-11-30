@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -34,7 +35,7 @@ const Map<String, String> reciters = {
 };
 
 // ======================================================
-// ألوان المصحف - تصميم فاتح
+// ألوان المصحف
 // ======================================================
 
 const Color _quranPurple = Color(0xFF3A2543);
@@ -50,11 +51,260 @@ const String _bookmarkKey = 'quran_bookmark';
 const String _lastReadingKey = 'quran_last_reading_position';
 const String _fontSizeKey = 'quran_font_size';
 const String _reciterKey = 'quran_selected_reciter';
-const String _surahsCacheKey = 'quran_surahs_cache_v1';
-// v4 لإجبار التطبيق على تجاهل أي نسخة قديمة ناقصة من نص السورة.
-const String _surahTextCachePrefix = 'quran_surah_text_v4_';
+const String _surahTextCachePrefix = 'quran_surah_text_v5_';
 
 const int _totalMushafPages = 604;
+const int _totalQuranAyahs = 6236;
+
+// ======================================================
+// تحميل بيانات القرآن من الملفات المحلية
+// ======================================================
+
+class _LocalQuranData {
+  static Future<List<String>>? _linesFuture;
+  static Future<List<Map<String, dynamic>>>? _surahsFuture;
+  static Future<List<Map<String, dynamic>>>? _pagesFuture;
+
+  static Future<List<String>> loadLines() {
+    return _linesFuture ??= _loadLines();
+  }
+
+  static Future<List<String>> _loadLines() async {
+    final raw = await rootBundle.loadString(
+      'assets/data/quran-uthmani.txt',
+    );
+
+    final lines = raw
+        .replaceFirst('\uFEFF', '')
+        .split(RegExp(r'\r?\n'))
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty && !line.startsWith('#'))
+        .toList();
+
+    if (lines.length != _totalQuranAyahs) {
+      throw FormatException(
+        'عدد آيات ملف القرآن غير صحيح. '
+        'المطلوب $_totalQuranAyahs آية، '
+        'والموجود ${lines.length} آية.',
+      );
+    }
+
+    return lines;
+  }
+
+  static Future<List<Map<String, dynamic>>> loadSurahs() {
+    return _surahsFuture ??= _loadSurahs();
+  }
+
+  static Future<List<Map<String, dynamic>>> _loadSurahs() async {
+    final raw = await rootBundle.loadString(
+      'assets/data/quran-data.xml',
+    );
+
+    final matches = RegExp(
+      r'<sura\b([^>]*)/?>',
+      caseSensitive: false,
+    ).allMatches(raw);
+
+    final result = <Map<String, dynamic>>[];
+
+    for (final match in matches) {
+      final attributes = _parseAttributes(match.group(1) ?? '');
+
+      final number = int.tryParse(attributes['index'] ?? '');
+      final ayahCount = int.tryParse(attributes['ayas'] ?? '');
+      final start = int.tryParse(attributes['start'] ?? '');
+
+      if (number == null || ayahCount == null || start == null) {
+        continue;
+      }
+
+      final arabicName = attributes['name'] ?? '';
+      final transliteration = attributes['tname'] ?? '';
+      final englishName = attributes['ename'] ?? '';
+      final type = (attributes['type'] ?? '').toLowerCase();
+
+      result.add({
+        'number': number,
+        'name': arabicName,
+        'englishName': englishName,
+        'englishNameTranslation': transliteration,
+        'revelationType': type.contains('medinan') ||
+                type.contains('madinan') ||
+                type.contains('مدنية')
+            ? 'Medinan'
+            : 'Meccan',
+        'numberOfAyahs': ayahCount,
+        '_start': start,
+      });
+    }
+
+    result.sort(
+      (a, b) => (a['number'] as int).compareTo(b['number'] as int),
+    );
+
+    if (result.length != 114) {
+      throw FormatException(
+        'ملف بيانات السور غير مكتمل. '
+        'المطلوب 114 سورة والموجود ${result.length}.',
+      );
+    }
+
+    return result;
+  }
+
+  static Future<List<Map<String, dynamic>>> _loadPageMarkers() async {
+    final raw = await rootBundle.loadString(
+      'assets/data/quran-data.xml',
+    );
+
+    final matches = RegExp(
+      r'<page\b([^>]*)/?>',
+      caseSensitive: false,
+    ).allMatches(raw);
+
+    final result = <Map<String, dynamic>>[];
+
+    for (final match in matches) {
+      final attributes = _parseAttributes(match.group(1) ?? '');
+
+      final page = int.tryParse(attributes['index'] ?? '');
+      final surah = int.tryParse(attributes['sura'] ?? '');
+      final ayah = int.tryParse(attributes['aya'] ?? '');
+
+      if (page == null || surah == null || ayah == null) {
+        continue;
+      }
+
+      result.add({
+        'page': page,
+        'surah': surah,
+        'ayah': ayah,
+      });
+    }
+
+    result.sort(
+      (a, b) => (a['page'] as int).compareTo(b['page'] as int),
+    );
+
+    if (result.isEmpty) {
+      throw const FormatException(
+        'لم يتم العثور على بيانات صفحات المصحف في ملف XML.',
+      );
+    }
+
+    return result;
+  }
+
+  static Map<String, String> _parseAttributes(String source) {
+    final result = <String, String>{};
+
+    final matches = RegExp(
+      r'([\w-]+)\s*=\s*"([^"]*)"',
+    ).allMatches(source);
+
+    for (final match in matches) {
+      result[match.group(1)!] = match.group(2)!;
+    }
+
+    return result;
+  }
+
+  static Future<List<Map<String, dynamic>>> loadSurahAyahs(
+    int surahNumber,
+  ) async {
+    if (surahNumber < 1 || surahNumber > 114) {
+      throw ArgumentError('رقم السورة غير صحيح');
+    }
+
+    final results = await Future.wait([
+      loadLines(),
+      loadSurahs(),
+      _loadPageMarkers(),
+    ]);
+
+    final lines = results[0] as List<String>;
+    final surahs = results[1] as List<Map<String, dynamic>>;
+    final pageMarkers = results[2] as List<Map<String, dynamic>>;
+
+    final surah = surahs.firstWhere(
+      (item) => item['number'] == surahNumber,
+    );
+
+    final start = surah['_start'] as int;
+    final count = surah['numberOfAyahs'] as int;
+
+    final firstLineIndex = start - 1;
+    final lastLineIndex = firstLineIndex + count;
+
+    if (firstLineIndex < 0 || lastLineIndex > lines.length) {
+      throw FormatException(
+        'موضع سورة ${surah['name']} غير صحيح في ملف القرآن.',
+      );
+    }
+
+    final pageByAyah = <int, int>{};
+
+    int currentPage = 1;
+    int markerIndex = 0;
+
+    for (var localIndex = 0; localIndex < count; localIndex++) {
+      final globalIndex = firstLineIndex + localIndex;
+      final ayahNumber = localIndex + 1;
+
+      while (markerIndex < pageMarkers.length) {
+        final marker = pageMarkers[markerIndex];
+
+        final markerSurah = marker['surah'] as int;
+        final markerAyah = marker['ayah'] as int;
+
+        final markerSurahData = surahs.firstWhere(
+          (item) => item['number'] == markerSurah,
+          orElse: () => <String, dynamic>{},
+        );
+
+        if (markerSurahData.isEmpty) {
+          markerIndex++;
+          continue;
+        }
+
+        final markerStart = markerSurahData['_start'] as int;
+        final markerGlobalIndex = markerStart + markerAyah - 2;
+
+        if (markerGlobalIndex > globalIndex) {
+          break;
+        }
+
+        currentPage = marker['page'] as int;
+        markerIndex++;
+      }
+
+      pageByAyah[ayahNumber] = currentPage;
+    }
+
+    final ayahs = <Map<String, dynamic>>[];
+
+    for (var i = 0; i < count; i++) {
+      final ayahNumber = i + 1;
+
+      ayahs.add({
+        'number': firstLineIndex + i + 1,
+        'numberInSurah': ayahNumber,
+        'text': lines[firstLineIndex + i],
+        'surah': surahNumber,
+        'page': pageByAyah[ayahNumber] ?? 1,
+      });
+    }
+
+    if (ayahs.length != count) {
+      throw FormatException(
+        'عدد آيات سورة ${surah['name']} غير مكتمل.',
+      );
+    }
+
+    return ayahs;
+  }
+}
 
 // ======================================================
 // الشاشة الرئيسية للقرآن الكريم
@@ -80,7 +330,7 @@ class _QuranScreenState extends State<QuranScreen> {
   void initState() {
     super.initState();
     _loadSavedData();
-    unawaited(_loadSurahsSmartly());
+    unawaited(loadSurahs());
   }
 
   Future<void> _loadSavedData() async {
@@ -134,125 +384,39 @@ class _QuranScreenState extends State<QuranScreen> {
     }
   }
 
-  Future<void> _loadSurahsSmartly() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final cachedValue = prefs.getString(_surahsCacheKey);
-
-      if (cachedValue != null && cachedValue.isNotEmpty) {
-        try {
-          final decoded = jsonDecode(cachedValue);
-
-          if (decoded is List && decoded.length == 114) {
-            if (!mounted) return;
-
-            setState(() {
-              surahs = List<dynamic>.from(decoded);
-              loading = false;
-              error = null;
-            });
-
-            unawaited(_refreshSurahsInBackground());
-            return;
-          }
-        } catch (e) {
-          debugPrint('Surahs cache decoding error: $e');
-        }
-      }
-
-      await _downloadSurahs(showLoading: true);
-    } catch (e) {
-      debugPrint('Surahs cache loading error: $e');
-
-      if (!mounted) return;
-      await _downloadSurahs(showLoading: true);
-    }
-  }
-
-  Future<void> _refreshSurahsInBackground() async {
-    await _downloadSurahs(showLoading: false);
-  }
-
-  Future<bool> _downloadSurahs({
-    required bool showLoading,
-  }) async {
+  // تحميل فهرس السور من XML المحلي فقط.
+  Future<bool> loadSurahs() async {
     if (!mounted) return false;
 
-    if (showLoading && surahs.isEmpty) {
-      setState(() {
-        loading = true;
-        error = null;
-      });
-    }
+    setState(() {
+      loading = true;
+      error = null;
+    });
 
     try {
-      final response = await http
-          .get(Uri.parse('https://api.alquran.cloud/v1/surah'))
-          .timeout(const Duration(seconds: 12));
-
-      if (response.statusCode != 200) {
-        throw Exception('تعذر تحميل قائمة السور');
-      }
-
-      final decoded = jsonDecode(response.body);
-
-      if (decoded is! Map || decoded['data'] is! List) {
-        throw Exception('بيانات السور غير صالحة');
-      }
-
-      final downloadedSurahs =
-          List<dynamic>.from(decoded['data'] as List);
-
-      if (downloadedSurahs.length != 114) {
-        throw Exception('قائمة السور غير مكتملة');
-      }
-
-      try {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString(
-          _surahsCacheKey,
-          jsonEncode(downloadedSurahs),
-        );
-      } catch (e) {
-        debugPrint('Surahs cache saving error: $e');
-      }
+      final localSurahs = await _LocalQuranData.loadSurahs();
 
       if (!mounted) return false;
 
       setState(() {
-        surahs = downloadedSurahs;
+        surahs = localSurahs;
         loading = false;
         error = null;
       });
 
       return true;
     } catch (e) {
-      debugPrint('Surah list error: $e');
+      debugPrint('Local surah list error: $e');
 
       if (!mounted) return false;
 
       setState(() {
         loading = false;
-        if (surahs.isEmpty) {
-          error = 'تعذر تحميل السور. تحقق من اتصال الإنترنت.';
-        } else {
-          error = null;
-        }
+        error = 'تعذر قراءة بيانات السور من الملفات المحلية: $e';
       });
 
       return false;
     }
-  }
-
-  Future<bool> loadSurahs() async {
-    if (!mounted) return false;
-
-    setState(() {
-      error = null;
-      if (surahs.isEmpty) loading = true;
-    });
-
-    return _downloadSurahs(showLoading: true);
   }
 
   void openSurah(
@@ -544,7 +708,7 @@ class _QuranScreenState extends State<QuranScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             const Icon(
-              Icons.wifi_off_rounded,
+              Icons.error_outline_rounded,
               color: _quranPurple,
               size: 45,
             ),
@@ -689,8 +853,7 @@ class QuranReaderScreen extends StatefulWidget {
   });
 
   @override
-  State<QuranReaderScreen> createState() =>
-      _QuranReaderScreenState();
+  State<QuranReaderScreen> createState() => _QuranReaderScreenState();
 }
 
 class _QuranReaderScreenState extends State<QuranReaderScreen> {
@@ -736,10 +899,15 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   @override
   void initState() {
     super.initState();
+
     final handler = QuranAudioHandler.instance;
-    _mediaItemSubscription = handler.mediaItem.listen(_onMediaItemChanged);
+
+    _mediaItemSubscription =
+        handler.mediaItem.listen(_onMediaItemChanged);
+
     _playbackSubscription =
         handler.playbackState.listen(_onPlaybackStateChanged);
+
     _initializeReader();
   }
 
@@ -759,13 +927,14 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
     if (savedSize != null) {
       setState(() {
-        fontSize = savedSize;
+        fontSize = savedSize.clamp(18, 48).toDouble();
       });
     }
   }
 
   Future<void> _saveFontSize(double value) async {
     final prefs = await SharedPreferences.getInstance();
+
     await prefs.setDouble(_fontSizeKey, value);
 
     if (!mounted) return;
@@ -791,6 +960,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
   Future<void> _saveReciter(String name) async {
     final prefs = await SharedPreferences.getInstance();
+
     await prefs.setString(_reciterKey, name);
 
     if (!mounted) return;
@@ -802,163 +972,97 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   }
 
   // ======================================================
-  // تحميل السورة
+  // تحميل السورة من ملف القرآن المحلي
   // ======================================================
 
   Future<bool> loadSurah() async {
+    if (mounted) {
+      setState(() {
+        isLoading = true;
+        errorMessage = null;
+      });
+    }
+
     try {
-      final prefs = await SharedPreferences.getInstance();
+      // لا نستخدم الكاش القديم أو الإنترنت لنص الآيات.
+      // الملف المحلي هو المصدر الأساسي للنص القرآني.
+      final localAyahs = await _LocalQuranData.loadSurahAyahs(
+        widget.surahNumber,
+      );
 
-      final cacheKey =
-          '$_surahTextCachePrefix${widget.surahNumber}';
-
-      final cachedAyahs = prefs.getStringList(cacheKey);
-
-      if (cachedAyahs != null && cachedAyahs.isNotEmpty) {
-        try {
-          final decodedAyahs = cachedAyahs
-              .map((item) =>
-                  Map<String, dynamic>.from(jsonDecode(item) as Map))
-              .toList();
-
-          // لا نعرض كاش البقرة إلا إذا كانت الآية الأولى موجودة وصحيحة.
-          // هذا يمنع استمرار النسخة القديمة التي كانت تبدأ بعد "الم".
-          if (_isValidAyahList(decodedAyahs)) {
-            await _applyLoadedAyahs(decodedAyahs);
-            unawaited(_refreshSurahInBackground());
-            if (!_isArabic) unawaited(_loadTranslationInBackground());
-            return true;
-          }
-        } catch (e) {
-          debugPrint('Invalid Quran cache: $e');
-        }
-
-        await prefs.remove(cacheKey);
+      if (!_isValidAyahList(localAyahs)) {
+        throw Exception('بيانات السورة المحلية غير مكتملة');
       }
 
-      if (mounted) {
-        setState(() {
-          isLoading = true;
-          errorMessage = null;
-        });
+      await _applyLoadedAyahs(localAyahs);
+
+      if (!_isArabic) {
+        unawaited(_loadTranslationInBackground());
       }
 
-      final downloadedAyahs = await _downloadArabicAyahs();
-
-      if (downloadedAyahs == null || !_isValidAyahList(downloadedAyahs)) {
-        throw Exception('بيانات السورة غير مكتملة أو أن أول آية غير صحيحة');
-      }
-
-      await _saveSurahCache(downloadedAyahs);
-      await _applyLoadedAyahs(downloadedAyahs);
-
-      unawaited(_loadTranslationInBackground());
+      // حفظ نسخة جديدة اختيارية بعد التأكد من سلامة النص المحلي.
+      unawaited(_saveSurahCache(localAyahs));
 
       return true;
     } catch (e) {
-      debugPrint('Quran loading error: $e');
+      debugPrint('Local Quran loading error: $e');
 
       if (!mounted) return false;
 
       setState(() {
         isLoading = false;
         errorMessage =
-            'تعذر تحميل السورة. تحقق من اتصال الإنترنت وحاول مرة أخرى.';
+            'تعذر قراءة السورة من ملفات القرآن المحلية. '
+            'تأكد من وجود ملفي القرآن داخل assets/data. '
+            '\n\nالتفاصيل: $e';
       });
 
       return false;
     }
   }
 
-  Future<List<dynamic>?> _downloadArabicAyahs() async {
-    final url = Uri.parse(
-      'https://api.alquran.cloud/v1/surah/'
-      '${widget.surahNumber}/quran-uthmani',
-    );
-
-    final response = await http.get(url).timeout(
-      const Duration(seconds: 12),
-    );
-
-    if (response.statusCode != 200) {
-      throw Exception('Arabic Quran request failed');
-    }
-
-    final decoded = jsonDecode(response.body);
-
-    if (decoded is! Map ||
-        decoded['code'] != 200 ||
-        decoded['data'] == null ||
-        decoded['data']['ayahs'] == null) {
-      throw Exception('Invalid Quran response');
-    }
-
-    final ayahs = decoded['data']['ayahs'] as List<dynamic>;
-
-    if (!_isValidAyahList(ayahs)) {
-      throw Exception('Invalid or incomplete ayah list');
-    }
-
-    return ayahs;
-  }
-
   bool _isValidAyahList(List<dynamic> ayahs) {
     if (ayahs.isEmpty) return false;
 
-    final first = ayahs.first;
-    if (first is! Map) return false;
-    if (first['numberInSurah'] != 1) return false;
-    if (first['text'] is! String) return false;
+    final metadata = widget.surahs.where(
+      (item) => item is Map && item['number'] == widget.surahNumber,
+    ).toList();
 
-    // لا نرفض بيانات السورة لمجرد اختلاف طريقة كتابة علامات الضبط
-    // في أول آية من البقرة؛ يتم ضمان ظهور (الم) عند بناء الآية نفسها.
-
-    // نتحقق من عدد الآيات اعتمادًا على بيانات فهرس السور إن توفرت.
-    final metadata = widget.surahs.where((item) =>
-        item is Map && item['number'] == widget.surahNumber).toList();
     if (metadata.isNotEmpty && metadata.first is Map) {
-      final expected = (metadata.first as Map)['numberOfAyahs'];
-      if (expected is int && ayahs.length != expected) return false;
+      final expected =
+          (metadata.first as Map)['numberOfAyahs'];
+
+      if (expected is int && ayahs.length != expected) {
+        return false;
+      }
+    }
+
+    for (var i = 0; i < ayahs.length; i++) {
+      final ayah = ayahs[i];
+
+      if (ayah is! Map) return false;
+      if (ayah['numberInSurah'] != i + 1) return false;
+      if (ayah['text'] is! String) return false;
+      if ((ayah['text'] as String).trim().isEmpty) return false;
     }
 
     return true;
   }
 
   Future<void> _saveSurahCache(List<dynamic> ayahs) async {
-    final prefs = await SharedPreferences.getInstance();
-
-    final cacheKey =
-        '$_surahTextCachePrefix${widget.surahNumber}';
-
-    final encodedAyahs = ayahs.map((ayah) {
-      return jsonEncode(Map<String, dynamic>.from(ayah as Map));
-    }).toList();
-
-    await prefs.setStringList(cacheKey, encodedAyahs);
-  }
-
-  Future<void> _refreshSurahInBackground() async {
     try {
-      final preferredAyahNumber = _currentVisibleAyah;
-      final downloadedAyahs = await _downloadArabicAyahs();
+      final prefs = await SharedPreferences.getInstance();
 
-      if (downloadedAyahs == null || !_isValidAyahList(downloadedAyahs)) {
-        return;
-      }
+      final cacheKey =
+          '$_surahTextCachePrefix${widget.surahNumber}';
 
-      await _saveSurahCache(downloadedAyahs);
+      final encodedAyahs = ayahs.map((ayah) {
+        return jsonEncode(Map<String, dynamic>.from(ayah as Map));
+      }).toList();
 
-      if (!mounted) return;
-
-      await _applyLoadedAyahs(
-        downloadedAyahs,
-        preservePosition: true,
-        preferredAyahNumber: preferredAyahNumber,
-      );
-
-      unawaited(_loadTranslationInBackground());
-    } catch (_) {
-      // نستمر باستخدام النسخة المحفوظة عند فشل الاتصال
+      await prefs.setStringList(cacheKey, encodedAyahs);
+    } catch (e) {
+      debugPrint('Quran cache saving error: $e');
     }
   }
 
@@ -1009,13 +1113,17 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       final pageIndex = newAyahs.indexWhere(
         (ayah) => ayah['page'] == widget.initialPage,
       );
+
       if (pageIndex >= 0) {
-        final pageAyahNumber = newAyahs[pageIndex]['numberInSurah'];
+        final pageAyahNumber =
+            newAyahs[pageIndex]['numberInSurah'];
+
         initialAyahNumber = pageAyahNumber is int
             ? pageAyahNumber
             : pageIndex + 1;
       } else {
         final savedIndex = prefs.getInt(savedPositionKey);
+
         if (savedIndex != null && savedIndex >= 1) {
           initialAyahNumber = savedIndex;
         }
@@ -1033,9 +1141,12 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
         .toInt();
 
     final selectedAyah = newAyahs[initialIndex];
-    final selectedAyahNumber = selectedAyah['numberInSurah'] is int
-        ? selectedAyah['numberInSurah'] as int
-        : initialIndex + 1;
+
+    final selectedAyahNumber =
+        selectedAyah['numberInSurah'] is int
+            ? selectedAyah['numberInSurah'] as int
+            : initialIndex + 1;
+
     final page = selectedAyah['page'];
     final savedBookmark = prefs.getInt(bookmarkKey);
 
@@ -1066,7 +1177,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
 
-        if (widget.initialAyahNumber != null || widget.initialPage != null) {
+        if (widget.initialAyahNumber != null ||
+            widget.initialPage != null) {
           _scrollToAyah(initialIndex);
         }
       });
@@ -1074,7 +1186,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   }
 
   // ======================================================
-  // تحميل الترجمة
+  // تحميل الترجمة الإنجليزية
   // ======================================================
 
   Future<void> _loadTranslationInBackground() async {
@@ -1097,7 +1209,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       if (decoded is! Map ||
           decoded['code'] != 200 ||
           decoded['data'] == null ||
-          decoded['data']['ayahs'] == null) {
+          decoded['data']['ayahs'] is! List) {
         return;
       }
 
@@ -1107,6 +1219,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       final translations = <int, String>{};
 
       for (final item in translationAyahs) {
+        if (item is! Map) continue;
+
         final number = item['numberInSurah'];
         final text = item['text'];
 
@@ -1129,8 +1243,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
           return updated;
         }).toList();
       });
-    } catch (_) {
-      // عدم توفر الترجمة لا يمنع عرض القرآن
+    } catch (e) {
+      debugPrint('Translation loading error: $e');
     }
   }
 
@@ -1150,12 +1264,10 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   }
 
   String _removeLeadingBismillah(String text) {
-    // الفاتحة والتوبة لا تعرض لهما بسملة منفصلة هنا.
-    // لا نستثني البقرة: آيتها الأولى "الم" لا تبدأ بالبسملة،
-    // لذلك ستبقى كما هي، بينما تزال البسملة فقط إذا كانت موجودة
-    // فعلياً في بداية نص الآية القادمة من المصدر.
+    // الفاتحة تبدأ بالبسملة كآية، والتوبة لا توجد قبلها بسملة.
+    // البقرة ليست مستثناة؛ لأن بعض ملفات النص تضع البسملة
+    // متصلة بالحروف المقطعة في أول آية.
     if (widget.surahNumber == 1 ||
-        widget.surahNumber == 2 ||
         widget.surahNumber == 9) {
       return text;
     }
@@ -1262,6 +1374,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
     final extraIndex = extras?['ayahIndex'];
     final extraAyahNumber = extras?['ayahNumber'];
+
     int index = -1;
 
     if (extraIndex is int &&
@@ -1282,26 +1395,40 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     setState(() {
       _ownsQuranPlayback = true;
       currentAyahIndex = index;
-      if (ayahNumber is int) _currentVisibleAyah = ayahNumber;
-      if (page is int) currentPage = page;
+
+      if (ayahNumber is int) {
+        _currentVisibleAyah = ayahNumber;
+      }
+
+      if (page is int) {
+        currentPage = page;
+      }
+
       isCompleted = false;
     });
 
     _scrollToAyah(index);
-    if (ayahNumber is int) unawaited(saveReadingPosition(ayahNumber));
+
+    if (ayahNumber is int) {
+      unawaited(saveReadingPosition(ayahNumber));
+    }
   }
 
   void _onPlaybackStateChanged(PlaybackState state) {
     if (!mounted || !_ownsQuranPlayback) return;
 
     final processing = state.processingState;
+
     setState(() {
       isPlaying = state.playing;
+
       isPaused = !state.playing &&
           processing == AudioProcessingState.ready;
+
       isLoadingAudio =
           processing == AudioProcessingState.loading ||
           processing == AudioProcessingState.buffering;
+
       isCompleted = processing == AudioProcessingState.completed;
     });
   }
@@ -1310,56 +1437,56 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   // التمرير إلى آية
   // ======================================================
 
-  
-void _scrollToAyah(int index) {
-  if (!mounted || index < 0 || index >= surahAyahs.length) {
-    return;
-  }
-
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (!mounted || !_scrollController.hasClients) return;
-
-    final position = _scrollController.position;
-    final totalItems = surahAyahs.length + 3;
-    final targetItem = index + 2;
-
-    final progress = (targetItem / (totalItems - 1))
-        .clamp(0.0, 1.0);
-
-    final estimatedOffset =
-        position.maxScrollExtent * progress;
-
-    _scrollController.jumpTo(
-      estimatedOffset.clamp(
-        position.minScrollExtent,
-        position.maxScrollExtent,
-      ),
-    );
+  void _scrollToAyah(int index) {
+    if (!mounted || index < 0 || index >= surahAyahs.length) {
+      return;
+    }
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || !_scrollController.hasClients) return;
 
-      final itemContext = _ayahKeys[index]?.currentContext;
+      final position = _scrollController.position;
+      final totalItems = surahAyahs.length + 3;
+      final targetItem = index + 2;
 
-      if (itemContext != null) {
-        Scrollable.ensureVisible(
-          itemContext,
-          duration: const Duration(milliseconds: 450),
-          curve: Curves.easeInOut,
-          alignment: 0.25,
-        );
-      }
+      final progress = (targetItem / (totalItems - 1))
+          .clamp(0.0, 1.0);
+
+      final estimatedOffset =
+          position.maxScrollExtent * progress;
+
+      _scrollController.jumpTo(
+        estimatedOffset.clamp(
+          position.minScrollExtent,
+          position.maxScrollExtent,
+        ),
+      );
+
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+
+        final itemContext = _ayahKeys[index]?.currentContext;
+
+        if (itemContext != null) {
+          Scrollable.ensureVisible(
+            itemContext,
+            duration: const Duration(milliseconds: 450),
+            curve: Curves.easeInOut,
+            alignment: 0.25,
+          );
+        }
+      });
     });
-  });
-}
-
+  }
 
   // ======================================================
   // متابعة الآية الظاهرة
   // ======================================================
 
   void _onScrollChanged() {
-    if (!mounted || surahAyahs.isEmpty || _ownsQuranPlayback) return;
+    if (!mounted || surahAyahs.isEmpty || _ownsQuranPlayback) {
+      return;
+    }
 
     final screenHeight = MediaQuery.of(context).size.height;
     final targetPosition = screenHeight * 0.35;
@@ -1379,7 +1506,9 @@ void _scrollToAyah(int index) {
         continue;
       }
 
-      final position = renderObject.localToGlobal(Offset.zero).dy;
+      final position =
+          renderObject.localToGlobal(Offset.zero).dy;
+
       final distance = (position - targetPosition).abs();
 
       if (position < screenHeight && distance < smallestDistance) {
@@ -1404,12 +1533,13 @@ void _scrollToAyah(int index) {
       currentAyahIndex = selectedIndex;
 
       final page = surahAyahs[selectedIndex]['page'];
+
       if (page is int) {
         currentPage = page;
       }
     });
 
-    saveReadingPosition(ayahNumber);
+    unawaited(saveReadingPosition(ayahNumber));
   }
 
   // ======================================================
@@ -1566,10 +1696,15 @@ void _scrollToAyah(int index) {
   // ======================================================
 
   Future<void> playAyah(int index, {bool autoPlay = true}) async {
-    if (index < 0 || index >= surahAyahs.length || isLoadingAudio) return;
+    if (index < 0 ||
+        index >= surahAyahs.length ||
+        isLoadingAudio) {
+      return;
+    }
 
     final ayah = surahAyahs[index];
     final ayahNumber = ayah['numberInSurah'];
+
     if (ayahNumber is! int) return;
 
     setState(() {
@@ -1592,6 +1727,7 @@ void _scrollToAyah(int index) {
       }
 
       final decoded = jsonDecode(response.body);
+
       if (decoded is! Map ||
           decoded['code'] != 200 ||
           decoded['data'] is! Map ||
@@ -1599,9 +1735,13 @@ void _scrollToAyah(int index) {
         throw Exception('بيانات صوت السورة غير متاحة');
       }
 
-      final audioAyahs = decoded['data']['ayahs'] as List<dynamic>;
+      final audioAyahs =
+          decoded['data']['ayahs'] as List<dynamic>;
+
       if (audioAyahs.length != surahAyahs.length) {
-        throw Exception('عدد المقاطع الصوتية لا يطابق عدد آيات السورة');
+        throw Exception(
+          'عدد المقاطع الصوتية لا يطابق عدد آيات السورة',
+        );
       }
 
       final playlist = <MediaItem>[];
@@ -1609,12 +1749,14 @@ void _scrollToAyah(int index) {
 
       for (var i = 0; i < audioAyahs.length; i++) {
         final audioAyah = audioAyahs[i];
+
         if (audioAyah is! Map) {
           throw Exception('بيانات إحدى الآيات الصوتية غير صالحة');
         }
 
         final numberInSurah = audioAyah['numberInSurah'];
         final audioUrl = audioAyah['audio'];
+
         if (numberInSurah is! int ||
             audioUrl is! String ||
             audioUrl.trim().isEmpty) {
@@ -1622,14 +1764,19 @@ void _scrollToAyah(int index) {
         }
 
         final localIndex = surahAyahs.indexWhere(
-          (textAyah) => textAyah['numberInSurah'] == numberInSurah,
+          (textAyah) =>
+              textAyah['numberInSurah'] == numberInSurah,
         );
+
         if (localIndex < 0) {
-          throw Exception('ترقيم الآيات الصوتية لا يطابق نص المصحف');
+          throw Exception(
+            'ترقيم الآيات الصوتية لا يطابق نص المصحف',
+          );
         }
 
         final pageValue = audioAyah['page'];
         final textPage = surahAyahs[localIndex]['page'];
+
         final page = pageValue is int
             ? pageValue
             : (textPage is int ? textPage : currentPage);
@@ -1657,10 +1804,13 @@ void _scrollToAyah(int index) {
       }
 
       if (initialIndex < 0 || playlist.isEmpty) {
-        throw Exception('لم يتم العثور على المقطع الصوتي للآية المطلوبة');
+        throw Exception(
+          'لم يتم العثور على المقطع الصوتي للآية المطلوبة',
+        );
       }
 
       await saveReadingPosition(ayahNumber);
+
       if (!mounted) return;
 
       await QuranAudioHandler.instance.loadPlaylist(
@@ -1670,6 +1820,7 @@ void _scrollToAyah(int index) {
       );
 
       if (!mounted) return;
+
       setState(() {
         _ownsQuranPlayback = true;
         currentAyahIndex = index;
@@ -1678,15 +1829,19 @@ void _scrollToAyah(int index) {
         isPaused = !autoPlay;
         isCompleted = false;
       });
+
       _scrollToAyah(index);
     } catch (e) {
       debugPrint('Quran playlist error: $e');
+
       if (!mounted) return;
+
       setState(() {
         isPlaying = false;
         isPaused = false;
         isLoadingAudio = false;
       });
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('تعذر تشغيل التلاوة: $e')),
       );
@@ -1710,7 +1865,9 @@ void _scrollToAyah(int index) {
       return;
     }
 
-    final shouldRestart = _ownsQuranPlayback && (isPlaying || isPaused);
+    final shouldRestart =
+        _ownsQuranPlayback && (isPlaying || isPaused);
+
     final resumePlaying = isPlaying;
     final resumeIndex = currentAyahIndex;
 
@@ -1720,13 +1877,20 @@ void _scrollToAyah(int index) {
       }
 
       await _saveReciter(name);
+
       if (!mounted) return;
 
-      if (shouldRestart && resumeIndex >= 0 && resumeIndex < surahAyahs.length) {
-        await playAyah(resumeIndex, autoPlay: resumePlaying);
+      if (shouldRestart &&
+          resumeIndex >= 0 &&
+          resumeIndex < surahAyahs.length) {
+        await playAyah(
+          resumeIndex,
+          autoPlay: resumePlaying,
+        );
       }
 
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('تم اختيار القارئ: $name'),
@@ -1735,9 +1899,13 @@ void _scrollToAyah(int index) {
       );
     } catch (e) {
       debugPrint('Reciter selection error: $e');
+
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تعذر تغيير القارئ')),
+        const SnackBar(
+          content: Text('تعذر تغيير القارئ'),
+        ),
       );
     }
   }
@@ -1847,15 +2015,12 @@ void _scrollToAyah(int index) {
     final number = ayah['numberInSurah'] as int? ?? index + 1;
     final originalText = ayah['text'] as String? ?? '';
 
-    // أول آية في سورة البقرة هي الحروف المقطعة (الم) وحدها.
-    // نحتفظ بنص المصدر إذا كان صحيحًا، ونستخدم الرسم العثماني المعروف
-    // كبديل فقط إذا وصل النص فارغًا أو ناقصًا من المصدر/الكاش.
-    final normalizedFirstText = _normalizeArabicForComparison(originalText);
-    final displayedText = (widget.surahNumber == 2 && number == 1)
-        ? (normalizedFirstText.startsWith('الم') ? originalText : 'الٓمٓ')
-        : (index == 0
-            ? _removeLeadingBismillah(originalText)
-            : originalText);
+    // إزالة البسملة من بداية الآية للعرض فقط.
+    // لا يتم تعديل النص الأصلي المستخدم في الصوت.
+    // في البقرة سيبقى نص (الٓمٓ) بعد فصل البسملة.
+    final displayedText = index == 0
+        ? _removeLeadingBismillah(originalText)
+        : originalText;
 
     final isCurrent = _currentVisibleAyah == number;
 
@@ -2084,6 +2249,7 @@ void _scrollToAyah(int index) {
                       setModalState(() {
                         fontSize = value;
                       });
+
                       setState(() {
                         fontSize = value;
                       });
@@ -2096,6 +2262,7 @@ void _scrollToAyah(int index) {
                   TextButton(
                     onPressed: () {
                       _saveFontSize(28);
+
                       setModalState(() {
                         fontSize = 28;
                       });
@@ -2229,7 +2396,9 @@ void _scrollToAyah(int index) {
           ),
           IconButton(
             tooltip: 'تشغيل الآية الحالية',
-            onPressed: !isLoadingAudio ? () => playAyah(currentAyahIndex) : null,
+            onPressed: !isLoadingAudio
+                ? () => playAyah(currentAyahIndex)
+                : null,
             icon: const Icon(
               Icons.play_arrow,
               color: _quranPurple,
@@ -2238,7 +2407,9 @@ void _scrollToAyah(int index) {
           ),
           IconButton(
             tooltip: 'إيقاف مؤقت',
-            onPressed: !_ownsQuranPlayback || !isPlaying || isLoadingAudio
+            onPressed: !_ownsQuranPlayback ||
+                    !isPlaying ||
+                    isLoadingAudio
                 ? null
                 : () async {
                     await QuranAudioHandler.instance.pause();
@@ -2254,7 +2425,9 @@ void _scrollToAyah(int index) {
                 ? null
                 : () async {
                     await QuranAudioHandler.instance.stopAllAudio();
+
                     if (!mounted) return;
+
                     setState(() {
                       _ownsQuranPlayback = false;
                       isPlaying = false;
@@ -2383,7 +2556,7 @@ void _scrollToAyah(int index) {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           const Icon(
-                            Icons.wifi_off,
+                            Icons.error_outline,
                             color: _quranPurple,
                             size: 45,
                           ),
@@ -2393,7 +2566,7 @@ void _scrollToAyah(int index) {
                             textAlign: TextAlign.center,
                             style: const TextStyle(
                               color: _quranText,
-                              fontSize: 16,
+                              fontSize: 14,
                             ),
                           ),
                           const SizedBox(height: 16),
@@ -2431,6 +2604,7 @@ void _scrollToAyah(int index) {
                                         is ScrollEndNotification) {
                                   _onScrollChanged();
                                 }
+
                                 return false;
                               },
                               child: _buildContinuousReader(),
