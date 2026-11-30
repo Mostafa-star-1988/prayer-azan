@@ -1,4 +1,3 @@
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
@@ -146,10 +145,12 @@ class NotificationService {
   Future<void> _initializeInternal() async {
     tz_data.initializeTimeZones();
 
-    final timeZoneName =
+    final timeZoneInfo =
         await FlutterTimezone.getLocalTimezone();
 
-    tz.setLocalLocation(tz.getLocation(timeZoneName));
+    tz.setLocalLocation(
+      tz.getLocation(timeZoneInfo.identifier),
+    );
 
     const androidSettings = AndroidInitializationSettings(
       '@mipmap/ic_launcher',
@@ -507,7 +508,6 @@ class NotificationService {
       'دعاء الشيخ الشعراوي',
       'اللهم تقبل صلاتنا ودعاءنا',
       duaTime,
-      // الإشعار تذكيري صامت؛ الدعاء الصوتي يُشغّل من قائمة التشغيل بعد اكتمال الأذان.
       _notificationDetails(postAdhanDua: true, playSound: false),
       androidScheduleMode:
           AndroidScheduleMode.inexactAllowWhileIdle,
