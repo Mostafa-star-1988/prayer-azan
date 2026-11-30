@@ -1,3 +1,4 @@
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -384,7 +385,6 @@ class _QuranScreenState extends State<QuranScreen> {
     }
   }
 
-  // تحميل فهرس السور من XML المحلي فقط.
   Future<bool> loadSurahs() async {
     if (!mounted) return false;
 
@@ -833,7 +833,7 @@ class _QuranScreenState extends State<QuranScreen> {
 }
 
 // ======================================================
-// شاشة قراءة المصحف
+// شاشة قارئ القرآن الكريم
 // ======================================================
 
 class QuranReaderScreen extends StatefulWidget {
@@ -853,408 +853,150 @@ class QuranReaderScreen extends StatefulWidget {
   });
 
   @override
-  State<QuranReaderScreen> createState() => _QuranReaderScreenState();
+  State<QuranReaderScreen> createState() =>
+      _QuranReaderScreenState();
 }
 
 class _QuranReaderScreenState extends State<QuranReaderScreen> {
   final ScrollController _scrollController = ScrollController();
 
-  List<Map<String, dynamic>> surahAyahs = [];
+  List<Map<String, dynamic>> ayahs = [];
+  Map<int, String> translations = {};
 
-  bool isLoading = true;
-  String? errorMessage;
+  bool loading = true;
+  bool translationLoading = false;
+  bool translationEnabled = false;
 
-  int currentAyahIndex = 0;
-  int _currentVisibleAyah = 1;
-  int currentPage = 1;
+  String? error;
 
   double fontSize = 28;
 
+  int selectedAyah = 1;
+  int currentPage = 1;
+
   String selectedReciter = 'مشاري العفاسي';
-  String selectedEdition = 'ar.alafasy';
 
-  bool isPlaying = false;
-  bool isPaused = false;
-  bool isLoadingAudio = false;
-  bool isCompleted = false;
-  bool isBookmarked = false;
-  bool _ownsQuranPlayback = false;
+  int? bookmarkedAyah;
 
-  StreamSubscription<MediaItem?>? _mediaItemSubscription;
-  StreamSubscription<PlaybackState>? _playbackSubscription;
-
-  final Map<int, GlobalKey> _ayahKeys = {};
-
-  static const String _bookmarkKey = 'quran_bookmark_surah_';
-  static const String _readingPositionKey = 'quran_reading_position_';
-
-  String get savedPositionKey =>
-      '$_readingPositionKey${widget.surahNumber}';
-
-  String get bookmarkKey =>
-      '$_bookmarkKey${widget.surahNumber}';
-
-  bool get _isArabic => AppLanguageService.isArabic;
+  bool _initialPositionApplied = false;
+  bool _disposed = false;
 
   @override
   void initState() {
     super.initState();
 
-    final handler = QuranAudioHandler.instance;
+    selectedAyah = widget.initialAyahNumber ?? 1;
+    currentPage = widget.initialPage ?? 1;
 
-    _mediaItemSubscription =
-        handler.mediaItem.listen(_onMediaItemChanged);
-
-    _playbackSubscription =
-        handler.playbackState.listen(_onPlaybackStateChanged);
-
-    _initializeReader();
+    _loadPreferences();
+    _loadSurah();
   }
 
-  Future<void> _initializeReader() async {
-    await Future.wait([
-      _loadFontSize(),
-      _loadReciter(),
-      loadSurah(),
-    ]);
+  @override
+  void dispose() {
+    _disposed = true;
+    _scrollController.dispose();
+    super.dispose();
   }
 
-  Future<void> _loadFontSize() async {
-    final prefs = await SharedPreferences.getInstance();
-    final savedSize = prefs.getDouble(_fontSizeKey);
-
-    if (!mounted) return;
-
-    if (savedSize != null) {
-      setState(() {
-        fontSize = savedSize.clamp(18, 48).toDouble();
-      });
-    }
-  }
-
-  Future<void> _saveFontSize(double value) async {
-    final prefs = await SharedPreferences.getInstance();
-
-    await prefs.setDouble(_fontSizeKey, value);
-
-    if (!mounted) return;
-
-    setState(() {
-      fontSize = value;
-    });
-  }
-
-  Future<void> _loadReciter() async {
-    final prefs = await SharedPreferences.getInstance();
-    final savedReciter = prefs.getString(_reciterKey);
-
-    if (!mounted) return;
-
-    if (savedReciter != null && reciters.containsKey(savedReciter)) {
-      setState(() {
-        selectedReciter = savedReciter;
-        selectedEdition = reciters[savedReciter]!;
-      });
-    }
-  }
-
-  Future<void> _saveReciter(String name) async {
-    final prefs = await SharedPreferences.getInstance();
-
-    await prefs.setString(_reciterKey, name);
-
-    if (!mounted) return;
-
-    setState(() {
-      selectedReciter = name;
-      selectedEdition = reciters[name]!;
-    });
-  }
-
-  // ======================================================
-  // تحميل السورة من ملف القرآن المحلي
-  // ======================================================
-
-  Future<bool> loadSurah() async {
-    if (mounted) {
-      setState(() {
-        isLoading = true;
-        errorMessage = null;
-      });
-    }
-
-    try {
-      // لا نستخدم الكاش القديم أو الإنترنت لنص الآيات.
-      // الملف المحلي هو المصدر الأساسي للنص القرآني.
-      final localAyahs = await _LocalQuranData.loadSurahAyahs(
-        widget.surahNumber,
-      );
-
-      if (!_isValidAyahList(localAyahs)) {
-        throw Exception('بيانات السورة المحلية غير مكتملة');
-      }
-
-      await _applyLoadedAyahs(localAyahs);
-
-      if (!_isArabic) {
-        unawaited(_loadTranslationInBackground());
-      }
-
-      // حفظ نسخة جديدة اختيارية بعد التأكد من سلامة النص المحلي.
-      unawaited(_saveSurahCache(localAyahs));
-
-      return true;
-    } catch (e) {
-      debugPrint('Local Quran loading error: $e');
-
-      if (!mounted) return false;
-
-      setState(() {
-        isLoading = false;
-        errorMessage =
-            'تعذر قراءة السورة من ملفات القرآن المحلية. '
-            'تأكد من وجود ملفي القرآن داخل assets/data. '
-            '\n\nالتفاصيل: $e';
-      });
-
-      return false;
-    }
-  }
-
-  bool _isValidAyahList(List<dynamic> ayahs) {
-    if (ayahs.isEmpty) return false;
-
-    final metadata = widget.surahs.where(
-      (item) => item is Map && item['number'] == widget.surahNumber,
-    ).toList();
-
-    if (metadata.isNotEmpty && metadata.first is Map) {
-      final expected =
-          (metadata.first as Map)['numberOfAyahs'];
-
-      if (expected is int && ayahs.length != expected) {
-        return false;
-      }
-    }
-
-    for (var i = 0; i < ayahs.length; i++) {
-      final ayah = ayahs[i];
-
-      if (ayah is! Map) return false;
-      if (ayah['numberInSurah'] != i + 1) return false;
-      if (ayah['text'] is! String) return false;
-      if ((ayah['text'] as String).trim().isEmpty) return false;
-    }
-
-    return true;
-  }
-
-  Future<void> _saveSurahCache(List<dynamic> ayahs) async {
+  Future<void> _loadPreferences() async {
     try {
       final prefs = await SharedPreferences.getInstance();
 
-      final cacheKey =
-          '$_surahTextCachePrefix${widget.surahNumber}';
+      final savedFontSize = prefs.getDouble(_fontSizeKey);
+      final savedReciter = prefs.getString(_reciterKey);
+      final savedBookmark = prefs.getString(_bookmarkKey);
 
-      final encodedAyahs = ayahs.map((ayah) {
-        return jsonEncode(Map<String, dynamic>.from(ayah as Map));
-      }).toList();
+      int? savedAyah;
 
-      await prefs.setStringList(cacheKey, encodedAyahs);
-    } catch (e) {
-      debugPrint('Quran cache saving error: $e');
-    }
-  }
+      if (savedBookmark != null) {
+        try {
+          final decoded = jsonDecode(savedBookmark);
 
-  // ======================================================
-  // تجهيز الآيات
-  // ======================================================
+          if (decoded is Map &&
+              decoded['surahNumber'] == widget.surahNumber) {
+            final value = decoded['ayahNumber'];
 
-  Future<void> _applyLoadedAyahs(
-    List<dynamic> sourceAyahs, {
-    bool preservePosition = false,
-    int? preferredAyahNumber,
-  }) async {
-    final oldTranslations = <int, String>{};
-
-    for (final ayah in surahAyahs) {
-      final number = ayah['numberInSurah'];
-      final translation = ayah['englishTranslation'];
-
-      if (number is int &&
-          translation is String &&
-          translation.isNotEmpty) {
-        oldTranslations[number] = translation;
-      }
-    }
-
-    final newAyahs = sourceAyahs.map((source) {
-      final ayah = Map<String, dynamic>.from(source as Map);
-      final number = ayah['numberInSurah'];
-
-      if (number is int && oldTranslations.containsKey(number)) {
-        ayah['englishTranslation'] = oldTranslations[number];
-      }
-
-      return ayah;
-    }).toList();
-
-    if (newAyahs.isEmpty) return;
-
-    final prefs = await SharedPreferences.getInstance();
-
-    int initialAyahNumber = 1;
-
-    if (preservePosition && preferredAyahNumber != null) {
-      initialAyahNumber = preferredAyahNumber;
-    } else if (widget.initialAyahNumber != null) {
-      initialAyahNumber = widget.initialAyahNumber!;
-    } else if (widget.initialPage != null) {
-      final pageIndex = newAyahs.indexWhere(
-        (ayah) => ayah['page'] == widget.initialPage,
-      );
-
-      if (pageIndex >= 0) {
-        final pageAyahNumber =
-            newAyahs[pageIndex]['numberInSurah'];
-
-        initialAyahNumber = pageAyahNumber is int
-            ? pageAyahNumber
-            : pageIndex + 1;
-      } else {
-        final savedIndex = prefs.getInt(savedPositionKey);
-
-        if (savedIndex != null && savedIndex >= 1) {
-          initialAyahNumber = savedIndex;
-        }
-      }
-    } else {
-      final savedIndex = prefs.getInt(savedPositionKey);
-
-      if (savedIndex != null && savedIndex >= 1) {
-        initialAyahNumber = savedIndex;
-      }
-    }
-
-    final initialIndex = (initialAyahNumber - 1)
-        .clamp(0, newAyahs.length - 1)
-        .toInt();
-
-    final selectedAyah = newAyahs[initialIndex];
-
-    final selectedAyahNumber =
-        selectedAyah['numberInSurah'] is int
-            ? selectedAyah['numberInSurah'] as int
-            : initialIndex + 1;
-
-    final page = selectedAyah['page'];
-    final savedBookmark = prefs.getInt(bookmarkKey);
-
-    if (!mounted) return;
-
-    setState(() {
-      surahAyahs = newAyahs;
-      currentAyahIndex = initialIndex;
-      _currentVisibleAyah = selectedAyahNumber;
-      currentPage = page is int ? page : 1;
-      isBookmarked = savedBookmark == selectedAyahNumber;
-      isLoading = false;
-      errorMessage = null;
-    });
-
-    _ayahKeys
-      ..clear()
-      ..addEntries(
-        List.generate(
-          newAyahs.length,
-          (index) => MapEntry(index, GlobalKey()),
-        ),
-      );
-
-    await saveReadingPosition(selectedAyahNumber);
-
-    if (!preservePosition) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-
-        if (widget.initialAyahNumber != null ||
-            widget.initialPage != null) {
-          _scrollToAyah(initialIndex);
-        }
-      });
-    }
-  }
-
-  // ======================================================
-  // تحميل الترجمة الإنجليزية
-  // ======================================================
-
-  Future<void> _loadTranslationInBackground() async {
-    if (_isArabic || surahAyahs.isEmpty) return;
-
-    try {
-      final url = Uri.parse(
-        'https://api.alquran.cloud/v1/surah/'
-        '${widget.surahNumber}/en.sahih',
-      );
-
-      final response = await http.get(url).timeout(
-        const Duration(seconds: 15),
-      );
-
-      if (response.statusCode != 200) return;
-
-      final decoded = jsonDecode(response.body);
-
-      if (decoded is! Map ||
-          decoded['code'] != 200 ||
-          decoded['data'] == null ||
-          decoded['data']['ayahs'] is! List) {
-        return;
-      }
-
-      final translationAyahs =
-          decoded['data']['ayahs'] as List<dynamic>;
-
-      final translations = <int, String>{};
-
-      for (final item in translationAyahs) {
-        if (item is! Map) continue;
-
-        final number = item['numberInSurah'];
-        final text = item['text'];
-
-        if (number is int && text is String) {
-          translations[number] = text;
-        }
+            if (value is int) {
+              savedAyah = value;
+            }
+          }
+        } catch (_) {}
       }
 
       if (!mounted) return;
 
       setState(() {
-        surahAyahs = surahAyahs.map((ayah) {
-          final updated = Map<String, dynamic>.from(ayah);
-          final number = updated['numberInSurah'];
+        if (savedFontSize != null) {
+          fontSize = savedFontSize.clamp(20.0, 42.0);
+        }
 
-          if (number is int && translations.containsKey(number)) {
-            updated['englishTranslation'] = translations[number];
-          }
+        if (savedReciter != null &&
+            reciters.containsKey(savedReciter)) {
+          selectedReciter = savedReciter;
+        }
 
-          return updated;
-        }).toList();
+        bookmarkedAyah = savedAyah;
       });
     } catch (e) {
-      debugPrint('Translation loading error: $e');
+      debugPrint('Quran preferences error: $e');
     }
   }
 
-  // ======================================================
-  // معالجة البسملة للعرض فقط
-  // ======================================================
+  Future<void> _loadSurah() async {
+    if (!mounted) return;
 
-  String _normalizeArabicForComparison(String value) {
+    setState(() {
+      loading = true;
+      error = null;
+    });
+
+    try {
+      final result = await _LocalQuranData.loadSurahAyahs(
+        widget.surahNumber,
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        ayahs = result;
+        loading = false;
+      });
+
+      _saveReadingPosition();
+
+      if (translationEnabled) {
+        _loadTranslationInBackground();
+      }
+
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _applyInitialPosition();
+      });
+    } catch (e) {
+      debugPrint('Quran reader loading error: $e');
+
+      if (!mounted) return;
+
+      setState(() {
+        loading = false;
+        error = 'تعذر تحميل آيات السورة: $e';
+      });
+    }
+  }
+
+  // ====================================================
+  // تنظيف النص للمقارنة فقط
+  // لا يتم تعديل النص القرآني المعروض
+  // ====================================================
+
+  String _normalizeArabic(String value) {
     return value
-        .replaceAll(RegExp(r'[\u064B-\u065F\u0670\u06D6-\u06ED]'), '')
+        .replaceAll(
+          RegExp(
+            r'[\u064B-\u065F\u0670\u06D6-\u06ED]',
+          ),
+          '',
+        )
         .replaceAll('ٱ', 'ا')
         .replaceAll('أ', 'ا')
         .replaceAll('إ', 'ا')
@@ -1263,889 +1005,74 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
         .trim();
   }
 
+  // ====================================================
+  // إزالة البسملة من بداية الآية الأولى فقط
+  // مع الاحتفاظ بالحروف المقطعة مثل الٓمٓ
+  // ====================================================
+
   String _removeLeadingBismillah(String text) {
-    // الفاتحة تبدأ بالبسملة كآية، والتوبة لا توجد قبلها بسملة.
-    // البقرة ليست مستثناة؛ لأن بعض ملفات النص تضع البسملة
-    // متصلة بالحروف المقطعة في أول آية.
     if (widget.surahNumber == 1 ||
         widget.surahNumber == 9) {
       return text;
     }
 
-    const bismillah = 'بسم الله الرحمن الرحيم';
+    final normalized = _normalizeArabic(text);
 
-    final normalizedText = _normalizeArabicForComparison(text);
-    final normalizedBismillah =
-        _normalizeArabicForComparison(bismillah);
+    const normalizedBismillah =
+        'بسم الله الرحمن الرحيم';
 
-    if (!normalizedText.startsWith(normalizedBismillah)) {
+    if (!normalized.startsWith(normalizedBismillah)) {
       return text;
     }
 
-    int originalIndex = 0;
-    int matchedCharacters = 0;
+    // نحدد نهاية الكلمات الأربع في النص الأصلي،
+    // وليس في النص المنظف، حتى لا نفقد التشكيل.
+    var wordCount = 0;
+    var index = 0;
+    var insideWord = false;
 
-    while (originalIndex < text.length &&
-        matchedCharacters < normalizedBismillah.length) {
-      final character = text[originalIndex];
+    while (index < text.length && wordCount < 4) {
+      final character = text[index];
+      final isWhitespace = RegExp(r'\s').hasMatch(character);
 
-      if (RegExp(r'[\u064B-\u065F\u0670\u06D6-\u06ED]')
-          .hasMatch(character)) {
-        originalIndex++;
-        continue;
+      if (!isWhitespace && !insideWord) {
+        wordCount++;
+        insideWord = true;
+      } else if (isWhitespace) {
+        insideWord = false;
       }
 
-      if (character.trim().isEmpty) {
-        originalIndex++;
-        continue;
-      }
-
-      final normalizedCharacter =
-          _normalizeArabicForComparison(character);
-
-      if (normalizedCharacter.isEmpty) {
-        originalIndex++;
-        continue;
-      }
-
-      matchedCharacters += normalizedCharacter.length;
-      originalIndex++;
+      index++;
     }
 
-    while (originalIndex < text.length) {
-      final character = text[originalIndex];
-
-      if (RegExp(r'[\u064B-\u065F\u0670\u06D6-\u06ED]')
-              .hasMatch(character) ||
-          character.trim().isEmpty) {
-        originalIndex++;
-      } else {
-        break;
-      }
+    // تجاوز المسافات بعد البسملة.
+    while (index < text.length &&
+        RegExp(r'\s').hasMatch(text[index])) {
+      index++;
     }
 
-    return text.substring(originalIndex).trim();
+    final remaining = text.substring(index).trim();
+
+    return remaining.isEmpty ? text : remaining;
   }
 
-  // ======================================================
-  // حفظ موضع القراءة
-  // ======================================================
-
-  Future<void> saveReadingPosition(int ayahNumber) async {
-    final prefs = await SharedPreferences.getInstance();
-
-    await prefs.setInt(savedPositionKey, ayahNumber);
-
-    final generalPosition = {
-      'surahNumber': widget.surahNumber,
-      'surahName': widget.surahName,
-      'ayahNumber': ayahNumber,
-      'page': currentPage,
-    };
-
-    await prefs.setString(
-      _lastReadingKey,
-      jsonEncode(generalPosition),
-    );
-  }
-
-  // ======================================================
-  // مزامنة التلاوة مع الآية الحالية
-  // ======================================================
-
-  void _onMediaItemChanged(MediaItem? item) {
-    if (!mounted) return;
-
-    final extras = item?.extras;
-    final isQuranItem = extras?['audio_type'] == 'quran';
-    final itemSurah = extras?['surahNumber'];
-
-    if (!isQuranItem || itemSurah != widget.surahNumber) {
-      if (_ownsQuranPlayback) {
-        setState(() {
-          _ownsQuranPlayback = false;
-          isPlaying = false;
-          isPaused = false;
-          isCompleted = false;
-        });
-      }
-      return;
+  String _displayAyahText(int index) {
+    if (index < 0 || index >= ayahs.length) {
+      return '';
     }
 
-    final extraIndex = extras?['ayahIndex'];
-    final extraAyahNumber = extras?['ayahNumber'];
+    final originalText = ayahs[index]['text']?.toString() ?? '';
 
-    int index = -1;
-
-    if (extraIndex is int &&
-        extraIndex >= 0 &&
-        extraIndex < surahAyahs.length) {
-      index = extraIndex;
-    } else if (extraAyahNumber is int) {
-      index = surahAyahs.indexWhere(
-        (ayah) => ayah['numberInSurah'] == extraAyahNumber,
-      );
+    if (index == 0) {
+      return _removeLeadingBismillah(originalText);
     }
 
-    if (index < 0 || index >= surahAyahs.length) return;
-
-    final ayahNumber = surahAyahs[index]['numberInSurah'];
-    final page = extras?['page'] ?? surahAyahs[index]['page'];
-
-    setState(() {
-      _ownsQuranPlayback = true;
-      currentAyahIndex = index;
-
-      if (ayahNumber is int) {
-        _currentVisibleAyah = ayahNumber;
-      }
-
-      if (page is int) {
-        currentPage = page;
-      }
-
-      isCompleted = false;
-    });
-
-    _scrollToAyah(index);
-
-    if (ayahNumber is int) {
-      unawaited(saveReadingPosition(ayahNumber));
-    }
+    return originalText;
   }
 
-  void _onPlaybackStateChanged(PlaybackState state) {
-    if (!mounted || !_ownsQuranPlayback) return;
-
-    final processing = state.processingState;
-
-    setState(() {
-      isPlaying = state.playing;
-
-      isPaused = !state.playing &&
-          processing == AudioProcessingState.ready;
-
-      isLoadingAudio =
-          processing == AudioProcessingState.loading ||
-          processing == AudioProcessingState.buffering;
-
-      isCompleted = processing == AudioProcessingState.completed;
-    });
-  }
-
-  // ======================================================
-  // التمرير إلى آية
-  // ======================================================
-
-  void _scrollToAyah(int index) {
-    if (!mounted || index < 0 || index >= surahAyahs.length) {
-      return;
-    }
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scrollController.hasClients) return;
-
-      final position = _scrollController.position;
-      final totalItems = surahAyahs.length + 3;
-      final targetItem = index + 2;
-
-      final progress = (targetItem / (totalItems - 1))
-          .clamp(0.0, 1.0);
-
-      final estimatedOffset =
-          position.maxScrollExtent * progress;
-
-      _scrollController.jumpTo(
-        estimatedOffset.clamp(
-          position.minScrollExtent,
-          position.maxScrollExtent,
-        ),
-      );
-
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-
-        final itemContext = _ayahKeys[index]?.currentContext;
-
-        if (itemContext != null) {
-          Scrollable.ensureVisible(
-            itemContext,
-            duration: const Duration(milliseconds: 450),
-            curve: Curves.easeInOut,
-            alignment: 0.25,
-          );
-        }
-      });
-    });
-  }
-
-  // ======================================================
-  // متابعة الآية الظاهرة
-  // ======================================================
-
-  void _onScrollChanged() {
-    if (!mounted || surahAyahs.isEmpty || _ownsQuranPlayback) {
-      return;
-    }
-
-    final screenHeight = MediaQuery.of(context).size.height;
-    final targetPosition = screenHeight * 0.35;
-
-    int? visibleIndex;
-    double smallestDistance = double.infinity;
-
-    for (int i = 0; i < surahAyahs.length; i++) {
-      final key = _ayahKeys[i];
-      final itemContext = key?.currentContext;
-
-      if (itemContext == null) continue;
-
-      final renderObject = itemContext.findRenderObject();
-
-      if (renderObject is! RenderBox || !renderObject.hasSize) {
-        continue;
-      }
-
-      final position =
-          renderObject.localToGlobal(Offset.zero).dy;
-
-      final distance = (position - targetPosition).abs();
-
-      if (position < screenHeight && distance < smallestDistance) {
-        smallestDistance = distance;
-        visibleIndex = i;
-      }
-    }
-
-    final selectedIndex = visibleIndex;
-    if (selectedIndex == null) return;
-
-    final ayahNumber =
-        surahAyahs[selectedIndex]['numberInSurah'];
-
-    if (ayahNumber is! int ||
-        ayahNumber == _currentVisibleAyah) {
-      return;
-    }
-
-    setState(() {
-      _currentVisibleAyah = ayahNumber;
-      currentAyahIndex = selectedIndex;
-
-      final page = surahAyahs[selectedIndex]['page'];
-
-      if (page is int) {
-        currentPage = page;
-      }
-    });
-
-    unawaited(saveReadingPosition(ayahNumber));
-  }
-
-  // ======================================================
-  // فهرس السور
-  // ======================================================
-
-  void _showSurahIndex() {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (modalContext) {
-        return Container(
-          height: MediaQuery.of(modalContext).size.height * 0.75,
-          decoration: const BoxDecoration(
-            color: _quranCard,
-            borderRadius: BorderRadius.vertical(
-              top: Radius.circular(24),
-            ),
-          ),
-          child: Column(
-            children: [
-              const SizedBox(height: 14),
-              Container(
-                width: 42,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: _quranGold,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              const SizedBox(height: 18),
-              const Text(
-                'فهرس السور',
-                style: TextStyle(
-                  color: _quranPurple,
-                  fontSize: 21,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Expanded(
-                child: ListView.builder(
-                  itemCount: widget.surahs.length,
-                  itemBuilder: (context, index) {
-                    final surah = widget.surahs[index];
-
-                    if (surah is! Map) {
-                      return const SizedBox.shrink();
-                    }
-
-                    final number = surah['number'] as int;
-                    final name = surah['name'] as String;
-
-                    return ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: _quranSoftGold,
-                        child: Text(
-                          '$number',
-                          style: const TextStyle(
-                            color: _quranPurple,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                      title: Text(
-                        name,
-                        style: const TextStyle(
-                          color: _quranPurple,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      selected: number == widget.surahNumber,
-                      selectedTileColor: _quranSoftPurple,
-                      onTap: () {
-                        Navigator.pop(modalContext);
-
-                        if (number != widget.surahNumber) {
-                          Navigator.of(this.context).pushReplacement(
-                            MaterialPageRoute(
-                              builder: (_) => QuranReaderScreen(
-                                surahNumber: number,
-                                surahName: name,
-                                surahs: widget.surahs,
-                              ),
-                            ),
-                          );
-                        }
-                      },
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  // ======================================================
-  // العلامة المرجعية
-  // ======================================================
-
-  Future<void> _saveBookmark() async {
-    final prefs = await SharedPreferences.getInstance();
-
-    await prefs.setInt(
-      bookmarkKey,
-      _currentVisibleAyah,
-    );
-
-    final bookmarkData = {
-      'surahNumber': widget.surahNumber,
-      'surahName': widget.surahName,
-      'ayahNumber': _currentVisibleAyah,
-      'page': currentPage,
-    };
-
-    await prefs.setString(
-      _bookmarkKey,
-      jsonEncode(bookmarkData),
-    );
-
-    if (!mounted) return;
-
-    setState(() {
-      isBookmarked = true;
-    });
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('تم حفظ العلامة المرجعية'),
-        duration: Duration(seconds: 2),
-      ),
-    );
-  }
-
-  Future<void> _removeBookmark() async {
-    final prefs = await SharedPreferences.getInstance();
-
-    await prefs.remove(bookmarkKey);
-    await prefs.remove(_bookmarkKey);
-
-    if (!mounted) return;
-
-    setState(() {
-      isBookmarked = false;
-    });
-  }
-
-  // ======================================================
-  // تشغيل آية
-  // ======================================================
-
-  Future<void> playAyah(int index, {bool autoPlay = true}) async {
-    if (index < 0 ||
-        index >= surahAyahs.length ||
-        isLoadingAudio) {
-      return;
-    }
-
-    final ayah = surahAyahs[index];
-    final ayahNumber = ayah['numberInSurah'];
-
-    if (ayahNumber is! int) return;
-
-    setState(() {
-      isLoadingAudio = true;
-      isCompleted = false;
-    });
-
-    try {
-      final url = Uri.parse(
-        'https://api.alquran.cloud/v1/surah/'
-        '${widget.surahNumber}/$selectedEdition',
-      );
-
-      final response = await http.get(url).timeout(
-        const Duration(seconds: 20),
-      );
-
-      if (response.statusCode != 200) {
-        throw Exception('تعذر تحميل صوت السورة');
-      }
-
-      final decoded = jsonDecode(response.body);
-
-      if (decoded is! Map ||
-          decoded['code'] != 200 ||
-          decoded['data'] is! Map ||
-          decoded['data']['ayahs'] is! List) {
-        throw Exception('بيانات صوت السورة غير متاحة');
-      }
-
-      final audioAyahs =
-          decoded['data']['ayahs'] as List<dynamic>;
-
-      if (audioAyahs.length != surahAyahs.length) {
-        throw Exception(
-          'عدد المقاطع الصوتية لا يطابق عدد آيات السورة',
-        );
-      }
-
-      final playlist = <MediaItem>[];
-      int initialIndex = -1;
-
-      for (var i = 0; i < audioAyahs.length; i++) {
-        final audioAyah = audioAyahs[i];
-
-        if (audioAyah is! Map) {
-          throw Exception('بيانات إحدى الآيات الصوتية غير صالحة');
-        }
-
-        final numberInSurah = audioAyah['numberInSurah'];
-        final audioUrl = audioAyah['audio'];
-
-        if (numberInSurah is! int ||
-            audioUrl is! String ||
-            audioUrl.trim().isEmpty) {
-          throw Exception('رابط صوت إحدى الآيات غير متاح');
-        }
-
-        final localIndex = surahAyahs.indexWhere(
-          (textAyah) =>
-              textAyah['numberInSurah'] == numberInSurah,
-        );
-
-        if (localIndex < 0) {
-          throw Exception(
-            'ترقيم الآيات الصوتية لا يطابق نص المصحف',
-          );
-        }
-
-        final pageValue = audioAyah['page'];
-        final textPage = surahAyahs[localIndex]['page'];
-
-        final page = pageValue is int
-            ? pageValue
-            : (textPage is int ? textPage : currentPage);
-
-        playlist.add(
-          MediaItem(
-            id: audioUrl,
-            title: 'الآية $numberInSurah - ${widget.surahName}',
-            artist: selectedReciter,
-            album: 'القرآن الكريم',
-            extras: {
-              'audio_type': 'quran',
-              'surahNumber': widget.surahNumber,
-              'surahName': widget.surahName,
-              'ayahNumber': numberInSurah,
-              'ayahIndex': localIndex,
-              'page': page,
-            },
-          ),
-        );
-
-        if (numberInSurah == ayahNumber) {
-          initialIndex = i;
-        }
-      }
-
-      if (initialIndex < 0 || playlist.isEmpty) {
-        throw Exception(
-          'لم يتم العثور على المقطع الصوتي للآية المطلوبة',
-        );
-      }
-
-      await saveReadingPosition(ayahNumber);
-
-      if (!mounted) return;
-
-      await QuranAudioHandler.instance.loadPlaylist(
-        items: playlist,
-        initialIndex: initialIndex,
-        autoPlay: autoPlay,
-      );
-
-      if (!mounted) return;
-
-      setState(() {
-        _ownsQuranPlayback = true;
-        currentAyahIndex = index;
-        _currentVisibleAyah = ayahNumber;
-        isPlaying = autoPlay;
-        isPaused = !autoPlay;
-        isCompleted = false;
-      });
-
-      _scrollToAyah(index);
-    } catch (e) {
-      debugPrint('Quran playlist error: $e');
-
-      if (!mounted) return;
-
-      setState(() {
-        isPlaying = false;
-        isPaused = false;
-        isLoadingAudio = false;
-      });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('تعذر تشغيل التلاوة: $e')),
-      );
-    } finally {
-      if (mounted) {
-        setState(() {
-          isLoadingAudio = false;
-        });
-      }
-    }
-  }
-
-  // ======================================================
-  // تغيير القارئ
-  // ======================================================
-
-  Future<void> changeReciter(String name) async {
-    if (isLoadingAudio ||
-        !reciters.containsKey(name) ||
-        name == selectedReciter) {
-      return;
-    }
-
-    final shouldRestart =
-        _ownsQuranPlayback && (isPlaying || isPaused);
-
-    final resumePlaying = isPlaying;
-    final resumeIndex = currentAyahIndex;
-
-    try {
-      if (_ownsQuranPlayback) {
-        await QuranAudioHandler.instance.stopAllAudio();
-      }
-
-      await _saveReciter(name);
-
-      if (!mounted) return;
-
-      if (shouldRestart &&
-          resumeIndex >= 0 &&
-          resumeIndex < surahAyahs.length) {
-        await playAyah(
-          resumeIndex,
-          autoPlay: resumePlaying,
-        );
-      }
-
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('تم اختيار القارئ: $name'),
-          duration: const Duration(seconds: 2),
-        ),
-      );
-    } catch (e) {
-      debugPrint('Reciter selection error: $e');
-
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('تعذر تغيير القارئ'),
-        ),
-      );
-    }
-  }
-
-  // ======================================================
-  // الأرقام العربية
-  // ======================================================
-
-  String _toArabicNumbers(int number) {
-    const arabicDigits = [
-      '٠',
-      '١',
-      '٢',
-      '٣',
-      '٤',
-      '٥',
-      '٦',
-      '٧',
-      '٨',
-      '٩',
-    ];
-
-    return number.toString().split('').map((digit) {
-      return arabicDigits[int.parse(digit)];
-    }).join();
-  }
-
-  // ======================================================
-  // ترجمة الآية
-  // ======================================================
-
-  Widget _buildTranslation(Map<String, dynamic> ayah) {
-    if (_isArabic) {
-      return const SizedBox.shrink();
-    }
-
-    final translation =
-        ayah['englishTranslation'] as String?;
-
-    if (translation == null || translation.isEmpty) {
-      return const SizedBox.shrink();
-    }
-
-    return Padding(
-      padding: const EdgeInsets.only(
-        top: 10,
-        bottom: 8,
-      ),
-      child: Directionality(
-        textDirection: TextDirection.ltr,
-        child: Text(
-          translation,
-          textAlign: TextAlign.left,
-          style: const TextStyle(
-            color: _quranSecondaryText,
-            fontSize: 15,
-            height: 1.6,
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ======================================================
-  // علامة رقم الآية المزخرفة
-  // ======================================================
-
-  Widget _buildAyahMarker(int number) {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 5),
-      width: 38,
-      height: 38,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: _quranGold,
-          width: 1.5,
-        ),
-        color: _quranSoftGold,
-        boxShadow: [
-          BoxShadow(
-            color: _quranGold.withOpacity(0.18),
-            blurRadius: 5,
-          ),
-        ],
-      ),
-      child: Center(
-        child: Text(
-          _toArabicNumbers(number),
-          style: const TextStyle(
-            color: _quranPurple,
-            fontSize: 13,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ======================================================
-  // بناء الآية
-  // ======================================================
-
-  Widget _buildPageAyah(int index) {
-    final ayah = surahAyahs[index];
-
-    final number = ayah['numberInSurah'] as int? ?? index + 1;
-    final originalText = ayah['text'] as String? ?? '';
-
-    // إزالة البسملة من بداية الآية للعرض فقط.
-    // لا يتم تعديل النص الأصلي المستخدم في الصوت.
-    // في البقرة سيبقى نص (الٓمٓ) بعد فصل البسملة.
-    final displayedText = index == 0
-        ? _removeLeadingBismillah(originalText)
-        : originalText;
-
-    final isCurrent = _currentVisibleAyah == number;
-
-    return Container(
-      key: _ayahKeys[index],
-      margin: const EdgeInsets.symmetric(
-        horizontal: 14,
-        vertical: 8,
-      ),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: isCurrent
-            ? _quranSoftGold.withOpacity(0.65)
-            : _quranCard,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: isCurrent
-              ? _quranGold.withOpacity(0.85)
-              : _quranGold.withOpacity(0.2),
-          width: isCurrent ? 1.2 : 0.7,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Directionality(
-            textDirection: TextDirection.rtl,
-            child: Wrap(
-              alignment: WrapAlignment.start,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  displayedText,
-                  textAlign: TextAlign.justify,
-                  style: TextStyle(
-                    color: _quranText,
-                    fontSize: fontSize,
-                    height: 2.0,
-                    fontFamily: 'Uthmanic',
-                  ),
-                ),
-                _buildAyahMarker(number),
-              ],
-            ),
-          ),
-          _buildTranslation(ayah),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: IconButton(
-              tooltip: 'تشغيل الآية',
-              onPressed: () => playAyah(index),
-              icon: Icon(
-                isCurrent && isPlaying
-                    ? Icons.equalizer
-                    : Icons.play_circle_outline,
-                color: _quranPurple,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ======================================================
-  // عنوان السورة
-  // ======================================================
-
-  Widget _buildSurahHeading() {
-    final surah = widget.surahs.firstWhere(
-      (item) =>
-          item is Map && item['number'] == widget.surahNumber,
-      orElse: () => {
-        'name': widget.surahName,
-      },
-    );
-
-    final surahTitle = surah is Map
-        ? surah['name']?.toString() ?? widget.surahName
-        : widget.surahName;
-
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 20, 16, 12),
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        border: Border.all(
-          color: _quranGold,
-          width: 1.2,
-        ),
-        borderRadius: BorderRadius.circular(16),
-        color: _quranCard,
-        boxShadow: [
-          BoxShadow(
-            color: _quranPurple.withOpacity(0.05),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Text(
-            surahTitle,
-            style: const TextStyle(
-              color: _quranPurple,
-              fontSize: 25,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'عدد الآيات: ${surahAyahs.length}',
-            style: const TextStyle(
-              color: _quranSecondaryText,
-              fontSize: 13,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ======================================================
-  // البسملة المنفصلة
-  // ======================================================
+  // ====================================================
+  // البسملة المستقلة
+  // ====================================================
 
   Widget _buildBismillah() {
     if (widget.surahNumber == 1 ||
@@ -2154,346 +1081,714 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     }
 
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 18,
-        vertical: 18,
-      ),
+      padding: const EdgeInsets.fromLTRB(12, 17, 12, 17),
       child: Center(
         child: Text(
           'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
           textAlign: TextAlign.center,
           textDirection: TextDirection.rtl,
           style: TextStyle(
+            fontFamily: 'Uthmanic',
             color: _quranPurple,
             fontSize: fontSize,
             height: 1.8,
-            fontFamily: 'Uthmanic',
+            fontWeight: FontWeight.w600,
           ),
         ),
       ),
     );
   }
 
-  // ======================================================
-  // المصحف المتصل
-  // ======================================================
+  // ====================================================
+  // حفظ موضع القراءة
+  // ====================================================
 
-  Widget _buildContinuousReader() {
-    return ListView.builder(
-      controller: _scrollController,
-      padding: const EdgeInsets.only(bottom: 30),
-      itemCount: surahAyahs.length + 3,
-      itemBuilder: (context, index) {
-        if (index == 0) {
-          return _buildSurahHeading();
+  Future<void> _saveReadingPosition() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+
+      final position = {
+        'surahNumber': widget.surahNumber,
+        'surahName': widget.surahName,
+        'ayahNumber': selectedAyah,
+        'page': currentPage,
+      };
+
+      await prefs.setString(
+        _lastReadingKey,
+        jsonEncode(position),
+      );
+    } catch (e) {
+      debugPrint('Save reading position error: $e');
+    }
+  }
+
+  Future<void> _saveBookmark() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+
+      final bookmark = {
+        'surahNumber': widget.surahNumber,
+        'surahName': widget.surahName,
+        'ayahNumber': selectedAyah,
+        'page': currentPage,
+      };
+
+      await prefs.setString(
+        _bookmarkKey,
+        jsonEncode(bookmark),
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        bookmarkedAyah = selectedAyah;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تم حفظ العلامة المرجعية'),
+          backgroundColor: _quranPurple,
+        ),
+      );
+    } catch (e) {
+      debugPrint('Save bookmark error: $e');
+    }
+  }
+
+  Future<void> _saveFontSize() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setDouble(_fontSizeKey, fontSize);
+    } catch (e) {
+      debugPrint('Save font size error: $e');
+    }
+  }
+
+  // ====================================================
+  // تحديد الآية الحالية
+  // ====================================================
+
+  void _selectAyah(int index) {
+    if (index < 0 || index >= ayahs.length) return;
+
+    final ayah = ayahs[index];
+
+    setState(() {
+      selectedAyah = ayah['numberInSurah'] as int;
+      currentPage = ayah['page'] as int? ?? currentPage;
+    });
+
+    _saveReadingPosition();
+  }
+
+  void _applyInitialPosition() {
+    if (_initialPositionApplied ||
+        !_scrollController.hasClients ||
+        ayahs.isEmpty) {
+      return;
+    }
+
+    _initialPositionApplied = true;
+
+    final requested = widget.initialAyahNumber ?? 1;
+
+    final target = (requested - 1).clamp(
+      0,
+      ayahs.length - 1,
+    );
+
+    final estimatedOffset = target * 135.0;
+
+    final maxExtent = _scrollController.position.maxScrollExtent;
+
+    _scrollController.jumpTo(
+      estimatedOffset.clamp(0.0, maxExtent),
+    );
+
+    _selectAyah(target);
+  }
+
+  // ====================================================
+  // الترجمة الإنجليزية
+  // ====================================================
+
+  Future<void> _loadTranslationInBackground() async {
+    if (translationLoading || ayahs.isEmpty) return;
+
+    setState(() {
+      translationLoading = true;
+    });
+
+    try {
+      final uri = Uri.parse(
+        'https://api.alquran.cloud/v1/surah/'
+        '${widget.surahNumber}/en.sahih',
+      );
+
+      final response = await http
+          .get(uri)
+          .timeout(const Duration(seconds: 20));
+
+      if (response.statusCode != 200) {
+        throw Exception('Translation request failed');
+      }
+
+      final decoded = jsonDecode(response.body);
+
+      final data = decoded['data'];
+      final list = data is Map ? data['ayahs'] : null;
+
+      final loaded = <int, String>{};
+
+      if (list is List) {
+        for (var i = 0; i < list.length; i++) {
+          final item = list[i];
+
+          if (item is Map) {
+            final text = item['text']?.toString();
+
+            if (text != null) {
+              loaded[i + 1] = text;
+            }
+          }
         }
+      }
 
-        if (index == 1) {
-          return _buildBismillah();
-        }
+      if (!mounted) return;
 
-        if (index == surahAyahs.length + 2) {
-          return const SizedBox(height: 30);
-        }
+      setState(() {
+        translations = loaded;
+        translationLoading = false;
+      });
+    } catch (e) {
+      debugPrint('Translation loading error: $e');
 
-        final ayahIndex = index - 2;
+      if (!mounted) return;
 
-        return _buildPageAyah(ayahIndex);
-      },
+      setState(() {
+        translationLoading = false;
+      });
+    }
+  }
+
+  void _toggleTranslation() {
+    setState(() {
+      translationEnabled = !translationEnabled;
+    });
+
+    if (translationEnabled && translations.isEmpty) {
+      _loadTranslationInBackground();
+    }
+  }
+
+  // ====================================================
+  // الانتقال بين السور
+  // ====================================================
+
+  void _showSurahIndex() {
+    Navigator.pop(context);
+  }
+
+  void _openAdjacentSurah(int direction) {
+    final nextNumber = widget.surahNumber + direction;
+
+    if (nextNumber < 1 || nextNumber > 114) return;
+
+    final nextSurah = widget.surahs.firstWhere(
+      (item) =>
+          item is Map && item['number'] == nextNumber,
+      orElse: () => null,
+    );
+
+    if (nextSurah is! Map) return;
+
+    final name = nextSurah['name']?.toString() ?? '';
+
+    if (name.isEmpty) return;
+
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (_) => QuranReaderScreen(
+          surahNumber: nextNumber,
+          surahName: name,
+          surahs: widget.surahs,
+          initialAyahNumber: 1,
+        ),
+      ),
     );
   }
 
-  // ======================================================
-  // حجم الخط
-  // ======================================================
+  // ====================================================
+  // أدوات التحكم
+  // ====================================================
 
-  void _showFontSizeSettings() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: _quranCard,
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            return Padding(
-              padding: const EdgeInsets.all(22),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                    'حجم خط المصحف',
-                    style: TextStyle(
-                      color: _quranPurple,
-                      fontSize: 19,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  Text(
-                    'معاينة النص القرآني',
-                    textDirection: TextDirection.rtl,
-                    style: TextStyle(
-                      color: _quranPurple,
-                      fontSize: fontSize,
-                      fontFamily: 'Uthmanic',
-                    ),
-                  ),
-                  Slider(
-                    value: fontSize.clamp(18, 48).toDouble(),
-                    min: 18,
-                    max: 48,
-                    divisions: 30,
-                    activeColor: _quranPurple,
-                    inactiveColor: _quranSoftPurple,
-                    label: fontSize.round().toString(),
-                    onChanged: (value) {
-                      setModalState(() {
-                        fontSize = value;
-                      });
+  void _increaseFont() {
+    setState(() {
+      fontSize = (fontSize + 1).clamp(20.0, 42.0);
+    });
 
-                      setState(() {
-                        fontSize = value;
-                      });
-                    },
-                    onChangeEnd: (value) {
-                      _saveFontSize(value);
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  TextButton(
-                    onPressed: () {
-                      _saveFontSize(28);
+    _saveFontSize();
+  }
 
-                      setModalState(() {
-                        fontSize = 28;
-                      });
-                    },
-                    child: const Text(
-                      'استعادة الحجم الافتراضي',
-                      style: TextStyle(
-                        color: _quranPurple,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-              ),
-            );
-          },
-        );
-      },
+  void _decreaseFont() {
+    setState(() {
+      fontSize = (fontSize - 1).clamp(20.0, 42.0);
+    });
+
+    _saveFontSize();
+  }
+
+  Future<void> _stopAudio() async {
+    try {
+      await QuranAudioHandler.instance.stopAllAudio();
+    } catch (e) {
+      debugPrint('Stop Quran audio error: $e');
+    }
+  }
+
+  // ====================================================
+  // عنوان السورة
+  // ====================================================
+
+  Widget _buildSurahHeader() {
+    final surah = widget.surahs.firstWhere(
+      (item) =>
+          item is Map &&
+          item['number'] == widget.surahNumber,
+      orElse: () => <String, dynamic>{},
+    );
+
+    final revelation = surah is Map
+        ? surah['revelationType']?.toString() ?? ''
+        : '';
+
+    final ayahCount = surah is Map
+        ? surah['numberOfAyahs']?.toString() ?? ''
+        : '';
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(13, 13, 13, 5),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [
+            _quranPurple,
+            Color(0xFF60476A),
+          ],
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+        ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: _quranGold,
+          width: 1.2,
+        ),
+      ),
+      child: Column(
+        children: [
+          const Icon(
+            Icons.auto_awesome,
+            color: _quranGold,
+            size: 25,
+          ),
+          const SizedBox(height: 7),
+          Text(
+            'سُورَةُ ${widget.surahName}',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 25,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '$revelation • $ayahCount آية',
+            style: const TextStyle(
+              color: Color(0xFFFFE9B8),
+              fontSize: 12,
+            ),
+          ),
+          const SizedBox(height: 13),
+          Container(
+            width: 75,
+            height: 1,
+            color: _quranGold,
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'القرآن الكريم',
+            style: TextStyle(
+              color: Colors.white70,
+              fontSize: 12,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  // ======================================================
-  // قائمة القراء
-  // ======================================================
+  // ====================================================
+  // علامة رقم الآية
+  // ====================================================
 
-  void _showReciterSelector() {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: _quranCard,
-      builder: (context) {
-        return SafeArea(
-          child: SizedBox(
-            height: MediaQuery.of(context).size.height * 0.7,
-            child: Column(
+  Widget _buildAyahNumber(int number) {
+    return Container(
+      width: 37,
+      height: 37,
+      margin: const EdgeInsets.symmetric(horizontal: 5),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: _quranSoftGold,
+        border: Border.all(
+          color: _quranGold,
+          width: 1.3,
+        ),
+      ),
+      child: Center(
+        child: Text(
+          number.toString(),
+          style: const TextStyle(
+            color: _quranPurple,
+            fontSize: 12,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ====================================================
+  // ترجمة الآية
+  // ====================================================
+
+  Widget _buildTranslation(int ayahNumber) {
+    if (!translationEnabled) {
+      return const SizedBox.shrink();
+    }
+
+    final translation = translations[ayahNumber];
+
+    if (translation == null) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(
+          translationLoading
+              ? 'جارٍ تحميل الترجمة...'
+              : 'الترجمة غير متاحة حاليًا',
+          textDirection: TextDirection.ltr,
+          textAlign: TextAlign.left,
+          style: const TextStyle(
+            color: _quranSecondaryText,
+            fontSize: 11,
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 10, 8, 3),
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: Text(
+          translation,
+          textAlign: TextAlign.left,
+          style: const TextStyle(
+            color: _quranSecondaryText,
+            fontSize: 13,
+            height: 1.7,
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ====================================================
+  // عرض الآية
+  // ====================================================
+
+  Widget _buildPageAyah(int index) {
+    if (index < 0 || index >= ayahs.length) {
+      return const SizedBox.shrink();
+    }
+
+    final ayah = ayahs[index];
+
+    final ayahNumber =
+        ayah['numberInSurah'] as int? ?? index + 1;
+
+    final page = ayah['page'] as int? ?? 1;
+
+    final displayedText = _displayAyahText(index);
+
+    if (displayedText.trim().isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final isSelected = selectedAyah == ayahNumber;
+    final isBookmarked = bookmarkedAyah == ayahNumber;
+
+    return GestureDetector(
+      onTap: () => _selectAyah(index),
+      onLongPress: () {
+        _selectAyah(index);
+        _saveBookmark();
+      },
+      child: Container(
+        margin: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 5,
+        ),
+        padding: const EdgeInsets.fromLTRB(12, 13, 12, 13),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? _quranSoftPurple
+              : _quranCard,
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(
+            color: isBookmarked
+                ? _quranGold
+                : isSelected
+                    ? _quranPurple.withOpacity(0.35)
+                    : _quranGold.withOpacity(0.35),
+            width: isBookmarked ? 1.7 : 1,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
               children: [
-                const Padding(
-                  padding: EdgeInsets.all(18),
-                  child: Text(
-                    'اختيار القارئ',
-                    style: TextStyle(
-                      color: _quranPurple,
-                      fontSize: 21,
-                      fontWeight: FontWeight.bold,
-                    ),
+                _buildAyahNumber(ayahNumber),
+                const Spacer(),
+                Text(
+                  'صفحة $page',
+                  style: const TextStyle(
+                    color: _quranSecondaryText,
+                    fontSize: 10,
                   ),
                 ),
-                const Divider(
-                  color: _quranSoftGold,
-                  height: 1,
-                ),
-                Expanded(
-                  child: ListView(
-                    children: reciters.keys.map((name) {
-                      final selected = name == selectedReciter;
-
-                      return ListTile(
-                        leading: Icon(
-                          selected
-                              ? Icons.radio_button_checked
-                              : Icons.radio_button_off,
-                          color: _quranGold,
-                        ),
-                        title: Text(
-                          name,
-                          style: TextStyle(
-                            color: selected
-                                ? _quranPurple
-                                : _quranText,
-                            fontWeight: selected
-                                ? FontWeight.bold
-                                : FontWeight.normal,
-                          ),
-                        ),
-                        onTap: () async {
-                          await changeReciter(name);
-
-                          if (context.mounted) {
-                            Navigator.pop(context);
-                          }
-                        },
-                      );
-                    }).toList(),
+                if (isBookmarked) ...[
+                  const SizedBox(width: 7),
+                  const Icon(
+                    Icons.bookmark,
+                    color: _quranGold,
+                    size: 19,
+                  ),
+                ],
+                IconButton(
+                  tooltip: 'حفظ علامة مرجعية',
+                  onPressed: () {
+                    _selectAyah(index);
+                    _saveBookmark();
+                  },
+                  icon: Icon(
+                    isBookmarked
+                        ? Icons.bookmark
+                        : Icons.bookmark_border,
+                    color: _quranPurple,
+                    size: 21,
                   ),
                 ),
               ],
             ),
-          ),
-        );
-      },
+            const SizedBox(height: 7),
+            Directionality(
+              textDirection: TextDirection.rtl,
+              child: Text(
+                displayedText,
+                textAlign: TextAlign.justify,
+                style: TextStyle(
+                  fontFamily: 'Uthmanic',
+                  color: _quranText,
+                  fontSize: fontSize,
+                  height: 2.05,
+                ),
+              ),
+            ),
+            _buildTranslation(ayahNumber),
+          ],
+        ),
+      ),
     );
   }
 
-  // ======================================================
-  // التحكم بالصوت
-  // ======================================================
+  // ====================================================
+  // شريط أدوات المصحف
+  // ====================================================
 
-  Widget _buildAudioControls() {
+  Widget _buildToolbar() {
     return Container(
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 5),
       padding: const EdgeInsets.symmetric(
-        horizontal: 12,
-        vertical: 8,
+        horizontal: 7,
+        vertical: 5,
       ),
       decoration: BoxDecoration(
         color: _quranCard,
-        border: Border(
-          top: BorderSide(
-            color: _quranGold.withOpacity(0.5),
-          ),
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(
+          color: _quranGold.withOpacity(0.65),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: _quranPurple.withOpacity(0.05),
-            blurRadius: 8,
-            offset: const Offset(0, -2),
-          ),
-        ],
       ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
           IconButton(
-            tooltip: 'الآية السابقة',
-            onPressed: !isLoadingAudio && currentAyahIndex > 0
-                ? () => playAyah(currentAyahIndex - 1)
-                : null,
+            tooltip: 'تصغير الخط',
+            onPressed: _decreaseFont,
             icon: const Icon(
-              Icons.skip_previous,
+              Icons.remove,
               color: _quranPurple,
-            ),
-          ),
-          IconButton(
-            tooltip: 'تشغيل الآية الحالية',
-            onPressed: !isLoadingAudio
-                ? () => playAyah(currentAyahIndex)
-                : null,
-            icon: const Icon(
-              Icons.play_arrow,
-              color: _quranPurple,
-              size: 30,
-            ),
-          ),
-          IconButton(
-            tooltip: 'إيقاف مؤقت',
-            onPressed: !_ownsQuranPlayback ||
-                    !isPlaying ||
-                    isLoadingAudio
-                ? null
-                : () async {
-                    await QuranAudioHandler.instance.pause();
-                  },
-            icon: const Icon(
-              Icons.pause,
-              color: _quranPurple,
-            ),
-          ),
-          IconButton(
-            tooltip: 'إيقاف التلاوة',
-            onPressed: !_ownsQuranPlayback
-                ? null
-                : () async {
-                    await QuranAudioHandler.instance.stopAllAudio();
-
-                    if (!mounted) return;
-
-                    setState(() {
-                      _ownsQuranPlayback = false;
-                      isPlaying = false;
-                      isPaused = false;
-                      isLoadingAudio = false;
-                      isCompleted = false;
-                    });
-                  },
-            icon: const Icon(
-              Icons.stop,
-              color: _quranPurple,
-            ),
-          ),
-          IconButton(
-            tooltip: 'الآية التالية',
-            onPressed: !isLoadingAudio &&
-                    currentAyahIndex < surahAyahs.length - 1
-                ? () => playAyah(currentAyahIndex + 1)
-                : null,
-            icon: const Icon(
-              Icons.skip_next,
-              color: _quranPurple,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ======================================================
-  // مؤشر الصفحة والآية
-  // ======================================================
-
-  Widget _buildPageIndicator() {
-    return Container(
-      color: _quranBackground,
-      padding: const EdgeInsets.symmetric(
-        horizontal: 16,
-        vertical: 8,
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            'الآية ${_toArabicNumbers(_currentVisibleAyah)}',
-            style: const TextStyle(
-              color: _quranSecondaryText,
-              fontSize: 13,
             ),
           ),
           Text(
-            'صفحة ${_toArabicNumbers(currentPage)}',
+            fontSize.toInt().toString(),
             style: const TextStyle(
               color: _quranPurple,
-              fontSize: 13,
               fontWeight: FontWeight.bold,
             ),
           ),
+          IconButton(
+            tooltip: 'تكبير الخط',
+            onPressed: _increaseFont,
+            icon: const Icon(
+              Icons.add,
+              color: _quranPurple,
+            ),
+          ),
+          const Spacer(),
+          IconButton(
+            tooltip: translationEnabled
+                ? 'إخفاء الترجمة'
+                : 'إظهار الترجمة الإنجليزية',
+            onPressed: _toggleTranslation,
+            icon: Icon(
+              Icons.translate,
+              color: translationEnabled
+                  ? _quranGold
+                  : _quranPurple,
+            ),
+          ),
+          IconButton(
+            tooltip: 'حفظ موضع القراءة',
+            onPressed: _saveBookmark,
+            icon: const Icon(
+              Icons.bookmark_add_outlined,
+              color: _quranPurple,
+            ),
+          ),
+          IconButton(
+            tooltip: 'إيقاف الصوت',
+            onPressed: _stopAudio,
+            icon: const Icon(
+              Icons.stop_circle_outlined,
+              color: _quranPurple,
+            ),
+          ),
         ],
       ),
     );
   }
 
-  // ======================================================
-  // واجهة المصحف الرئيسية
-  // ======================================================
+  // ====================================================
+  // شريط التنقل بين السور
+  // ====================================================
+
+  Widget _buildNavigation() {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 13),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 10,
+        vertical: 8,
+      ),
+      decoration: BoxDecoration(
+        color: _quranSoftPurple,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(
+          color: _quranGold.withOpacity(0.65),
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextButton.icon(
+              onPressed: widget.surahNumber > 1
+                  ? () => _openAdjacentSurah(-1)
+                  : null,
+              icon: const Icon(Icons.arrow_forward),
+              label: const Text('السورة السابقة'),
+              style: TextButton.styleFrom(
+                foregroundColor: _quranPurple,
+              ),
+            ),
+          ),
+          Container(
+            width: 1,
+            height: 28,
+            color: _quranGold,
+          ),
+          Expanded(
+            child: TextButton.icon(
+              onPressed: widget.surahNumber < 114
+                  ? () => _openAdjacentSurah(1)
+                  : null,
+              icon: const Icon(Icons.arrow_back),
+              label: const Text('السورة التالية'),
+              style: TextButton.styleFrom(
+                foregroundColor: _quranPurple,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ====================================================
+  // شاشة الخطأ
+  // ====================================================
+
+  Widget _buildReaderError() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(22),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(
+              Icons.menu_book_outlined,
+              color: _quranPurple,
+              size: 48,
+            ),
+            const SizedBox(height: 15),
+            Text(
+              error ?? 'تعذر تحميل السورة',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: _quranText,
+              ),
+            ),
+            const SizedBox(height: 15),
+            ElevatedButton.icon(
+              onPressed: _loadSurah,
+              icon: const Icon(Icons.refresh),
+              label: const Text('إعادة المحاولة'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _quranPurple,
+                foregroundColor: Colors.white,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ====================================================
+  // واجهة قارئ القرآن
+  // ====================================================
 
   @override
   Widget build(BuildContext context) {
@@ -2505,127 +1800,63 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
           backgroundColor: _quranCard,
           foregroundColor: _quranPurple,
           elevation: 0,
+          centerTitle: true,
           title: Text(
             widget.surahName,
             style: const TextStyle(
               color: _quranPurple,
               fontWeight: FontWeight.bold,
+              fontSize: 18,
             ),
+          ),
+          leading: IconButton(
+            tooltip: 'فهرس السور',
+            onPressed: _showSurahIndex,
+            icon: const Icon(Icons.arrow_forward),
           ),
           actions: [
             IconButton(
-              tooltip: 'فهرس السور',
-              onPressed: _showSurahIndex,
-              icon: const Icon(Icons.menu_book),
-            ),
-            IconButton(
-              tooltip: 'اختيار القارئ',
-              onPressed: _showReciterSelector,
-              icon: const Icon(Icons.record_voice_over),
-            ),
-            IconButton(
-              tooltip: 'حجم الخط',
-              onPressed: _showFontSizeSettings,
-              icon: const Icon(Icons.text_fields),
-            ),
-            IconButton(
-              tooltip: 'العلامة المرجعية',
-              onPressed: isBookmarked
-                  ? _removeBookmark
-                  : _saveBookmark,
-              icon: Icon(
-                isBookmarked
-                    ? Icons.bookmark
-                    : Icons.bookmark_border,
-                color: _quranGold,
-              ),
+              tooltip: 'إيقاف الصوت',
+              onPressed: _stopAudio,
+              icon: const Icon(Icons.stop_circle_outlined),
             ),
           ],
         ),
-        body: isLoading
+        body: loading
             ? const Center(
                 child: CircularProgressIndicator(
                   color: _quranPurple,
                 ),
               )
-            : errorMessage != null
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.error_outline,
-                            color: _quranPurple,
-                            size: 45,
+            : error != null
+                ? _buildReaderError()
+                : Column(
+                    children: [
+                      _buildToolbar(),
+                      Expanded(
+                        child: ListView.builder(
+                          controller: _scrollController,
+                          padding: const EdgeInsets.only(
+                            bottom: 15,
                           ),
-                          const SizedBox(height: 14),
-                          Text(
-                            errorMessage!,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: _quranText,
-                              fontSize: 14,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          ElevatedButton(
-                            onPressed: loadSurah,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: _quranPurple,
-                              foregroundColor: Colors.white,
-                            ),
-                            child: const Text('إعادة المحاولة'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                : surahAyahs.isEmpty
-                    ? const Center(
-                        child: Text(
-                          'لا توجد آيات لعرضها',
-                          style: TextStyle(
-                            color: _quranText,
-                          ),
-                        ),
-                      )
-                    : Column(
-                        children: [
-                          _buildPageIndicator(),
-                          Expanded(
-                            child: NotificationListener<
-                                ScrollNotification>(
-                              onNotification: (notification) {
-                                if (notification
-                                        is ScrollUpdateNotification ||
-                                    notification
-                                        is ScrollEndNotification) {
-                                  _onScrollChanged();
-                                }
+                          itemCount: ayahs.length + 2,
+                          itemBuilder: (context, index) {
+                            if (index == 0) {
+                              return _buildSurahHeader();
+                            }
 
-                                return false;
-                              },
-                              child: _buildContinuousReader(),
-                            ),
-                          ),
-                          _buildAudioControls(),
-                        ],
+                            if (index == 1) {
+                              return _buildBismillah();
+                            }
+
+                            return _buildPageAyah(index - 2);
+                          },
+                        ),
                       ),
+                      _buildNavigation(),
+                    ],
+                  ),
       ),
     );
-  }
-
-  // ======================================================
-  // تنظيف الموارد
-  // ======================================================
-
-  @override
-  void dispose() {
-    _mediaItemSubscription?.cancel();
-    _playbackSubscription?.cancel();
-    _scrollController.dispose();
-    super.dispose();
   }
 }
