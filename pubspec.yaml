@@ -13,7 +13,7 @@ dependencies:
     sdk: flutter
 
   timezone: ^0.9.4
-  flutter_timezone: ^3.0.1
+  flutter_timezone: ^5.1.1
 
   adhan: ^2.0.0
   audioplayers: ^6.0.0
