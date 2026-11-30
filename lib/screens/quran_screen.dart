@@ -234,7 +234,7 @@ class _LocalQuranData {
     final start = surah['_start'] as int;
     final count = surah['numberOfAyahs'] as int;
 
-    final firstLineIndex = start - 1;
+    final firstLineIndex = start;
     final lastLineIndex = firstLineIndex + count;
 
     if (firstLineIndex < 0 || lastLineIndex > lines.length) {
@@ -269,7 +269,7 @@ class _LocalQuranData {
         }
 
         final markerStart = markerSurahData['_start'] as int;
-        final markerGlobalIndex = markerStart + markerAyah - 2;
+        final markerGlobalIndex = markerStart + markerAyah - 1;
 
         if (markerGlobalIndex > globalIndex) {
           break;
