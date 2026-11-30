@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:audio_service/audio_service.dart';
@@ -10,8 +11,15 @@ import 'services/app_language_service.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await AppLanguageService.loadLanguage();
+  // تحميل اللغة دون السماح لخطأ التخزين بمنع تشغيل التطبيق.
+  try {
+    await AppLanguageService.loadLanguage();
+  } catch (error, stackTrace) {
+    debugPrint('Language initialization error: $error');
+    debugPrintStack(stackTrace: stackTrace);
+  }
 
+  // تهيئة مشغل القرآن.
   try {
     QuranAudioHandler.instance = await AudioService.init(
       builder: () => QuranAudioHandler(),
@@ -25,11 +33,21 @@ Future<void> main() async {
   } catch (error, stackTrace) {
     debugPrint('Quran audio initialization error: $error');
     debugPrintStack(stackTrace: stackTrace);
-    rethrow;
+
+    // مشغل احتياطي حتى لا تتوقف واجهة التطبيق.
+    try {
+      QuranAudioHandler.instance = QuranAudioHandler();
+      debugPrint('Fallback Quran audio handler initialized.');
+    } catch (fallbackError, fallbackStackTrace) {
+      debugPrint('Fallback audio initialization error: $fallbackError');
+      debugPrintStack(stackTrace: fallbackStackTrace);
+    }
   }
 
+  // إعداد جلسة الصوت، وهي خدمة اختيارية عند بدء التطبيق.
   try {
     final session = await AudioSession.instance;
+
     await session.configure(
       const AudioSessionConfiguration.music(),
     );
@@ -38,6 +56,7 @@ Future<void> main() async {
     debugPrintStack(stackTrace: stackTrace);
   }
 
+  // تشغيل الواجهة الرئيسية.
   runApp(const PrayerAzanApp());
 }
 
@@ -56,20 +75,16 @@ class PrayerAzanApp extends StatelessWidget {
         return MaterialApp(
           debugShowCheckedModeBanner: false,
           title: 'PRAYER AZAN',
-
           locale: locale,
-
           supportedLocales: const [
             Locale('ar'),
             Locale('en'),
           ],
-
           localizationsDelegates: const [
             GlobalMaterialLocalizations.delegate,
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
-
           theme: ThemeData(
             useMaterial3: true,
             primaryColor: primaryPurple,
@@ -87,7 +102,6 @@ class PrayerAzanApp extends StatelessWidget {
               elevation: 0,
             ),
           ),
-
           home: const HomeScreen(),
         );
       },
