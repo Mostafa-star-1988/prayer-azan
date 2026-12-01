@@ -16,10 +16,12 @@ class AndroidAdhanScheduler {
 
   static const String _voicePreferenceKey = 'adhan_voice_index';
 
+  // يجب أن تتطابق المسارات مع ملفات assets/audio الفعلية
+  // ومع ترتيب الأصوات في AdhanScreen وHomeScreen.
   static const List<String> _adhanVoices = [
     'assets/audio/adhan_mohamed_refaat1.mp3',
     'assets/audio/adhan_mohamed_refaat2.mp3',
-    'assets/audio/adhan_Abed Albase6.mp3',
+    'assets/audio/adhan_Abed Albase.mp3',
     'assets/audio/adhan_Ahmad Nuyne3.mp3',
     'assets/audio/adhan_Al-fajer - Malek chebae.mp3',
     "assets/audio/adhan_Ghazi A-Sa'adoni.mp3",
@@ -113,7 +115,6 @@ class AndroidAdhanScheduler {
             continue;
           }
 
-          // أرقام ثابتة ومختلفة لكل صلاة في اليومين.
           final alarmId =
               1000 + (dayOffset * 10) + prayerIndex;
 
@@ -130,6 +131,7 @@ class AndroidAdhanScheduler {
         debugPrint(
           'PRAYER AZAN: No future prayer alarms to schedule.',
         );
+
         await service.cancelPrayerAlarms();
         return true;
       }
