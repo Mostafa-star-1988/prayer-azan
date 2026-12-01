@@ -5,6 +5,9 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/android_adhan_scheduler.dart';
+import '../services/settings_service.dart';
+
 class AdhanScreen extends StatefulWidget {
   const AdhanScreen({super.key});
 
@@ -157,7 +160,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
     }
   }
 
-  // حفظ اختيار المؤذن
+  // حفظ اختيار المؤذن وتحديث منبهات Android
 
   Future<void> _saveSelectedVoice(int index) async {
     if (index < 0 || index >= _voices.length) return;
@@ -169,10 +172,52 @@ class _AdhanScreenState extends State<AdhanScreen> {
     try {
       final preferences = await SharedPreferences.getInstance();
 
-      await preferences.setInt(
+      final saved = await preferences.setInt(
         _voicePreferenceKey,
         index,
       );
+
+      if (!saved) {
+        throw Exception('Could not save selected adhan voice.');
+      }
+
+      // تحديث المنبهات حتى تستخدم الصوت الجديد.
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        try {
+          final settings =
+              await SettingsService().loadSettings();
+
+          final scheduled =
+              await AndroidAdhanScheduler.instance
+                  .scheduleNextTwoDays(
+            settings: settings,
+          );
+
+          debugPrint(
+            scheduled
+                ? 'PRAYER AZAN: Prayer alarms updated with the selected adhan voice.'
+                : 'PRAYER AZAN: Could not update prayer alarms after changing the adhan voice.',
+          );
+
+          if (!scheduled && mounted) {
+            _showMessage(
+              'تم حفظ صوت المؤذن، لكن تعذر تحديث المنبهات. '
+              'تأكد من صلاحية المنبهات الدقيقة.',
+            );
+          }
+        } catch (error, stackTrace) {
+          debugPrint(
+            'PRAYER AZAN: Error refreshing alarms after voice change: $error',
+          );
+          debugPrintStack(stackTrace: stackTrace);
+
+          if (mounted) {
+            _showMessage(
+              'تم حفظ الصوت، لكن تعذر تحديث مواعيد الأذان.',
+            );
+          }
+        }
+      }
     } catch (error) {
       debugPrint('Save adhan voice error: $error');
 
