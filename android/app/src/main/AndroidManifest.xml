@@ -1,23 +1,17 @@
-
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- الاتصال بالإنترنت -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- الموقع -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
-    <!-- الإشعارات -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- تشغيل الصوت في الخلفية -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
-    <!-- جدولة الأذان -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
@@ -47,20 +41,17 @@
 
         </activity>
 
-        <!-- خدمة تشغيل الأذان -->
         <service
             android:name=".AdhanPlaybackService"
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
-        <!-- استقبال موعد الصلاة -->
         <receiver
             android:name=".PrayerAlarmReceiver"
             android:enabled="true"
             android:exported="false" />
 
-        <!-- إعادة جدولة الأذان بعد إعادة تشغيل الهاتف -->
         <receiver
             android:name=".BootReceiver"
             android:enabled="true"
@@ -71,6 +62,7 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
 
         </receiver>
