@@ -1,8 +1,10 @@
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'settings_service.dart';
 import 'quran_audio_handler.dart';
+import 'android_adhan_scheduler.dart';
 
 class PrayerAudioScheduler {
   PrayerAudioScheduler._();
@@ -165,6 +167,30 @@ class PrayerAudioScheduler {
         defaultDuaPath,
       );
     }
+
+    // تحديث منبهات Android بعد حفظ إعداد الدعاء الجديد.
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        final settings =
+            await SettingsService().loadSettings();
+
+        final scheduled =
+            await AndroidAdhanScheduler.instance.scheduleNextTwoDays(
+          settings: settings,
+        );
+
+        debugPrint(
+          scheduled
+              ? 'PRAYER AZAN: Android alarms refreshed with the latest dua setting.'
+              : 'PRAYER AZAN: Could not refresh Android alarms after changing dua setting.',
+        );
+      } catch (error, stackTrace) {
+        debugPrint(
+          'PRAYER AZAN: Dua alarm refresh error: $error',
+        );
+        debugPrintStack(stackTrace: stackTrace);
+      }
+    }
   }
 
   Future<bool> isPostAdhanDuaEnabled() async {
@@ -196,6 +222,22 @@ class PrayerAudioScheduler {
       _duaEnabledKey,
       false,
     );
+
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        final settings =
+            await SettingsService().loadSettings();
+
+        await AndroidAdhanScheduler.instance.scheduleNextTwoDays(
+          settings: settings,
+        );
+      } catch (error, stackTrace) {
+        debugPrint(
+          'PRAYER AZAN: Could not refresh alarms after disabling dua: $error',
+        );
+        debugPrintStack(stackTrace: stackTrace);
+      }
+    }
   }
 
   String _normalizeAssetPath(String path) {
