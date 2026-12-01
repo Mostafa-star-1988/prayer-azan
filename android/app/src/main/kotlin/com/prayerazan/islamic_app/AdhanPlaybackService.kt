@@ -69,11 +69,11 @@ class AdhanPlaybackService : Service() {
                     true
                 }
 
-                prepareAsync()
-
                 setOnPreparedListener {
                     it.start()
                 }
+
+                prepareAsync()
             }
 
         } catch (e: Exception) {
