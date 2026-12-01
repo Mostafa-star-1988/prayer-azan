@@ -1,61 +1,95 @@
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 class AndroidAdhanService {
   AndroidAdhanService._();
 
-  static final AndroidAdhanService instance = AndroidAdhanService._();
+  static final AndroidAdhanService instance =
+      AndroidAdhanService._();
 
   static const MethodChannel _channel =
       MethodChannel('com.prayerazan/adhan_background');
 
-  /// طلب صلاحية المنبهات الدقيقة على Android 12 وما بعده.
+  /// التحقق من صلاحية المنبهات الدقيقة.
+  Future<bool> canScheduleExactAlarms() async {
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+
+    try {
+      final result = await _channel.invokeMethod<bool>(
+        'canScheduleExactAlarms',
+      );
+
+      return result ?? false;
+    } on PlatformException catch (e) {
+      debugPrint('Check exact alarm permission: ${e.message}');
+      return false;
+    } on MissingPluginException {
+      debugPrint('Android adhan channel is unavailable.');
+      return false;
+    }
+  }
+
+  /// طلب صلاحية المنبهات الدقيقة.
   Future<bool> requestExactAlarmPermission() async {
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+
     try {
       final result = await _channel.invokeMethod<bool>(
         'requestExactAlarmPermission',
       );
+
       return result ?? false;
     } on PlatformException catch (e) {
-      print('Exact alarm permission error: ${e.message}');
+      debugPrint('Request exact alarm permission: ${e.message}');
       return false;
     } on MissingPluginException {
-      print('Android alarm channel is unavailable.');
+      debugPrint('Android adhan channel is unavailable.');
       return false;
     }
   }
 
   /// جدولة مواعيد الأذان.
   ///
-  /// alarms مثال:
-  /// [
-  ///   {
-  ///     'id': 1,
-  ///     'timeMillis': 1796120000000,
-  ///     'assetPath': 'assets/audio/adhan_mohamed_refaat1.mp3'
-  ///   }
-  /// ]
+  /// كل موعد يحتوي على:
+  /// id: رقم فريد للمنبه.
+  /// timeMillis: وقت الصلاة بالميلي ثانية.
+  /// assetPath: مسار ملف الأذان داخل assets.
   Future<bool> schedulePrayerAlarms({
     required List<Map<String, dynamic>> alarms,
   }) async {
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+
     try {
       final result = await _channel.invokeMethod<bool>(
         'schedulePrayerAlarms',
-        {'alarms': alarms},
+        <String, dynamic>{
+          'alarms': alarms,
+        },
       );
 
       return result ?? false;
     } on PlatformException catch (e) {
-      print('Schedule prayer alarms error: ${e.message}');
+      debugPrint('Schedule prayer alarms: ${e.message}');
       return false;
     } on MissingPluginException {
-      print('Android alarm channel is unavailable.');
+      debugPrint('Android adhan channel is unavailable.');
       return false;
     }
   }
 
-  /// إلغاء جميع المنبهات المجدولة.
+  /// إلغاء جميع مواعيد الأذان.
   Future<bool> cancelPrayerAlarms() async {
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+
     try {
       final result = await _channel.invokeMethod<bool>(
         'cancelPrayerAlarms',
@@ -63,24 +97,31 @@ class AndroidAdhanService {
 
       return result ?? false;
     } on PlatformException catch (e) {
-      print('Cancel prayer alarms error: ${e.message}');
+      debugPrint('Cancel prayer alarms: ${e.message}');
       return false;
     } on MissingPluginException {
-      print('Android alarm channel is unavailable.');
+      debugPrint('Android adhan channel is unavailable.');
       return false;
     }
   }
 
-  /// إيقاف تشغيل الأذان الجاري.
+  /// إيقاف الأذان الجاري تشغيله في خدمة Android.
   Future<bool> stopAdhan() async {
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+
     try {
-      final result = await _channel.invokeMethod<bool>('stopAdhan');
+      final result = await _channel.invokeMethod<bool>(
+        'stopAdhan',
+      );
+
       return result ?? false;
     } on PlatformException catch (e) {
-      print('Stop adhan error: ${e.message}');
+      debugPrint('Stop adhan: ${e.message}');
       return false;
     } on MissingPluginException {
-      print('Android alarm channel is unavailable.');
+      debugPrint('Android adhan channel is unavailable.');
       return false;
     }
   }
