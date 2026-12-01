@@ -76,7 +76,8 @@ class BootReceiver : BroadcastReceiver() {
                     PendingIntent.FLAG_IMMUTABLE
             )
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            if (
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                 !alarmManager.canScheduleExactAlarms()
             ) {
                 alarmManager.setAndAllowWhileIdle(
