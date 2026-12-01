@@ -1,3 +1,4 @@
+
 name: islamic_app
 description: "PRAYER AZAN - Islamic Prayer App"
 publish_to: 'none'
@@ -29,28 +30,9 @@ dependencies:
   shared_preferences: ^2.3.2
 
 dev_dependencies:
-dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_launcher_icons: ^0.14.4
-
-flutter_launcher_icons:
-  android: true
-  ios: true
-  image_path: "assets/images/app_icon.png"
-  remove_alpha_ios: true
-  adaptive_icon_background: "#101A35"
-  adaptive_icon_foreground: "assets/images/app_icon.png"
-  flutter_test:
-    sdk: flutter
-  flutter_launcher_icons: ^0.14.4
-
-flutter:
-  uses-material-design: true
-
-  assets:
-    - assets/audio/
-    - assets/data/
 
 flutter_launcher_icons:
   android: true
@@ -58,3 +40,11 @@ flutter_launcher_icons:
   image_path: "assets/icon/app_icon.png"
   min_sdk_android: 21
   remove_alpha_ios: true
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/audio/
+    - assets/data/
+    - assets/icon/
