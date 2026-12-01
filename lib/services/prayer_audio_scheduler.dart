@@ -1,4 +1,3 @@
-
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -35,17 +34,22 @@ class PrayerAudioScheduler {
     required String adhanAssetPath,
   }) async {
     final normalizedPrayerId = prayerId.trim();
+    final normalizedInputPath = adhanAssetPath.trim();
 
     if (normalizedPrayerId.isEmpty ||
-        adhanAssetPath.trim().isEmpty) {
+        normalizedInputPath.isEmpty) {
       return false;
     }
 
     final now = DateTime.now();
 
-    if (now.isBefore(prayerTime)) return false;
+    if (now.isBefore(prayerTime)) {
+      return false;
+    }
 
-    if (now.difference(prayerTime) > _allowedLateStart) {
+    final lateBy = now.difference(prayerTime);
+
+    if (lateBy > _allowedLateStart) {
       return false;
     }
 
@@ -67,10 +71,9 @@ class PrayerAudioScheduler {
 
       final playedKey = '$_audioPlayedPrefix$eventKey';
 
-      final alreadyPlayed =
-          preferences.getBool(playedKey) ?? false;
-
-      if (alreadyPlayed) return false;
+      if (preferences.getBool(playedKey) ?? false) {
+        return false;
+      }
 
       final duaEnabled =
           preferences.getBool(_duaEnabledKey) ?? false;
@@ -91,7 +94,7 @@ class PrayerAudioScheduler {
       }
 
       final normalizedAdhanPath =
-          _normalizeAssetPath(adhanAssetPath);
+          _normalizeAssetPath(normalizedInputPath);
 
       final prayerSettings =
           await SettingsService().loadSettings();
@@ -122,13 +125,15 @@ class PrayerAudioScheduler {
         _currentlyPlayedInMemory.add(eventKey);
 
         debugPrint(
-          'Could not save prayer audio flag: $eventKey',
+          'PRAYER AZAN: Could not persist playback flag: $eventKey',
         );
       }
 
       return true;
     } catch (error, stackTrace) {
-      debugPrint('PrayerAudioScheduler error: $error');
+      debugPrint(
+        'PrayerAudioScheduler error: $error',
+      );
       debugPrintStack(stackTrace: stackTrace);
 
       return false;
@@ -149,8 +154,7 @@ class PrayerAudioScheduler {
       enabled,
     );
 
-    if (assetPath != null &&
-        assetPath.trim().isNotEmpty) {
+    if (assetPath != null && assetPath.trim().isNotEmpty) {
       await preferences.setString(
         _duaPathKey,
         _normalizeAssetPath(assetPath),
@@ -195,7 +199,7 @@ class PrayerAudioScheduler {
   }
 
   String _normalizeAssetPath(String path) {
-    String normalized =
+    var normalized =
         path.trim().replaceAll('\\', '/');
 
     while (normalized.startsWith('/')) {
@@ -226,6 +230,12 @@ class PrayerAudioScheduler {
     final day =
         prayerTime.day.toString().padLeft(2, '0');
 
-    return '${prayerId}_$year$month$day';
+    final hour =
+        prayerTime.hour.toString().padLeft(2, '0');
+
+    final minute =
+        prayerTime.minute.toString().padLeft(2, '0');
+
+    return '${prayerId}_$year$month${day}_$hour$minute';
   }
 }
