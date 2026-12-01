@@ -1,116 +1,34 @@
 
 import 'dart:async';
-import 'dart:convert';
-import 'dart:ui';
 
+import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:adhan/adhan.dart';
-import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/prayer_settings.dart';
-import '../services/prayer_service.dart';
 import '../services/settings_service.dart';
-import '../services/location_service.dart';
-import '../services/notification_service.dart';
-import '../services/prayer_audio_scheduler.dart';
+import '../services/android_adhan_scheduler.dart';
+import '../services/quran_audio_handler.dart';
 
-import 'adhan_screen.dart';
-import 'adhkar_screen.dart';
-import 'hadith_screen.dart';
-import 'qibla_screen.dart';
-import 'quran_screen.dart';
-import 'settings_screen.dart';
-
-const Color _background = Color(0xFFF8F5EF);
-const Color _purple = Color(0xFF3A2543);
-const Color _purpleLight = Color(0xFF523559);
-const Color _gold = Color(0xFFE5C891);
-const Color _darkText = Color(0xFF34233B);
-const Color _mutedText = Color(0xFF847581);
-const Color _cardWhite = Color(0xFFFFFDFA);
-
-class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+class AdhanScreen extends StatefulWidget {
+  const AdhanScreen({super.key});
 
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
+  State<AdhanScreen> createState() => _AdhanScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen>
-    with WidgetsBindingObserver {
-  final PrayerService _prayerService = PrayerService();
-  final SettingsService _settingsService = SettingsService();
-  final LocationService _locationService = LocationService();
-  final NotificationService _notificationService =
-      NotificationService();
+class _AdhanScreenState extends State<AdhanScreen> {
+  static const Color primaryPurple = Color(0xFF3A2543);
+  static const Color lightPurple = Color(0xFF523559);
+  static const Color accentGold = Color(0xFFE5C891);
+  static const Color backgroundIvory = Color(0xFFF8F5EF);
 
-  PrayerSettings _settings = const PrayerSettings();
+  static const String _voicePreferenceKey = 'adhan_voice_index';
 
-  Map<String, DateTime> _prayerTimes = {};
+  static const String _duaAssetPath =
+      'assets/audio/dua_shaarawy.mp3';
 
-  String _nextPrayerName = '';
-  DateTime? _nextPrayerTime;
-
-  bool _isLoading = true;
-  bool _isUpdatingLocation = false;
-  bool _notificationsInitialized = false;
-  bool _isSchedulingNotifications = false;
-  bool _scheduleAgain = false;
-  bool _isRefreshingSettings = false;
-  bool _isLoadingHijriDate = false;
-  bool _isCheckingPrayerAudio = false;
-
-  // إذا وصل طلب فحص جديد أثناء فحص قائم، نعيد الفحص بعد انتهائه.
-  bool _prayerAudioCheckAgain = false;
-
-  // جميع المستدعين ينتظرون نفس عملية تهيئة الإشعارات.
-  Future<void>? _notificationsInitializationFuture;
-
-  int _selectedAdhanVoiceIndex = 0;
-
-  final Set<String> _audioTriggeredEvents = <String>{};
-
-  String? _locationMessage;
-
-  String _hijriDateText = 'جارٍ تحميل التاريخ الهجري...';
-
-  Timer? _countdownTimer;
-  DateTime? _lastCalculatedDate;
-  DateTime? _lastHijriDateLoaded;
-
-  static const String _adhanVoicePreferenceKey =
-      'adhan_voice_index';
-
-  static const List<String> _prayerNames = [
-    'الفجر',
-    'الشروق',
-    'الظهر',
-    'العصر',
-    'المغرب',
-    'العشاء',
-  ];
-
-  static const List<String> _obligatoryPrayerNames = [
-    'الفجر',
-    'الظهر',
-    'العصر',
-    'المغرب',
-    'العشاء',
-  ];
-
-  static const Map<String, String> _prayerIds = {
-    'الفجر': 'fajr',
-    'الظهر': 'dhuhr',
-    'العصر': 'asr',
-    'المغرب': 'maghrib',
-    'العشاء': 'isha',
-  };
-
-  // قائمة المؤذنين الموحدة مع شاشة إعدادات الأذان.
-  // حافظنا على ترتيب الأصوات ومساراتها كما هي.
-  static const List<Map<String, String>> _adhanVoices = [
+  static const List<Map<String, String>> _voices = [
     {
       'name': 'محمد رفعت - الأول',
       'file': 'assets/audio/adhan_mohamed_refaat1.mp3',
@@ -120,9 +38,9 @@ class _HomeScreenState extends State<HomeScreen>
       'file': 'assets/audio/adhan_mohamed_refaat2.mp3',
     },
     {
-  'name': 'عبد الباسط',
-  'file': 'assets/audio/adhan_Abed Albase.mp3',
-},
+      'name': 'عبد الباسط',
+      'file': 'assets/audio/adhan_Abed Albase.mp3',
+    },
     {
       'name': 'أحمد نعينع - Ahmad Nuyne3',
       'file': 'assets/audio/adhan_Ahmad Nuyne3.mp3',
@@ -177,1693 +95,604 @@ class _HomeScreenState extends State<HomeScreen>
     },
   ];
 
-  static const List<String> _arabicWeekdays = [
-    'الاثنين',
-    'الثلاثاء',
-    'الأربعاء',
-    'الخميس',
-    'الجمعة',
-    'السبت',
-    'الأحد',
-  ];
+  int _selectedVoice = 0;
 
-  static const List<String> _arabicMonths = [
-    'يناير',
-    'فبراير',
-    'مارس',
-    'أبريل',
-    'مايو',
-    'يونيو',
-    'يوليو',
-    'أغسطس',
-    'سبتمبر',
-    'أكتوبر',
-    'نوفمبر',
-    'ديسمبر',
-  ];
+  bool _isPlaying = false;
+  bool _isLoading = true;
+  bool _isStartingPreview = false;
+  bool _isPreviewAudio = false;
+  bool _isSavingVoice = false;
+
+  int? _activeVoiceIndex;
+  int? _loadingVoiceIndex;
+
+  String _previewType = '';
+
+  StreamSubscription<PlaybackState>? _playbackSubscription;
+  StreamSubscription<MediaItem?>? _mediaItemSubscription;
+
+  QuranAudioHandler get _handler => QuranAudioHandler.instance;
 
   @override
   void initState() {
     super.initState();
 
-    WidgetsBinding.instance.addObserver(this);
-
-    _initializeHome();
-    _startCountdownTimer();
+    _loadPreferences();
+    _listenToPlayback();
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && !_isLoading) {
-      unawaited(_refreshSettings());
-      unawaited(_loadHijriDate());
-
-      // تحميل اختيار المؤذن أولاً، ثم فحص موعد الأذان.
-      unawaited(_refreshAudioPreferencesAndCheck());
-    }
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _countdownTimer?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _initializeHome() async {
-    try {
-      final settings = await _settingsService.loadSettings();
-
-      if (!mounted) return;
-
-      _settings = settings;
-
-      await _loadAudioPreferences();
-
-      if (!mounted) return;
-
-      _updatePrayerTimes();
-
-      setState(() {
-        _isLoading = false;
-      });
-
-      unawaited(_loadHijriDate());
-
-      // الجدولة نفسها تتولى انتظار اكتمال التهيئة.
-      unawaited(_schedulePrayerNotifications());
-
-      unawaited(_checkAndPlayDuePrayerAudio());
-    } catch (error) {
-      debugPrint('Home initialization error: $error');
-
-      if (!mounted) return;
-
-      setState(() {
-        _isLoading = false;
-        _locationMessage = 'تعذر تحميل بيانات التطبيق.';
-      });
-    }
-  }
-
-  Future<void> _loadAudioPreferences() async {
+  // تحميل الصوت المحفوظ
+  Future<void> _loadPreferences() async {
     try {
       final preferences = await SharedPreferences.getInstance();
 
-      if (!mounted) return;
-
       final savedIndex =
-          preferences.getInt(_adhanVoicePreferenceKey) ?? 0;
+          preferences.getInt(_voicePreferenceKey) ?? 0;
+
+      if (!mounted) return;
 
       setState(() {
-        _selectedAdhanVoiceIndex = savedIndex
-            .clamp(0, _adhanVoices.length - 1)
-            .toInt();
+        _selectedVoice =
+            savedIndex >= 0 && savedIndex < _voices.length
+                ? savedIndex
+                : 0;
+
+        _isLoading = false;
       });
     } catch (error) {
-      debugPrint('Audio preferences error: $error');
+      debugPrint('Adhan preferences error: $error');
+
+      if (!mounted) return;
+
+      setState(() {
+        _isLoading = false;
+      });
     }
   }
 
-  Future<void> _refreshAudioPreferencesAndCheck() async {
-    await _loadAudioPreferences();
+  // متابعة حالة مشغل الصوت الموحد
+  void _listenToPlayback() {
+    _mediaItemSubscription = _handler.mediaItem.listen((item) {
+      if (!mounted) return;
 
-    if (!mounted) return;
+      final audioType = item?.extras?['audio_type'];
+      final voiceIndexValue = item?.extras?['voice_index'];
 
-    await _checkAndPlayDuePrayerAudio();
+      final isPreview =
+          audioType == 'adhan_preview' ||
+          audioType == 'dua_preview';
+
+      setState(() {
+        _isPreviewAudio = isPreview;
+
+        if (!isPreview) {
+          _isPlaying = false;
+          _isStartingPreview = false;
+          _activeVoiceIndex = null;
+          _loadingVoiceIndex = null;
+          _previewType = '';
+        } else {
+          _previewType = audioType.toString();
+          _activeVoiceIndex =
+              voiceIndexValue is int ? voiceIndexValue : null;
+        }
+      });
+    });
+
+    _playbackSubscription =
+        _handler.playbackState.listen((state) {
+      if (!mounted || !_isPreviewAudio) return;
+
+      final completed =
+          state.processingState ==
+              AudioProcessingState.completed;
+
+      setState(() {
+        _isPlaying = state.playing && !completed;
+
+        if (completed) {
+          _isStartingPreview = false;
+          _activeVoiceIndex = null;
+          _loadingVoiceIndex = null;
+        }
+      });
+    });
   }
 
-  // =========================================================
-  // AUTOMATIC PRAYER AUDIO
-  // =========================================================
-
-  Future<void> _checkAndPlayDuePrayerAudio() async {
-    if (!mounted || _isLoading || _prayerTimes.isEmpty) {
+  // حفظ اختيار المؤذن وإعادة جدولة الأذان
+  Future<void> _saveSelectedVoice(int index) async {
+    if (index < 0 ||
+        index >= _voices.length ||
+        _isSavingVoice) {
       return;
     }
 
-    // لا نهمل طلب الفحص الجديد؛ نضع علامة لإعادة الفحص.
-    if (_isCheckingPrayerAudio) {
-      _prayerAudioCheckAgain = true;
-      return;
-    }
-
-    _isCheckingPrayerAudio = true;
+    setState(() {
+      _selectedVoice = index;
+      _isSavingVoice = true;
+    });
 
     try {
-      do {
-        _prayerAudioCheckAgain = false;
+      final preferences = await SharedPreferences.getInstance();
 
-        if (!mounted || _isLoading) break;
+      await preferences.setInt(
+        _voicePreferenceKey,
+        index,
+      );
 
-        final now = DateTime.now();
+      // تحميل الإعدادات الحالية.
+      final PrayerSettings settings =
+          await SettingsService().loadSettings();
 
-        final voiceIndex = _selectedAdhanVoiceIndex
-            .clamp(0, _adhanVoices.length - 1)
-            .toInt();
+      // إعادة جدولة أذان اليوم والغد بالصوت الجديد.
+      final scheduled =
+          await AndroidAdhanScheduler.instance.scheduleNextTwoDays(
+        settings: settings,
+      );
 
-        final selectedVoice = _adhanVoices[voiceIndex];
-        final adhanPath = selectedVoice['file']!;
+      debugPrint(
+        scheduled
+            ? 'PRAYER AZAN: New adhan voice saved and alarms rescheduled.'
+            : 'PRAYER AZAN: Voice saved; Android alarms were not rescheduled.',
+      );
 
-        for (final prayerName in _obligatoryPrayerNames) {
-          if (!mounted) break;
+      if (!mounted) return;
 
-          final prayerTime = _prayerTimes[prayerName];
-          final prayerId = _prayerIds[prayerName];
-
-          if (prayerTime == null || prayerId == null) {
-            continue;
-          }
-
-          final difference = now.difference(prayerTime);
-
-          if (difference.isNegative ||
-              difference > const Duration(minutes: 2)) {
-            continue;
-          }
-
-          final dateKey =
-              '${prayerTime.year.toString().padLeft(4, '0')}'
-              '${prayerTime.month.toString().padLeft(2, '0')}'
-              '${prayerTime.day.toString().padLeft(2, '0')}';
-
-          final eventKey = '${prayerId}_$dateKey';
-
-          if (_audioTriggeredEvents.contains(eventKey)) {
-            continue;
-          }
-
-          final played =
-              await PrayerAudioScheduler.instance.checkAndPlay(
-            prayerId: prayerId,
-            prayerTime: prayerTime,
-            adhanAssetPath: adhanPath,
-          );
-
-          if (played) {
-            _audioTriggeredEvents.add(eventKey);
-
-            debugPrint(
-              'PRAYER AZAN: Adhan started for $prayerName '
-              'using ${selectedVoice['name']}',
-            );
-          }
-        }
-      } while (_prayerAudioCheckAgain && mounted && !_isLoading);
+      if (scheduled) {
+        _showMessage('تم حفظ صوت المؤذن وتحديث مواعيد الأذان.');
+      } else {
+        _showMessage('تم حفظ صوت المؤذن.');
+      }
     } catch (error, stackTrace) {
-      debugPrint('Prayer audio check error: $error');
+      debugPrint('Save adhan voice error: $error');
       debugPrintStack(stackTrace: stackTrace);
+
+      if (!mounted) return;
+
+      _showMessage('تم حفظ الاختيار، لكن تعذرت إعادة جدولة الأذان.');
     } finally {
-      _isCheckingPrayerAudio = false;
-    }
-
-    // إذا وصل طلب في اللحظة الأخيرة أثناء إنهاء الفحص،
-    // ننفذ فحصاً إضافياً بعد تحرير القفل.
-    if (_prayerAudioCheckAgain && mounted && !_isLoading) {
-      _prayerAudioCheckAgain = false;
-      unawaited(_checkAndPlayDuePrayerAudio());
-    }
-  }
-
-  // =========================================================
-  // NOTIFICATIONS
-  // =========================================================
-
-  Future<void> _initializeNotifications() async {
-    if (_notificationsInitialized) return;
-
-    // إذا كانت هناك تهيئة جارية، انتظر نفس العملية.
-    final existingFuture = _notificationsInitializationFuture;
-
-    if (existingFuture != null) {
-      await existingFuture;
-      return;
-    }
-
-    final initializationFuture = _notificationService.initialize();
-
-    _notificationsInitializationFuture = initializationFuture;
-
-    try {
-      await initializationFuture;
-
-      _notificationsInitialized = true;
-    } catch (error) {
-      debugPrint('Notification initialization error: $error');
-      rethrow;
-    } finally {
-      if (identical(
-        _notificationsInitializationFuture,
-        initializationFuture,
-      )) {
-        _notificationsInitializationFuture = null;
+      if (mounted) {
+        setState(() {
+          _isSavingVoice = false;
+        });
       }
     }
   }
 
-  Future<void> _schedulePrayerNotifications() async {
-    if (!mounted) return;
-
-    try {
-      // لا تبدأ الجدولة قبل انتهاء التهيئة.
-      await _initializeNotifications();
-
-      if (!mounted || !_notificationsInitialized) return;
-
-      // إذا كانت الجدولة جارية، اطلب إعادة تشغيلها
-      // بعد انتهاء العملية الحالية بأحدث الإعدادات.
-      if (_isSchedulingNotifications) {
-        _scheduleAgain = true;
-        return;
-      }
-
-      _isSchedulingNotifications = true;
-
-      try {
-        do {
-          _scheduleAgain = false;
-
-          await _notificationService.schedulePrayerNotifications(
-            settings: _settings,
-          );
-        } while (_scheduleAgain && mounted);
-      } finally {
-        _isSchedulingNotifications = false;
-      }
-    } catch (error) {
-      debugPrint('Notification scheduling error: $error');
-    }
-  }
-
-  // =========================================================
-  // HIJRI DATE
-  // =========================================================
-
-  Future<void> _loadHijriDate() async {
-    if (_isLoadingHijriDate || !mounted) return;
-
-    final now = DateTime.now();
-
-    final today = DateTime(
-      now.year,
-      now.month,
-      now.day,
-    );
-
-    if (_lastHijriDateLoaded == today &&
-        _hijriDateText != 'جارٍ تحميل التاريخ الهجري...' &&
-        _hijriDateText != 'التاريخ الهجري غير متاح') {
-      return;
-    }
-
-    _isLoadingHijriDate = true;
-
-    setState(() {
-      _hijriDateText = 'جارٍ تحميل التاريخ الهجري...';
-    });
-
-    try {
-      final dateString =
-          '${now.day.toString().padLeft(2, '0')}-'
-          '${now.month.toString().padLeft(2, '0')}-'
-          '${now.year}';
-
-      final uri = Uri.parse(
-        'https://api.aladhan.com/v1/gToH/$dateString',
-      );
-
-      final response = await http
-          .get(uri)
-          .timeout(const Duration(seconds: 15));
-
-      if (response.statusCode != 200) {
-        throw Exception('تعذر الحصول على التاريخ الهجري');
-      }
-
-      final decoded = jsonDecode(response.body);
-
-      if (decoded is! Map ||
-          decoded['data'] is! Map ||
-          decoded['data']['hijri'] is! Map) {
-        throw Exception('بيانات التاريخ الهجري غير صالحة');
-      }
-
-      final hijri = decoded['data']['hijri'] as Map;
-
-      final day = hijri['day']?.toString();
-      final year = hijri['year']?.toString();
-      final monthData = hijri['month'];
-
-      if (monthData is! Map) {
-        throw Exception('اسم الشهر الهجري غير متاح');
-      }
-
-      final monthName = monthData['ar']?.toString();
-
-      if (day == null || year == null || monthName == null) {
-        throw Exception('بيانات التاريخ الهجري ناقصة');
-      }
-
-      if (!mounted) return;
-
-      setState(() {
-        _hijriDateText = '$day $monthName $year هـ';
-        _lastHijriDateLoaded = today;
-      });
-    } catch (error) {
-      debugPrint('Hijri date error: $error');
-
-      if (!mounted) return;
-
-      setState(() {
-        _hijriDateText = 'التاريخ الهجري غير متاح';
-        _lastHijriDateLoaded = today;
-      });
-    } finally {
-      _isLoadingHijriDate = false;
-    }
-  }
-
-  // =========================================================
-  // PRAYER TIMES
-  // =========================================================
-
-  void _updatePrayerTimes() {
-    final now = DateTime.now();
-
-    _prayerTimes = _prayerService.getPrayerSchedule(
-      settings: _settings,
-      date: now,
-    );
-
-    final nextPrayer = _prayerService.getNextPrayer(
-      settings: _settings,
-      date: now,
-    );
-
-    _nextPrayerName = nextPrayer['name'] as String? ?? '';
-    _nextPrayerTime = nextPrayer['time'] as DateTime?;
-
-    _lastCalculatedDate = DateTime(
-      now.year,
-      now.month,
-      now.day,
-    );
-  }
-
- bool _settingsChanged(
-  PrayerSettings oldSettings,
-  PrayerSettings newSettings,
-) {
-  return oldSettings.latitude != newSettings.latitude ||
-      oldSettings.longitude != newSettings.longitude ||
-      oldSettings.cityName != newSettings.cityName ||
-      oldSettings.countryName != newSettings.countryName ||
-      oldSettings.calculationMethod !=
-          newSettings.calculationMethod ||
-      oldSettings.madhab != newSettings.madhab ||
-      oldSettings.approachNotificationsEnabled !=
-          newSettings.approachNotificationsEnabled ||
-      oldSettings.approachMinutes !=
-          newSettings.approachMinutes ||
-      oldSettings.approachSound != newSettings.approachSound ||
-      oldSettings.automaticIqamaEnabled !=
-          newSettings.automaticIqamaEnabled ||
-      oldSettings.iqamaDelayMinutes !=
-          newSettings.iqamaDelayMinutes ||
-      oldSettings.iqamaAnnouncementSoundPath !=
-          newSettings.iqamaAnnouncementSoundPath ||
-      oldSettings.iqamaAnnouncementMinutesBefore !=
-          newSettings.iqamaAnnouncementMinutesBefore ||
-      oldSettings.prophetReminderEnabled !=
-          newSettings.prophetReminderEnabled ||
-      oldSettings.prophetReminderTimes.toString() !=
-          newSettings.prophetReminderTimes.toString() ||
-      oldSettings.prophetReminderStartTime !=
-          newSettings.prophetReminderStartTime ||
-      oldSettings.prophetReminderIntervalMinutes !=
-          newSettings.prophetReminderIntervalMinutes ||
-      oldSettings.nightPrayerReminderEnabled !=
-          newSettings.nightPrayerReminderEnabled ||
-      oldSettings.nightPrayerReminderTime !=
-          newSettings.nightPrayerReminderTime;
-}
-  // =========================================================
-  // COUNTDOWN TIMER
-  // =========================================================
-
-  void _startCountdownTimer() {
-    _countdownTimer?.cancel();
-
-    _countdownTimer = Timer.periodic(
-      const Duration(seconds: 1),
-      (_) {
-        if (!mounted || _isLoading) return;
-
-        unawaited(_checkAndPlayDuePrayerAudio());
-
-        final now = DateTime.now();
-
-        final currentDate = DateTime(
-          now.year,
-          now.month,
-          now.day,
-        );
-
-        final dateChanged = _lastCalculatedDate == null ||
-            currentDate != _lastCalculatedDate;
-
-        final hijriDateChanged = _lastHijriDateLoaded == null ||
-            currentDate != _lastHijriDateLoaded;
-
-        final nextPrayerPassed = _nextPrayerTime != null &&
-            !now.isBefore(_nextPrayerTime!);
-
-        if (dateChanged || nextPrayerPassed) {
-          try {
-            _updatePrayerTimes();
-
-            if (dateChanged) {
-              _audioTriggeredEvents.clear();
-              unawaited(_schedulePrayerNotifications());
-            }
-          } catch (error) {
-            debugPrint('Prayer time update error: $error');
-          }
-        }
-
-        if (hijriDateChanged && !_isLoadingHijriDate) {
-          unawaited(_loadHijriDate());
-        }
-
-        if (mounted) {
-          setState(() {});
-        }
-      },
-    );
-  }
-
-  // =========================================================
-  // LOCATION
-  // =========================================================
-
-  Future<void> _updateLocation() async {
-    if (_isUpdatingLocation || !mounted) return;
-
-    setState(() {
-      _isUpdatingLocation = true;
-      _locationMessage = 'جارٍ تحديد موقعك...';
-    });
-
-    try {
-      final position =
-          await _locationService.getCurrentPosition();
-
-      final updatedSettings = _settings.copyWith(
-        latitude: position.latitude,
-        longitude: position.longitude,
-        cityName: 'موقعي الحالي',
-      );
-
-      await _settingsService.saveSettings(updatedSettings);
-
-      if (!mounted) return;
-
-      _settings = updatedSettings;
-      _updatePrayerTimes();
-
-      setState(() {
-        _locationMessage = 'تم تحديث موقعك ومواقيت الصلاة بنجاح.';
-        _isUpdatingLocation = false;
-      });
-
-      await _schedulePrayerNotifications();
-    } catch (error) {
-      debugPrint('Location update error: $error');
-
-      if (!mounted) return;
-
-      setState(() {
-        _locationMessage =
-            'تعذر تحديد الموقع. تحقق من إذن الموقع وحاول مرة أخرى.';
-        _isUpdatingLocation = false;
-      });
-    }
-  }
-
-  // =========================================================
-  // DATE AND TIME FORMATTING
-  // =========================================================
-
-  String _formatTime(DateTime? time) {
-    if (time == null) return '--:--';
-
-    final hour = time.hour % 12 == 0 ? 12 : time.hour % 12;
-    final minute = time.minute.toString().padLeft(2, '0');
-    final period = time.hour >= 12 ? 'م' : 'ص';
-
-    return '$hour:$minute $period';
-  }
-
-  String _formatCurrentTime() {
-    return _formatTime(DateTime.now());
-  }
-
-  String _formatGregorianDate() {
-    final now = DateTime.now();
-
-    final weekday = _arabicWeekdays[now.weekday - 1];
-    final month = _arabicMonths[now.month - 1];
-
-    return '$weekday، ${now.day} $month ${now.year}';
-  }
-
-  String _formatCountdown() {
-    if (_nextPrayerTime == null) {
-      return '--:--:--';
-    }
-
-    final difference =
-        _nextPrayerTime!.difference(DateTime.now());
-
-    final remaining =
-        difference.isNegative ? Duration.zero : difference;
-
-    final hours = remaining.inHours.toString().padLeft(2, '0');
-
-    final minutes =
-        (remaining.inMinutes % 60).toString().padLeft(2, '0');
-
-    final seconds =
-        (remaining.inSeconds % 60).toString().padLeft(2, '0');
-
-    return '$hours:$minutes:$seconds';
-  }
-
-  // =========================================================
-  // PREVIOUS PRAYER
-  // =========================================================
-
-  DateTime? _getPreviousPrayerTime() {
-    final now = DateTime.now();
-
-    final previousTimes = _obligatoryPrayerNames
-        .map((name) => _prayerTimes[name])
-        .whereType<DateTime>()
-        .where((time) => !time.isAfter(now))
-        .toList()
-      ..sort();
-
-    if (previousTimes.isNotEmpty) {
-      return previousTimes.last;
-    }
-
-    try {
-      final yesterday = DateTime(
-        now.year,
-        now.month,
-        now.day - 1,
-      );
-
-      final yesterdaySchedule =
-          _prayerService.getPrayerSchedule(
-        settings: _settings,
-        date: yesterday,
-      );
-
-      return yesterdaySchedule['العشاء'];
-    } catch (error) {
-      debugPrint('Previous prayer calculation error: $error');
-      return null;
-    }
-  }
-
-  // =========================================================
-  // PRAYER PROGRESS
-  // =========================================================
-
-  double _getPrayerProgress() {
-    if (_nextPrayerTime == null) return 0;
-
-    final now = DateTime.now();
-    final previousPrayer = _getPreviousPrayerTime();
-
-    if (previousPrayer == null) return 0;
-
-    final totalSeconds =
-        _nextPrayerTime!.difference(previousPrayer).inSeconds;
-
-    if (totalSeconds <= 0) return 0;
-
-    final elapsedSeconds =
-        now.difference(previousPrayer).inSeconds;
-
-    if (elapsedSeconds <= 0) return 0;
-
-    final progress = elapsedSeconds / totalSeconds;
-
-    return progress.clamp(0.0, 1.0).toDouble();
-  }
-
-  String _previousPrayerLabel() {
-    final previousTime = _getPreviousPrayerTime();
-
-    if (previousTime == null) {
-      return 'بداية اليوم';
-    }
-
-    final now = DateTime.now();
-
-    final today = DateTime(
-      now.year,
-      now.month,
-      now.day,
-    );
-
-    final previousDate = DateTime(
-      previousTime.year,
-      previousTime.month,
-      previousTime.day,
-    );
-
-    final name = previousDate == today
-        ? _getPreviousPrayerName(previousTime)
-        : 'العشاء';
-
-    return '$name ${_formatTime(previousTime)}';
-  }
-
-  String _getPreviousPrayerName(DateTime previousTime) {
-    for (final name in _obligatoryPrayerNames) {
-      final time = _prayerTimes[name];
-
-      if (time != null && time.isAtSameMomentAs(previousTime)) {
-        return name;
-      }
-    }
-
-    return 'الصلاة السابقة';
-  }
-
-  String _nextPrayerLabel() {
-    if (_nextPrayerName.isEmpty) {
-      return 'الصلاة القادمة';
-    }
-
-    return '$_nextPrayerName ${_formatTime(_nextPrayerTime)}';
-  }
-
-  // =========================================================
-  // NAVIGATION
-  // =========================================================
-
-  Future<void> _openScreen(
-    Widget screen, {
-    bool refreshSettingsOnReturn = false,
+  // تشغيل صوت من قائمة المؤذنين
+  Future<void> _playPreview({
+    required String assetPath,
+    required String title,
+    required String audioType,
+    int? voiceIndex,
   }) async {
-    await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => screen,
-      ),
-    );
+    if (_isLoading || _isStartingPreview) return;
 
-    if (!mounted) return;
-
-    if (refreshSettingsOnReturn) {
-      await _refreshSettings();
-    }
-
-    await _loadAudioPreferences();
-
-    if (!mounted) return;
-
-    await _checkAndPlayDuePrayerAudio();
-  }
-
-  Future<void> _refreshSettings() async {
-    if (_isRefreshingSettings || !mounted) return;
-
-    _isRefreshingSettings = true;
+    setState(() {
+      _isStartingPreview = true;
+      _isPlaying = false;
+      _loadingVoiceIndex = voiceIndex;
+    });
 
     try {
-      final updatedSettings =
-          await _settingsService.loadSettings();
-
-      if (!mounted) return;
-
-      final changed = _settingsChanged(
-        _settings,
-        updatedSettings,
+      final item = MediaItem(
+        id: 'asset:$assetPath',
+        title: title,
+        artist: 'PRAYER AZAN',
+        album: audioType == 'dua_preview'
+            ? 'دعاء بعد الأذان'
+            : 'الأذان',
+        extras: {
+          'audio_type': audioType,
+          if (voiceIndex != null) 'voice_index': voiceIndex,
+        },
       );
 
-      _settings = updatedSettings;
-      _updatePrayerTimes();
-
-      setState(() {
-        if (changed) {
-          _locationMessage = 'تم تحديث الإعدادات ومواقيت الصلاة.';
-        }
-      });
-
-      // أعد الجدولة عند وجود تغيير في الإعدادات.
-      if (changed) {
-        await _schedulePrayerNotifications();
-      }
-    } catch (error) {
-      debugPrint('Settings refresh error: $error');
+      await _handler.loadPlaylist(
+        items: [item],
+        initialIndex: 0,
+        autoPlay: true,
+      );
 
       if (!mounted) return;
 
       setState(() {
-        _locationMessage = 'تعذر تحديث الإعدادات.';
+        _isPreviewAudio = true;
+        _previewType = audioType;
+        _activeVoiceIndex = voiceIndex;
+        _loadingVoiceIndex = null;
+        _isStartingPreview = false;
+        _isPlaying = true;
       });
-    } finally {
-      _isRefreshingSettings = false;
+    } catch (error) {
+      debugPrint('Audio playback error: $error');
+
+      if (!mounted) return;
+
+      setState(() {
+        _isPreviewAudio = false;
+        _isPlaying = false;
+        _isStartingPreview = false;
+        _activeVoiceIndex = null;
+        _loadingVoiceIndex = null;
+        _previewType = '';
+      });
+
+      _showMessage(
+        'تعذر تشغيل الملف الصوتي. تأكد من وجود الملف في assets/audio.',
+      );
     }
   }
 
-  Future<void> _openQibla() {
-    return _openScreen(
-      QiblaScreen(
-        coordinates: Coordinates(
-          _settings.latitude,
-          _settings.longitude,
-        ),
-      ),
-    );
-  }
-
-  // =========================================================
-  // SECTION TITLE
-  // =========================================================
-
-  Widget _sectionTitle(
-    String title, {
-    String? subtitle,
-  }) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Text(
-          title,
-          style: const TextStyle(
-            color: _darkText,
-            fontSize: 19,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        if (subtitle != null)
-          Text(
-            subtitle,
-            style: const TextStyle(
-              color: _mutedText,
-              fontSize: 11,
-            ),
-          ),
-      ],
-    );
-  }
-
-  // =========================================================
-  // HEADER
-  // =========================================================
-
-  Widget _buildHeader() {
-    final location = [
-      _settings.cityName,
-      _settings.countryName,
-    ].where((value) => value.trim().isNotEmpty).join('، ');
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 12, 24, 18),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'PRAYER AZAN',
-                  style: TextStyle(
-                    color: _darkText,
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 2.2,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.location_on_outlined,
-                      size: 15,
-                      color: _mutedText,
-                    ),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        location.isEmpty ? 'حدد موقعك' : location,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: _mutedText,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                    InkWell(
-                      onTap: _isUpdatingLocation
-                          ? null
-                          : _updateLocation,
-                      child: Icon(
-                        _isUpdatingLocation
-                            ? Icons.hourglass_top
-                            : Icons.refresh,
-                        size: 15,
-                        color: _purple,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.access_time_rounded,
-                      size: 16,
-                      color: _purple,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      _formatCurrentTime(),
-                      style: const TextStyle(
-                        color: _purple,
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                        fontFeatures: [
-                          FontFeature.tabularFigures(),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 5),
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.calendar_month_outlined,
-                      size: 14,
-                      color: _mutedText,
-                    ),
-                    const SizedBox(width: 5),
-                    Flexible(
-                      child: Text(
-                        _formatGregorianDate(),
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: _mutedText,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.nights_stay_outlined,
-                      size: 14,
-                      color: _purple,
-                    ),
-                    const SizedBox(width: 5),
-                    Flexible(
-                      child: Text(
-                        _hijriDateText,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: _purple,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          Container(
-            decoration: BoxDecoration(
-              color: _cardWhite,
-              borderRadius: BorderRadius.circular(15),
-              border: Border.all(
-                color: const Color(0xFFEAE3E7),
-              ),
-            ),
-            child: IconButton(
-              tooltip: 'الإعدادات',
-              onPressed: () {
-                unawaited(
-                  _openScreen(
-                    const SettingsScreen(),
-                    refreshSettingsOnReturn: true,
-                  ),
-                );
-              },
-              icon: const Icon(
-                Icons.tune_rounded,
-                color: _darkText,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // =========================================================
-  // NEXT PRAYER CARD
-  // =========================================================
-
-  Widget _buildNextPrayerCard() {
-    return Container(
-      height: 238,
-      margin: const EdgeInsets.symmetric(horizontal: 24),
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(28),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            _purpleLight,
-            Color(0xFF2C1C34),
-          ],
-        ),
-      ),
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: CustomPaint(
-              painter: _MihrabPainter(),
-            ),
-          ),
-          Positioned(
-            top: 19,
-            right: 24,
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.volume_up_rounded,
-                  color: _gold,
-                  size: 19,
-                ),
-                const SizedBox(width: 7),
-                const Text(
-                  'الصلاة القادمة',
-                  style: TextStyle(
-                    color: _gold,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Positioned(
-            top: 52,
-            right: 24,
-            child: Text(
-              _nextPrayerName.isEmpty ? 'غير متاح' : _nextPrayerName,
-              style: const TextStyle(
-                color: Color(0xFFFFF9F0),
-                fontSize: 29,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-          Positioned(
-            top: 57,
-            left: 24,
-            child: Text(
-              _formatTime(_nextPrayerTime),
-              style: const TextStyle(
-                color: Color(0xFFFFF9F0),
-                fontSize: 25,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          Positioned(
-            top: 106,
-            left: 0,
-            right: 0,
-            child: Text(
-              _formatCountdown(),
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: Color(0xFFFFF9F0),
-                fontSize: 43,
-                fontWeight: FontWeight.w500,
-                fontFeatures: [
-                  FontFeature.tabularFigures(),
-                ],
-              ),
-            ),
-          ),
-          const Positioned(
-            top: 165,
-            left: 0,
-            right: 0,
-            child: Text(
-              'متبقي حتى الأذان',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Color(0xFFD6C5D7),
-                fontSize: 12,
-              ),
-            ),
-          ),
-          Positioned(
-            left: 24,
-            right: 24,
-            top: 204,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: _getPrayerProgress(),
-                minHeight: 3,
-                backgroundColor: const Color(0xFF654D69),
-                valueColor:
-                    const AlwaysStoppedAnimation<Color>(_gold),
-              ),
-            ),
-          ),
-          Positioned(
-            left: 24,
-            right: 24,
-            top: 213,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  _previousPrayerLabel(),
-                  style: const TextStyle(
-                    color: Color(0xFFD8CBD8),
-                    fontSize: 10,
-                  ),
-                ),
-                Text(
-                  _nextPrayerLabel(),
-                  style: const TextStyle(
-                    color: Color(0xFFD8CBD8),
-                    fontSize: 10,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // =========================================================
-  // PRAYER TIME CARD
-  // =========================================================
-
-  Widget _buildPrayerCard(String name) {
-    final time = _prayerTimes[name];
-    final isNext = name == _nextPrayerName;
-
-    IconData icon;
-
-    switch (name) {
-      case 'الفجر':
-        icon = Icons.nightlight_round;
-        break;
-      case 'الشروق':
-        icon = Icons.wb_sunny_outlined;
-        break;
-      case 'الظهر':
-        icon = Icons.wb_sunny_rounded;
-        break;
-      case 'العصر':
-        icon = Icons.wb_cloudy_outlined;
-        break;
-      case 'المغرب':
-        icon = Icons.wb_twilight_rounded;
-        break;
-      default:
-        icon = Icons.nights_stay_outlined;
+  // تشغيل أو إيقاف صوت المؤذن
+  Future<void> _toggleVoicePreview(int index) async {
+    if (index < 0 ||
+        index >= _voices.length ||
+        _isStartingPreview) {
+      return;
     }
 
-    return Container(
-      width: 65,
-      height: 112,
-      margin: const EdgeInsets.only(left: 7),
-      decoration: BoxDecoration(
-        color: isNext ? _purple : _cardWhite,
-        borderRadius: BorderRadius.circular(17),
-        border: isNext
-            ? null
-            : Border.all(
-                color: const Color(0xFFE8E0E4),
-              ),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            icon,
-            size: 22,
-            color: isNext ? _gold : _mutedText,
-          ),
-          const SizedBox(height: 10),
-          Text(
-            name,
-            style: TextStyle(
-              color: isNext
-                  ? const Color(0xFFFFF9F0)
-                  : _mutedText,
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            _formatTime(time)
-                .replaceAll(' ص', '')
-                .replaceAll(' م', ''),
-            style: TextStyle(
-              color: isNext
-                  ? const Color(0xFFFFF9F0)
-                  : _darkText,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          if (isNext) ...[
-            const SizedBox(height: 7),
-            Container(
-              width: 4,
-              height: 4,
-              decoration: const BoxDecoration(
-                color: _gold,
-                shape: BoxShape.circle,
-              ),
-            ),
-          ],
-        ],
-      ),
+    if (_activeVoiceIndex == index &&
+        _previewType == 'adhan_preview' &&
+        _isPlaying) {
+      await _stopAudio();
+      return;
+    }
+
+    final voice = _voices[index];
+
+    await _playPreview(
+      assetPath: voice['file']!,
+      title: 'أذان ${voice['name']}',
+      audioType: 'adhan_preview',
+      voiceIndex: index,
     );
   }
 
-  // =========================================================
-  // PRAYER TIMES SECTION
-  // =========================================================
-
-  Widget _buildPrayerTimes() {
-    final now = DateTime.now();
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 25, 24, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _sectionTitle(
-            'مواقيت اليوم',
-            subtitle: '${now.day}/${now.month}/${now.year}',
-          ),
-          const SizedBox(height: 14),
-          SizedBox(
-            height: 116,
-            child: Directionality(
-              textDirection: TextDirection.rtl,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: _prayerNames.map(_buildPrayerCard).toList(),
-              ),
-            ),
-          ),
-        ],
-      ),
+  // تشغيل دعاء الشيخ الشعراوي
+  Future<void> _playDuaPreview() async {
+    await _playPreview(
+      assetPath: _duaAssetPath,
+      title: 'دعاء الشيخ الشعراوي',
+      audioType: 'dua_preview',
     );
   }
 
-  // =========================================================
-  // SERVICE CARD
-  // =========================================================
+  // إيقاف الصوت
+  Future<void> _stopAudio() async {
+    if (!_isPreviewAudio) return;
 
-  Widget _buildServiceCard({
-    required String title,
-    required IconData icon,
-    required VoidCallback onTap,
-    String? subtitle,
-  }) {
-    return Material(
-      color: _cardWhite,
-      borderRadius: BorderRadius.circular(19),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(19),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(15),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(19),
-            border: Border.all(
-              color: const Color(0xFFEAE3E7),
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                width: 43,
-                height: 43,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF1EAF2),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Icon(
-                  icon,
-                  color: _purple,
-                  size: 23,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                title,
-                style: const TextStyle(
-                  color: _darkText,
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              if (subtitle != null) ...[
-                const SizedBox(height: 4),
-                Text(
-                  subtitle,
-                  style: const TextStyle(
-                    color: _mutedText,
-                    fontSize: 10,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
+    try {
+      await _handler.stopAllAudio();
+
+      if (!mounted) return;
+
+      setState(() {
+        _isPlaying = false;
+        _isPreviewAudio = false;
+        _isStartingPreview = false;
+        _activeVoiceIndex = null;
+        _loadingVoiceIndex = null;
+        _previewType = '';
+      });
+    } catch (error) {
+      debugPrint('Stop preview error: $error');
+
+      if (mounted) {
+        _showMessage('تعذر إيقاف الصوت');
+      }
+    }
+  }
+
+  // الرسائل
+  void _showMessage(String message) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
     );
   }
 
-  // =========================================================
-  // SERVICES
-  // =========================================================
+  // إغلاق الشاشة
+  @override
+  void dispose() {
+    _playbackSubscription?.cancel();
+    _mediaItemSubscription?.cancel();
 
-  Widget _buildServices() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 25, 24, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _sectionTitle('رفيق يومك'),
-          const SizedBox(height: 13),
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: 11,
-            mainAxisSpacing: 11,
-            childAspectRatio: 1.32,
-            children: [
-              _buildServiceCard(
-                title: 'القرآن الكريم',
-                subtitle: 'اقرأ واستمع للقرآن',
-                icon: Icons.menu_book_rounded,
-                onTap: () => unawaited(
-                  _openScreen(const QuranScreen()),
-                ),
-              ),
-              _buildServiceCard(
-                title: 'الأذان',
-                subtitle: 'اختر صوت المؤذن',
-                icon: Icons.volume_up_rounded,
-                onTap: () => unawaited(
-                  _openScreen(const AdhanScreen()),
-                ),
-              ),
-              _buildServiceCard(
-                title: 'الأذكار والسبحة',
-                subtitle: 'اجعل لسانك عامراً بالذكر',
-                icon: Icons.auto_awesome_rounded,
-                onTap: () => unawaited(
-                  _openScreen(const AdhkarScreen()),
-                ),
-              ),
-              _buildServiceCard(
-                title: 'الأحاديث النبوية',
-                subtitle: 'من هدي النبي ﷺ',
-                icon: Icons.library_books_rounded,
-                onTap: () => unawaited(
-                  _openScreen(const HadithScreen()),
-                ),
-              ),
-              _buildServiceCard(
-                title: 'اتجاه القبلة',
-                subtitle: 'اعرف اتجاه الكعبة',
-                icon: Icons.explore_rounded,
-                onTap: _openQibla,
-              ),
-              _buildServiceCard(
-                title: 'الإعدادات',
-                subtitle: 'خصص تجربتك',
-                icon: Icons.settings_rounded,
-                onTap: () => unawaited(
-                  _openScreen(
-                    const SettingsScreen(),
-                    refreshSettingsOnReturn: true,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
+    super.dispose();
   }
 
-  // =========================================================
-  // AYAH CARD
-  // =========================================================
-
-  Widget _buildAyahCard() {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(24, 25, 24, 25),
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF0E9F0),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: const Color(0xFFE4D9E5),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          const Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                Icons.auto_awesome,
-                color: _purple,
-                size: 17,
-              ),
-              SizedBox(width: 7),
-              Text(
-                'آية تطمئن بها',
-                style: TextStyle(
-                  color: _purple,
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 15),
-          const Text(
-            'فَإِنَّ مَعَ الْعُسْرِ يُسْرًا',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: _darkText,
-              fontSize: 23,
-              fontWeight: FontWeight.w600,
-              height: 1.8,
-            ),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'سورة الشرح - الآية ٥',
-            style: TextStyle(
-              color: _mutedText,
-              fontSize: 11,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // =========================================================
-  // BOTTOM NAVIGATION
-  // =========================================================
-
-  Widget _buildBottomNavigation() {
-    return Container(
-      decoration: const BoxDecoration(
-        color: _cardWhite,
-        border: Border(
-          top: BorderSide(
-            color: Color(0xFFEAE3E7),
-          ),
-        ),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 14,
-            vertical: 9,
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              _bottomItem(
-                icon: Icons.home_rounded,
-                title: 'الرئيسية',
-                selected: true,
-                onTap: () {},
-              ),
-              _bottomItem(
-                icon: Icons.menu_book_rounded,
-                title: 'القرآن',
-                onTap: () => unawaited(
-                  _openScreen(const QuranScreen()),
-                ),
-              ),
-              _bottomItem(
-                icon: Icons.auto_awesome_rounded,
-                title: 'الأذكار',
-                onTap: () => unawaited(
-                  _openScreen(const AdhkarScreen()),
-                ),
-              ),
-              _bottomItem(
-                icon: Icons.explore_rounded,
-                title: 'القبلة',
-                onTap: _openQibla,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _bottomItem({
-    required IconData icon,
-    required String title,
-    required VoidCallback onTap,
-    bool selected = false,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: 12,
-          vertical: 4,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 23,
-              color: selected ? _purple : _mutedText,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              title,
-              style: TextStyle(
-                fontSize: 10,
-                color: selected ? _purple : _mutedText,
-                fontWeight:
-                    selected ? FontWeight.bold : FontWeight.normal,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // =========================================================
-  // COPYRIGHT / DEVELOPER SIGNATURE
-  // =========================================================
-
-  Widget _buildCopyright() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
-      child: Column(
-        children: [
-          Container(
-            width: 45,
-            height: 1,
-            color: _gold,
-          ),
-          const SizedBox(height: 14),
-          const Text(
-            'PRAYER AZAN',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: _purple,
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 2,
-            ),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Designed & Developed by Mostafa Mohamed',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: _mutedText,
-              fontSize: 10,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            '© 2026 Mostafa Mohamed. All Rights Reserved.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: _mutedText,
-              fontSize: 9,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // =========================================================
-  // MAIN BUILD
-  // =========================================================
-
+  // الواجهة
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) {
-      return const Scaffold(
-        backgroundColor: _background,
-        body: Center(
-          child: CircularProgressIndicator(
-            color: _purple,
-          ),
-        ),
-      );
-    }
-
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: _background,
-        body: RefreshIndicator(
-          color: _purple,
-          onRefresh: _refreshSettings,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            children: [
-              _buildHeader(),
-              _buildNextPrayerCard(),
-              _buildPrayerTimes(),
-              _buildServices(),
-              _buildAyahCard(),
-              _buildCopyright(),
-              if (_locationMessage != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    24,
-                    0,
-                    24,
-                    15,
-                  ),
-                  child: Text(
-                    _locationMessage!,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: _mutedText,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-            ],
+        backgroundColor: backgroundIvory,
+        appBar: AppBar(
+          title: const Text(
+            'إعدادات الأذان',
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+            ),
           ),
+          backgroundColor: primaryPurple,
+          foregroundColor: Colors.white,
+          centerTitle: true,
         ),
-        bottomNavigationBar: _buildBottomNavigation(),
+        body: _isLoading
+            ? const Center(
+                child: CircularProgressIndicator(
+                  color: primaryPurple,
+                ),
+              )
+            : SafeArea(
+                child: ListView(
+                  padding: const EdgeInsets.all(20),
+                  children: [
+                    _buildHeader(),
+                    const SizedBox(height: 24),
+                    _buildVoiceSelection(),
+                    const SizedBox(height: 20),
+                    _buildDuaSection(),
+                    const SizedBox(height: 20),
+                    _buildInformation(),
+                  ],
+                ),
+              ),
       ),
     );
   }
-}
 
-// =============================================================
-// MIHRAB BACKGROUND PAINTER
-// =============================================================
-
-class _MihrabPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = const Color(0xFFFFFFFF).withValues(alpha: 0.055)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.1;
-
-    for (int i = 0; i < 4; i++) {
-      final inset = 18.0 + (i * 17.0);
-
-      final rect = Rect.fromLTWH(
-        inset,
-        -105 + inset * 0.45,
-        size.width - (inset * 2),
-        size.height + 90 - (inset * 0.7),
-      );
-
-      final path = Path()
-        ..moveTo(rect.left, rect.bottom)
-        ..lineTo(
-          rect.left,
-          rect.top + rect.width * 0.48,
-        )
-        ..quadraticBezierTo(
-          rect.center.dx,
-          rect.top - rect.width * 0.15,
-          rect.right,
-          rect.top + rect.width * 0.48,
-        )
-        ..lineTo(rect.right, rect.bottom);
-
-      canvas.drawPath(path, paint);
-    }
+  // رأس الشاشة
+  Widget _buildHeader() {
+    return Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [
+            primaryPurple,
+            lightPurple,
+          ],
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+        ),
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: const Column(
+        children: [
+          Icon(
+            Icons.mosque_rounded,
+            color: accentGold,
+            size: 48,
+          ),
+          SizedBox(height: 12),
+          Text(
+            'الأذان',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 23,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          SizedBox(height: 8),
+          Text(
+            'اختر صوت المؤذن المفضل لديك',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Colors.white70,
+              fontSize: 14,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
-  @override
-  bool shouldRepaint(covariant _MihrabPainter oldDelegate) {
-    return false;
+  // قائمة أصوات المؤذنين
+  Widget _buildVoiceSelection() {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: accentGold.withValues(alpha: 0.65),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'أصوات المؤذنين',
+            style: TextStyle(
+              color: primaryPurple,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '${_voices.length} صوتاً متاحاً',
+            style: const TextStyle(
+              color: Colors.black54,
+              fontSize: 12,
+            ),
+          ),
+          if (_isSavingVoice) ...[
+            const SizedBox(height: 10),
+            const LinearProgressIndicator(
+              color: primaryPurple,
+              backgroundColor: backgroundIvory,
+            ),
+          ],
+          const SizedBox(height: 12),
+          ...List.generate(_voices.length, (index) {
+            final selected = _selectedVoice == index;
+
+            return RadioListTile<int>(
+              value: index,
+              groupValue: _selectedVoice,
+              activeColor: primaryPurple,
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: Text(
+                _voices[index]['name']!,
+                style: TextStyle(
+                  color: primaryPurple,
+                  fontWeight:
+                      selected ? FontWeight.bold : FontWeight.normal,
+                ),
+              ),
+              secondary: IconButton(
+                tooltip: _loadingVoiceIndex == index
+                    ? 'جارٍ تحميل الأذان'
+                    : (_activeVoiceIndex == index &&
+                            _previewType == 'adhan_preview' &&
+                            _isPlaying)
+                        ? 'إيقاف الأذان'
+                        : 'استماع للأذان',
+                onPressed: _isStartingPreview
+                    ? null
+                    : () => _toggleVoicePreview(index),
+                icon: _loadingVoiceIndex == index
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: primaryPurple,
+                        ),
+                      )
+                    : Icon(
+                        _activeVoiceIndex == index &&
+                                _previewType == 'adhan_preview' &&
+                                _isPlaying
+                            ? Icons.stop_circle_rounded
+                            : Icons.play_circle_fill_rounded,
+                        color: _activeVoiceIndex == index &&
+                                _previewType == 'adhan_preview' &&
+                                _isPlaying
+                            ? Colors.redAccent
+                            : (selected ? accentGold : primaryPurple),
+                        size: 30,
+                      ),
+              ),
+              onChanged: (_isStartingPreview || _isSavingVoice)
+                  ? null
+                  : (value) {
+                      if (value != null) {
+                        _saveSelectedVoice(value);
+                      }
+                    },
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  // دعاء الشيخ الشعراوي
+  Widget _buildDuaSection() {
+    final playingDua =
+        _isPlaying && _previewType == 'dua_preview';
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF3EBD9),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: accentGold,
+        ),
+      ),
+      child: Column(
+        children: [
+          const Icon(
+            Icons.volunteer_activism_rounded,
+            color: primaryPurple,
+            size: 35,
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'دعاء الشيخ الشعراوي',
+            style: TextStyle(
+              color: primaryPurple,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'معاينة ملف الدعاء بعد الأذان',
+            style: TextStyle(
+              color: Colors.black54,
+            ),
+          ),
+          const SizedBox(height: 15),
+          ElevatedButton.icon(
+            onPressed: _isStartingPreview
+                ? null
+                : playingDua
+                    ? _stopAudio
+                    : _playDuaPreview,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: primaryPurple,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 22,
+                vertical: 13,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+            icon: Icon(
+              playingDua
+                  ? Icons.stop_rounded
+                  : Icons.play_arrow_rounded,
+            ),
+            label: Text(
+              playingDua
+                  ? 'إيقاف الدعاء'
+                  : 'تشغيل الدعاء',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // معلومات
+  Widget _buildInformation() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: accentGold.withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: const Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.info_outline_rounded,
+            color: primaryPurple,
+          ),
+          SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'يتم حفظ صوت المؤذن المختار لاستخدامه '
+              'في تشغيل الأذان وقت الصلاة. ويمكنك الاستماع '
+              'إلى كل صوت من الزر الموجود بجانبه، كما يمكنك '
+              'معاينة دعاء الشيخ الشعراوي بشكل منفصل.',
+              style: TextStyle(
+                color: primaryPurple,
+                height: 1.6,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
