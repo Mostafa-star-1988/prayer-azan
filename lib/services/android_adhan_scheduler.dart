@@ -1,3 +1,4 @@
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -15,7 +16,9 @@ class AndroidAdhanScheduler {
 
   static const String _voicePreferenceKey = 'adhan_voice_index';
 
-  static const int _daysToSchedule = 7;
+  // تغطية مواقيت الصلاة للأيام الثلاثين القادمة.
+  // 30 يومًا × 5 صلوات = 150 منبهًا كحد أقصى.
+  static const int _daysToSchedule = 30;
 
   static const List<String> _adhanVoices = [
     'assets/audio/adhan_mohamed_refaat1.mp3',
@@ -44,10 +47,9 @@ class AndroidAdhanScheduler {
     'العشاء',
   ];
 
-  /// جدولة صلوات الأيام السبعة القادمة.
+  /// جدولة مواقيت الصلاة للأيام الثلاثين القادمة.
   ///
-  /// لا يطلب هذا الإجراء الصلاحيات تلقائيًا.
-  /// يجب طلب الصلاحية من واجهة واضحة للمستخدم أولًا.
+  /// اسم الدالة محفوظ للتوافق مع الملفات التي تستدعيها.
   Future<bool> scheduleNextTwoDays({
     required PrayerSettings settings,
   }) async {
@@ -102,6 +104,7 @@ class AndroidAdhanScheduler {
             prayerIndex < _prayerNames.length;
             prayerIndex++) {
           final prayerName = _prayerNames[prayerIndex];
+
           final prayerTime = schedule[prayerName];
 
           if (prayerTime == null ||
@@ -128,7 +131,7 @@ class AndroidAdhanScheduler {
 
       debugPrint(
         scheduled
-            ? 'PRAYER AZAN: ${alarms.length} alarms scheduled.'
+            ? 'PRAYER AZAN: ${alarms.length} alarms scheduled for 30 days.'
             : 'PRAYER AZAN: Alarm scheduling failed.',
       );
 
@@ -142,7 +145,7 @@ class AndroidAdhanScheduler {
     }
   }
 
-  /// طلب صلاحية المنبهات الدقيقة عند ضغط المستخدم على زر التفعيل.
+  /// طلب صلاحية المنبهات الدقيقة عند ضغط المستخدم.
   Future<bool> requestPermission() async {
     if (defaultTargetPlatform != TargetPlatform.android) {
       return false;
@@ -157,7 +160,7 @@ class AndroidAdhanScheduler {
       if (!allowed) {
         await service.requestExactAlarmPermission();
 
-        // قد يعود التطبيق قبل أن يمنح المستخدم الصلاحية.
+        // قد يعود التطبيق قبل منح المستخدم الصلاحية.
         allowed = await service.canScheduleExactAlarms();
       }
 
@@ -171,6 +174,7 @@ class AndroidAdhanScheduler {
     }
   }
 
+  /// إلغاء جميع منبهات الصلاة.
   Future<bool> cancelAll() async {
     if (defaultTargetPlatform != TargetPlatform.android) {
       return false;
@@ -179,6 +183,7 @@ class AndroidAdhanScheduler {
     return AndroidAdhanService.instance.cancelPrayerAlarms();
   }
 
+  /// إيقاف الأذان الجاري.
   Future<bool> stopAdhan() async {
     if (defaultTargetPlatform != TargetPlatform.android) {
       return false;
