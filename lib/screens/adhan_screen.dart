@@ -1,11 +1,10 @@
 
 import 'dart:async';
 
-import 'package:audio_service/audio_service.dart';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../services/quran_audio_handler.dart';
 
 class AdhanScreen extends StatefulWidget {
   const AdhanScreen({super.key});
