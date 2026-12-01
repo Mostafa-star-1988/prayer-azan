@@ -50,7 +50,6 @@ flutter:
   assets:
     - assets/audio/
     - assets/data/
-    - assets/icon/
 
 # ==========================================
 # PRAYER AZAN - APP ICON CONFIGURATION
