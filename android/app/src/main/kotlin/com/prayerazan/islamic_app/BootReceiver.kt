@@ -26,8 +26,6 @@ class BootReceiver : BroadcastReceiver() {
                 when (action) {
                     Intent.ACTION_TIME_CHANGED,
                     Intent.ACTION_TIMEZONE_CHANGED -> {
-                        // المواعيد القديمة لم تعد مضمونة بعد تغيير
-                        // الساعة أو المنطقة الزمنية.
                         cancelSavedAlarms(context)
                     }
 
@@ -46,6 +44,7 @@ class BootReceiver : BroadcastReceiver() {
     }
 
     private fun restoreAlarms(context: Context) {
+
         val preferences = context.getSharedPreferences(
             PREFERENCES_NAME,
             Context.MODE_PRIVATE
@@ -67,7 +66,6 @@ class BootReceiver : BroadcastReceiver() {
             context.getSystemService(Context.ALARM_SERVICE)
                 as AlarmManager
 
-        // لا نحاول إنشاء منبهات غير دقيقة بدلًا من الدقيقة.
         if (
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             !alarmManager.canScheduleExactAlarms()
@@ -93,12 +91,27 @@ class BootReceiver : BroadcastReceiver() {
                     continue
                 }
 
+                val duaEnabled =
+                    item.optBoolean("duaEnabled", false)
+
+                val duaPath =
+                    item.optString("duaPath", "")
+
                 val alarmIntent = Intent(
                     context,
                     PrayerAlarmReceiver::class.java
                 ).apply {
                     putExtra("alarm_id", id)
                     putExtra("audio_path", audioPath)
+                    putExtra("dua_enabled", duaEnabled)
+
+                    if (
+                        duaEnabled &&
+                        duaPath.isNotBlank() &&
+                        duaPath != "null"
+                    ) {
+                        putExtra("dua_path", duaPath)
+                    }
                 }
 
                 val pendingIntent = PendingIntent.getBroadcast(
@@ -139,6 +152,7 @@ class BootReceiver : BroadcastReceiver() {
     }
 
     private fun cancelSavedAlarms(context: Context) {
+
         val preferences = context.getSharedPreferences(
             PREFERENCES_NAME,
             Context.MODE_PRIVATE
