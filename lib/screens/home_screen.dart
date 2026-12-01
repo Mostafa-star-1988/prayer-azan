@@ -120,9 +120,9 @@ class _HomeScreenState extends State<HomeScreen>
       'file': 'assets/audio/adhan_mohamed_refaat2.mp3',
     },
     {
-      'name': 'عبد الباسط - Abed Albase6',
-      'file': 'assets/audio/adhan_Abed Albase6.mp3',
-    },
+  'name': 'عبد الباسط',
+  'file': 'assets/audio/adhan_Abed Albase.mp3',
+},
     {
       'name': 'أحمد نعينع - Ahmad Nuyne3',
       'file': 'assets/audio/adhan_Ahmad Nuyne3.mp3',
