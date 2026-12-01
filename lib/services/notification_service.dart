@@ -1,4 +1,3 @@
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
@@ -28,77 +27,26 @@ class NotificationService {
   ];
 
   static const List<_AdhanSound> _adhanSounds = [
-    _AdhanSound(
-      android: 'adhan_mohamed_refaat1',
-      ios: 'adhan_mohamed_refaat1.caf',
-    ),
-    _AdhanSound(
-      android: 'adhan_mohamed_refaat2',
-      ios: 'adhan_mohamed_refaat2.caf',
-    ),
-    _AdhanSound(
-      android: 'adhan_abed_albase',
-      ios: 'adhan_Abed_Albase.caf',
-    ),
-    _AdhanSound(
-      android: 'adhan_ahmad_nuyne3',
-      ios: 'adhan_Ahmad_Nuyne3.caf',
-    ),
-    _AdhanSound(
-      android: 'adhan_al_fajer_malek_chebae',
-      ios: 'adhan_Al_fajer_Malek_chebae.caf',
-    ),
-    _AdhanSound(
-      android: 'adhan_ghazi_a_sa_adoni',
-      ios: 'adhan_Ghazi_A_Sa_adoni.caf',
-    ),
-    _AdhanSound(
-      android: 'adhan_hamad_deghreri',
-      ios: 'adhan_Hamad_Deghreri.caf',
-    ),
-    _AdhanSound(
-      android: 'adhan_hamdan_almalki',
-      ios: 'adhan_Hamdan_Almalki.caf',
-    ),
-    _AdhanSound(
-      android: 'adhan_ibrahim_al_arkani',
-      ios: 'adhan_Ibrahim_Al_Arkani.caf',
-    ),
-    _AdhanSound(
-      android: 'adhan_majed_al_hamathani',
-      ios: 'adhan_Majed_Al_hamathani.caf',
-    ),
-    _AdhanSound(
-      android: 'adhan_makkah',
-      ios: 'adhan_Makkah.caf',
-    ),
-    _AdhanSound(
-      android: 'adhan_mansoor_az_zahrani',
-      ios: 'adhan_Mansoor_Az_Zahrani.caf',
-    ),
-    _AdhanSound(
-      android: 'adhan_mishary_alafasi',
-      ios: 'adhan_Mishary_Alafasi.caf',
-    ),
-    _AdhanSound(
-      android: 'adhan_mohammad_almenshawy',
-      ios: 'adhan_Mohammad_Almenshawy.caf',
-    ),
-    _AdhanSound(
-      android: 'adhan_nasser_alqatami',
-      ios: 'adhan_Nasser_Alqatami.caf',
-    ),
-    _AdhanSound(
-      android: 'adhan_suhaib_khatba',
-      ios: 'adhan_Suhaib_Khatba.caf',
-    ),
+    _AdhanSound(android: 'adhan_mohamed_refaat1', ios: 'adhan_mohamed_refaat1.caf'),
+    _AdhanSound(android: 'adhan_mohamed_refaat2', ios: 'adhan_mohamed_refaat2.caf'),
+    _AdhanSound(android: 'adhan_abed_albase', ios: 'adhan_Abed_Albase.caf'),
+    _AdhanSound(android: 'adhan_ahmad_nuyne3', ios: 'adhan_Ahmad_Nuyne3.caf'),
+    _AdhanSound(android: 'adhan_al_fajer_malek_chebae', ios: 'adhan_Al_fajer_Malek_chebae.caf'),
+    _AdhanSound(android: 'adhan_ghazi_a_sa_adoni', ios: 'adhan_Ghazi_A_Sa_adoni.caf'),
+    _AdhanSound(android: 'adhan_hamad_deghreri', ios: 'adhan_Hamad_Deghreri.caf'),
+    _AdhanSound(android: 'adhan_hamdan_almalki', ios: 'adhan_Hamdan_Almalki.caf'),
+    _AdhanSound(android: 'adhan_ibrahim_al_arkani', ios: 'adhan_Ibrahim_Al_Arkani.caf'),
+    _AdhanSound(android: 'adhan_majed_al_hamathani', ios: 'adhan_Majed_Al_hamathani.caf'),
+    _AdhanSound(android: 'adhan_makkah', ios: 'adhan_Makkah.caf'),
+    _AdhanSound(android: 'adhan_mansoor_az_zahrani', ios: 'adhan_Mansoor_Az-Zahrani.caf'),
+    _AdhanSound(android: 'adhan_mishary_alafasi', ios: 'adhan_Mishary_Alafasi.caf'),
+    _AdhanSound(android: 'adhan_mohammad_almenshawy', ios: 'adhan_Mohammad_Almenshawy.caf'),
+    _AdhanSound(android: 'adhan_nasser_alqatami', ios: 'adhan_Nasser_Alqatami.caf'),
+    _AdhanSound(android: 'adhan_suhaib_khatba', ios: 'adhan_Suhaib_Khatba.caf'),
   ];
 
-  static const String _adhanVoicePreferenceKey =
-      'adhan_voice_index';
-
-  static const String _postAdhanDuaEnabledKey =
-      'post_adhan_dua_enabled';
+  static const String _adhanVoicePreferenceKey = 'adhan_voice_index';
+  static const String _postAdhanDuaEnabledKey = 'post_adhan_dua_enabled';
 
   static const String _prophetSoundAndroid = 'allahmsally';
   static const String _prophetSoundIos = 'Allahmsally.caf';
@@ -106,7 +54,7 @@ class NotificationService {
   static const String _duaSoundAndroid = 'dua_shaarawy_30s';
   static const String _duaSoundIos = 'dua_shaarawy_30s.caf';
 
-  static const String _baseChannelId = 'prayer_notifications_v4';
+  static const String _baseChannelId = 'prayer_notifications_v5';
 
   static const int _notificationIdBase = 1000;
   static const int _approachNotificationIdBase = 2000000;
@@ -116,7 +64,6 @@ class NotificationService {
   static const int _postAdhanDuaNotificationIdBase = 6000000;
 
   static const int _postAdhanDuaDelayMinutes = 4;
-
   static const int _daysToSchedule = 2;
   static const int _maxProphetRemindersPerDay = 6;
 
@@ -130,7 +77,6 @@ class NotificationService {
     if (_initialized) return;
 
     final existing = _initializing;
-
     if (existing != null) {
       await existing;
       return;
@@ -158,9 +104,8 @@ class NotificationService {
       tz.getLocation(timeZoneInfo.identifier),
     );
 
-    const androidSettings = AndroidInitializationSettings(
-      '@mipmap/ic_launcher',
-    );
+    const androidSettings =
+        AndroidInitializationSettings('@mipmap/ic_launcher');
 
     const iosSettings = DarwinInitializationSettings(
       requestAlertPermission: false,
@@ -179,8 +124,8 @@ class NotificationService {
 
     try {
       await requestPermissions();
-    } catch (e) {
-      debugPrint('Notification permission error: $e');
+    } catch (error) {
+      debugPrint('Notification permission error: $error');
     }
   }
 
@@ -220,8 +165,7 @@ class NotificationService {
   }
 
   Future<bool> requestPermissions() async {
-    await _ensureInitialized();
-
+    // لا تستدعِ _ensureInitialized هنا؛ لأن initialize يستدعي هذه الدالة.
     if (defaultTargetPlatform == TargetPlatform.iOS) {
       final ios = _notifications
           .resolvePlatformSpecificImplementation<
@@ -235,7 +179,10 @@ class NotificationService {
         sound: true,
       );
 
-      return areNotificationsEnabled();
+      final permissions = await ios.checkPermissions();
+
+      return permissions?.isEnabled == true &&
+          permissions?.isAlertEnabled == true;
     }
 
     if (defaultTargetPlatform == TargetPlatform.android) {
@@ -247,7 +194,7 @@ class NotificationService {
 
       await android.requestNotificationsPermission();
 
-      return areNotificationsEnabled();
+      return await android.areNotificationsEnabled() ?? false;
     }
 
     return false;
@@ -278,10 +225,8 @@ class NotificationService {
     switch (assetPath) {
       case 'assets/audio/Timesalla1.mp3':
         return 'timesalla1';
-
       case 'assets/audio/Timesalla2.mp3':
         return 'timesalla2';
-
       default:
         return 'timesalla';
     }
@@ -291,10 +236,8 @@ class NotificationService {
     switch (assetPath) {
       case 'assets/audio/Timesalla1.mp3':
         return 'Timesalla1.caf';
-
       case 'assets/audio/Timesalla2.mp3':
         return 'Timesalla2.caf';
-
       default:
         return 'Timesalla.caf';
     }
@@ -315,16 +258,14 @@ class NotificationService {
     _scheduleQueue = operation.then<void>(
       (_) {},
       onError: (Object error, StackTrace stackTrace) {
-        debugPrint('Prayer notification scheduling error: $error');
+        debugPrint(
+          'Prayer notification scheduling error: $error',
+        );
       },
     );
 
     return operation;
   }
-
-  // =========================================================
-  // إعادة جدولة اليوم واليوم التالي
-  // =========================================================
 
   Future<void> _replacePrayerNotifications(
     PrayerSettings settings,
@@ -332,7 +273,6 @@ class NotificationService {
     await _cancelPrayerNotifications();
 
     final now = DateTime.now();
-
     final preferences = await SharedPreferences.getInstance();
 
     final duaEnabled =
@@ -459,7 +399,6 @@ class NotificationService {
             const RawResourceAndroidNotificationSound(
           _duaSoundAndroid,
         );
-
         iosSound = _duaSoundIos;
       }
     } else if (prophetReminder) {
@@ -472,7 +411,6 @@ class NotificationService {
             const RawResourceAndroidNotificationSound(
           _prophetSoundAndroid,
         );
-
         iosSound = _prophetSoundIos;
       }
     } else if (isIqama) {
@@ -503,7 +441,6 @@ class NotificationService {
       if (playSound) {
         androidSound =
             RawResourceAndroidNotificationSound(sound.android);
-
         iosSound = sound.ios;
       }
     } else if (approach) {
@@ -613,12 +550,10 @@ class NotificationService {
         ? settings.iqamaAnnouncementSoundPath
         : 'assets/audio/Timesalla.mp3';
 
-    final iqamaTime = tz.TZDateTime.from(
+    final announcementTime = tz.TZDateTime.from(
       prayerTime,
       tz.local,
     ).add(Duration(minutes: delay));
-
-    final announcementTime = iqamaTime;
 
     if (!announcementTime.isAfter(tz.TZDateTime.now(tz.local))) {
       return;
@@ -673,7 +608,6 @@ class NotificationService {
 
     for (int i = 0; i < _prayerNames.length; i++) {
       final originalName = _prayerNames[i];
-
       final prayerTime = prayers[originalName];
 
       if (prayerTime == null) continue;
@@ -686,9 +620,15 @@ class NotificationService {
       final scheduledTime =
           tz.TZDateTime.from(prayerTime, tz.local);
 
-      // إشعار الأذان
+      // إشعار موعد الصلاة.
+      // الأذان الفعلي في Android تشغله AdhanPlaybackService،
+      // لذلك نجعل إشعار الموعد صامتًا على Android لتجنب التكرار.
+      // iOS يستمر في استخدام صوت المؤذن المختار.
       if (scheduledTime.isAfter(now)) {
         final id = _notificationIdBase + dateNumber * 10 + i;
+
+        final notificationPlaysSound =
+            defaultTargetPlatform != TargetPlatform.android;
 
         await _notifications.zonedSchedule(
           id,
@@ -697,6 +637,7 @@ class NotificationService {
           scheduledTime,
           _notificationDetails(
             adhanVoiceIndex: adhanVoiceIndex,
+            playSound: notificationPlaysSound,
           ),
           androidScheduleMode:
               AndroidScheduleMode.inexactAllowWhileIdle,
@@ -706,7 +647,7 @@ class NotificationService {
         );
       }
 
-      // دعاء الشيخ الشعراوي
+      // دعاء الشيخ الشعراوي.
       if (postAdhanDuaEnabled) {
         await _schedulePostAdhanDua(
           prayerTime: prayerTime,
@@ -716,7 +657,7 @@ class NotificationService {
         );
       }
 
-      // إعلان الإقامة
+      // إعلان الإقامة.
       await _scheduleIqamaAnnouncement(
         prayerTime: prayerTime,
         date: date,
@@ -726,7 +667,7 @@ class NotificationService {
         isFriday: isFriday,
       );
 
-      // تنبيه اقتراب الصلاة
+      // تنبيه اقتراب الصلاة.
       if (!settings.approachNotificationsEnabled) {
         continue;
       }
@@ -784,7 +725,7 @@ class NotificationService {
       final dateNumber = _dateNumber(date);
       final dateKey = _dateKey(date);
 
-      // الصلاة على النبي ﷺ
+      // الصلاة على النبي ﷺ.
       if (settings.prophetReminderEnabled) {
         final start = _createScheduledTime(
           date,
@@ -839,7 +780,7 @@ class NotificationService {
         }
       }
 
-      // تذكير قيام الليل
+      // تذكير قيام الليل.
       if (settings.nightPrayerReminderEnabled) {
         final nightTime = _createScheduledTime(
           date,
@@ -934,10 +875,6 @@ class NotificationService {
     await _notifications.cancelAll();
   }
 }
-
-// ===========================================================
-// بيانات أصوات المؤذنين
-// ===========================================================
 
 class _AdhanSound {
   final String android;
