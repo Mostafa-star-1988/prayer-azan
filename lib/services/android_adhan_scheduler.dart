@@ -1,4 +1,3 @@
-
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -16,8 +15,8 @@ class AndroidAdhanScheduler {
 
   static const String _voicePreferenceKey = 'adhan_voice_index';
 
-  // يجب أن تتطابق المسارات مع ملفات assets/audio الفعلية
-  // ومع ترتيب الأصوات في AdhanScreen وHomeScreen.
+  static const int _daysToSchedule = 7;
+
   static const List<String> _adhanVoices = [
     'assets/audio/adhan_mohamed_refaat1.mp3',
     'assets/audio/adhan_mohamed_refaat2.mp3',
@@ -45,7 +44,10 @@ class AndroidAdhanScheduler {
     'العشاء',
   ];
 
-  /// جدولة صلوات اليوم والغد على Android.
+  /// جدولة صلوات الأيام السبعة القادمة.
+  ///
+  /// لا يطلب هذا الإجراء الصلاحيات تلقائيًا.
+  /// يجب طلب الصلاحية من واجهة واضحة للمستخدم أولًا.
   Future<bool> scheduleNextTwoDays({
     required PrayerSettings settings,
   }) async {
@@ -56,15 +58,8 @@ class AndroidAdhanScheduler {
     try {
       final service = AndroidAdhanService.instance;
 
-      var hasPermission =
+      final hasPermission =
           await service.canScheduleExactAlarms();
-
-      if (!hasPermission) {
-        await service.requestExactAlarmPermission();
-
-        hasPermission =
-            await service.canScheduleExactAlarms();
-      }
 
       if (!hasPermission) {
         debugPrint(
@@ -89,7 +84,9 @@ class AndroidAdhanScheduler {
 
       final alarms = <Map<String, dynamic>>[];
 
-      for (var dayOffset = 0; dayOffset < 2; dayOffset++) {
+      for (var dayOffset = 0;
+          dayOffset < _daysToSchedule;
+          dayOffset++) {
         final date = DateTime(
           now.year,
           now.month,
@@ -107,11 +104,8 @@ class AndroidAdhanScheduler {
           final prayerName = _prayerNames[prayerIndex];
           final prayerTime = schedule[prayerName];
 
-          if (prayerTime == null) {
-            continue;
-          }
-
-          if (!prayerTime.isAfter(now)) {
+          if (prayerTime == null ||
+              !prayerTime.isAfter(now)) {
             continue;
           }
 
@@ -127,25 +121,16 @@ class AndroidAdhanScheduler {
         }
       }
 
-      if (alarms.isEmpty) {
-        debugPrint(
-          'PRAYER AZAN: No future prayer alarms to schedule.',
-        );
-
-        await service.cancelPrayerAlarms();
-        return true;
-      }
-
       final scheduled =
           await service.schedulePrayerAlarms(
         alarms: alarms,
       );
 
-      if (scheduled) {
-        debugPrint(
-          'PRAYER AZAN: ${alarms.length} prayer alarms scheduled.',
-        );
-      }
+      debugPrint(
+        scheduled
+            ? 'PRAYER AZAN: ${alarms.length} alarms scheduled.'
+            : 'PRAYER AZAN: Alarm scheduling failed.',
+      );
 
       return scheduled;
     } catch (error, stackTrace) {
@@ -157,7 +142,7 @@ class AndroidAdhanScheduler {
     }
   }
 
-  /// طلب صلاحية المنبهات الدقيقة.
+  /// طلب صلاحية المنبهات الدقيقة عند ضغط المستخدم على زر التفعيل.
   Future<bool> requestPermission() async {
     if (defaultTargetPlatform != TargetPlatform.android) {
       return false;
@@ -172,30 +157,28 @@ class AndroidAdhanScheduler {
       if (!allowed) {
         await service.requestExactAlarmPermission();
 
-        allowed =
-            await service.canScheduleExactAlarms();
+        // قد يعود التطبيق قبل أن يمنح المستخدم الصلاحية.
+        allowed = await service.canScheduleExactAlarms();
       }
 
       return allowed;
-    } catch (error) {
+    } catch (error, stackTrace) {
       debugPrint(
         'PRAYER AZAN permission error: $error',
       );
+      debugPrintStack(stackTrace: stackTrace);
       return false;
     }
   }
 
-  /// إلغاء جميع مواعيد الأذان المجدولة.
   Future<bool> cancelAll() async {
     if (defaultTargetPlatform != TargetPlatform.android) {
       return false;
     }
 
-    return AndroidAdhanService.instance
-        .cancelPrayerAlarms();
+    return AndroidAdhanService.instance.cancelPrayerAlarms();
   }
 
-  /// إيقاف الأذان الذي يعمل حاليًا في خدمة Android.
   Future<bool> stopAdhan() async {
     if (defaultTargetPlatform != TargetPlatform.android) {
       return false;
