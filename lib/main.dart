@@ -3,15 +3,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
+import 'package:flutter/foundation.dart';
 
 import 'screens/home_screen.dart';
 import 'services/quran_audio_handler.dart';
 import 'services/app_language_service.dart';
+import 'services/settings_service.dart';
+import 'services/android_adhan_service.dart';
+import 'services/android_adhan_scheduler.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // تحميل اللغة دون السماح لخطأ التخزين بمنع تشغيل التطبيق.
+  // تحميل اللغة.
   try {
     await AppLanguageService.loadLanguage();
   } catch (error, stackTrace) {
@@ -34,7 +38,7 @@ Future<void> main() async {
     debugPrint('Quran audio initialization error: $error');
     debugPrintStack(stackTrace: stackTrace);
 
-    // مشغل احتياطي حتى لا تتوقف واجهة التطبيق.
+    // مشغل احتياطي.
     try {
       QuranAudioHandler.instance = QuranAudioHandler();
       debugPrint('Fallback Quran audio handler initialized.');
@@ -44,7 +48,7 @@ Future<void> main() async {
     }
   }
 
-  // إعداد جلسة الصوت، وهي خدمة اختيارية عند بدء التطبيق.
+  // إعداد جلسة الصوت.
   try {
     final session = await AudioSession.instance;
 
@@ -56,16 +60,95 @@ Future<void> main() async {
     debugPrintStack(stackTrace: stackTrace);
   }
 
-  // تشغيل الواجهة الرئيسية.
   runApp(const PrayerAzanApp());
 }
 
-class PrayerAzanApp extends StatelessWidget {
+class PrayerAzanApp extends StatefulWidget {
   const PrayerAzanApp({super.key});
 
   static const Color primaryPurple = Color(0xFF3A2543);
   static const Color backgroundIvory = Color(0xFFF8F5EF);
   static const Color accentGold = Color(0xFFE5C891);
+
+  @override
+  State<PrayerAzanApp> createState() => _PrayerAzanAppState();
+}
+
+class _PrayerAzanAppState extends State<PrayerAzanApp>
+    with WidgetsBindingObserver {
+
+  final SettingsService _settingsService = SettingsService();
+
+  bool _isScheduling = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    WidgetsBinding.instance.addObserver(this);
+
+    // جدولة الأذان بعد ظهور الواجهة.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _schedulePrayerAlarms();
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // تحديث الجدولة عند العودة إلى التطبيق.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _schedulePrayerAlarms();
+    }
+  }
+
+  Future<void> _schedulePrayerAlarms() async {
+    if (_isScheduling) return;
+
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      return;
+    }
+
+    _isScheduling = true;
+
+    try {
+      // لا نفتح شاشة الصلاحيات تلقائيًا.
+      final hasPermission =
+          await AndroidAdhanService.instance.canScheduleExactAlarms();
+
+      if (!hasPermission) {
+        debugPrint(
+          'PRAYER AZAN: Exact alarm permission is not granted.',
+        );
+        return;
+      }
+
+      // تحميل إعدادات الصلاة المحفوظة.
+      final settings = await _settingsService.loadSettings();
+
+      // جدولة صلوات اليوم والغد.
+      final scheduled =
+          await AndroidAdhanScheduler.instance.scheduleNextTwoDays(
+        settings: settings,
+      );
+
+      debugPrint(
+        scheduled
+            ? 'PRAYER AZAN: Prayer alarms scheduled successfully.'
+            : 'PRAYER AZAN: Prayer alarm scheduling failed.',
+      );
+    } catch (error, stackTrace) {
+      debugPrint('Prayer alarm scheduling error: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    } finally {
+      _isScheduling = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -87,16 +170,17 @@ class PrayerAzanApp extends StatelessWidget {
           ],
           theme: ThemeData(
             useMaterial3: true,
-            primaryColor: primaryPurple,
-            scaffoldBackgroundColor: backgroundIvory,
+            primaryColor: PrayerAzanApp.primaryPurple,
+            scaffoldBackgroundColor:
+                PrayerAzanApp.backgroundIvory,
             colorScheme: ColorScheme.fromSeed(
-              seedColor: primaryPurple,
-              primary: primaryPurple,
-              secondary: accentGold,
-              surface: backgroundIvory,
+              seedColor: PrayerAzanApp.primaryPurple,
+              primary: PrayerAzanApp.primaryPurple,
+              secondary: PrayerAzanApp.accentGold,
+              surface: PrayerAzanApp.backgroundIvory,
             ),
             appBarTheme: const AppBarTheme(
-              backgroundColor: primaryPurple,
+              backgroundColor: PrayerAzanApp.primaryPurple,
               foregroundColor: Colors.white,
               centerTitle: true,
               elevation: 0,
