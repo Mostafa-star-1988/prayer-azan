@@ -1,4 +1,3 @@
-
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -6,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/prayer_settings.dart';
 import 'android_adhan_scheduler.dart';
+import 'android_adhan_service.dart';
 
 class SettingsService {
   static const String _settingsKey = 'prayer_settings';
@@ -13,17 +13,25 @@ class SettingsService {
   Future<void> saveSettings(PrayerSettings settings) async {
     final preferences = await SharedPreferences.getInstance();
 
-    final settingsJson = jsonEncode(settings.toJson());
-
     await preferences.setString(
       _settingsKey,
-      settingsJson,
+      jsonEncode(settings.toJson()),
     );
 
-    // تحديث مواعيد الأذان بعد حفظ الإعدادات.
-    // لا نسمح لفشل الجدولة بمنع حفظ الإعدادات.
+    // نحفظ الإعدادات أولًا، ثم نحدّث الجدولة إن كانت الصلاحية متاحة.
+    // لا نفتح شاشة صلاحيات أندرويد أثناء حفظ الإعدادات.
     if (defaultTargetPlatform == TargetPlatform.android) {
       try {
+        final allowed = await AndroidAdhanService.instance
+            .canScheduleExactAlarms();
+
+        if (!allowed) {
+          debugPrint(
+            'PRAYER AZAN: Settings saved; exact alarm permission is needed.',
+          );
+          return;
+        }
+
         final scheduled =
             await AndroidAdhanScheduler.instance.scheduleNextTwoDays(
           settings: settings,
@@ -35,7 +43,9 @@ class SettingsService {
               : 'PRAYER AZAN: Android prayer alarms were not updated.',
         );
       } catch (error, stackTrace) {
-        debugPrint('Android alarm update error: $error');
+        debugPrint(
+          'Android alarm update error: $error',
+        );
         debugPrintStack(stackTrace: stackTrace);
       }
     }
@@ -44,7 +54,8 @@ class SettingsService {
   Future<PrayerSettings> loadSettings() async {
     final preferences = await SharedPreferences.getInstance();
 
-    final savedSettings = preferences.getString(_settingsKey);
+    final savedSettings =
+        preferences.getString(_settingsKey);
 
     if (savedSettings == null || savedSettings.isEmpty) {
       return const PrayerSettings();
@@ -60,8 +71,11 @@ class SettingsService {
       }
 
       return const PrayerSettings();
-    } catch (error) {
-      debugPrint('Settings decoding error: $error');
+    } catch (error, stackTrace) {
+      debugPrint(
+        'Settings decoding error: $error',
+      );
+      debugPrintStack(stackTrace: stackTrace);
       return const PrayerSettings();
     }
   }
@@ -71,12 +85,13 @@ class SettingsService {
 
     await preferences.remove(_settingsKey);
 
-    // إلغاء مواعيد الأذان عند مسح الإعدادات.
     if (defaultTargetPlatform == TargetPlatform.android) {
       try {
         await AndroidAdhanScheduler.instance.cancelAll();
       } catch (error, stackTrace) {
-        debugPrint('Cancel Android alarms error: $error');
+        debugPrint(
+          'Cancel Android alarms error: $error',
+        );
         debugPrintStack(stackTrace: stackTrace);
       }
     }
