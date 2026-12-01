@@ -43,6 +43,13 @@ class PrayerAudioScheduler {
       return false;
     }
 
+    // Android يستخدم خدمة التشغيل الأصلية AdhanPlaybackService
+    // لتشغيل الأذان والدعاء في الخلفية.
+    // هذا يمنع تكرار الصوت عند استدعاء HomeScreen للدالة.
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      return false;
+    }
+
     final now = DateTime.now();
 
     if (now.isBefore(prayerTime)) {
