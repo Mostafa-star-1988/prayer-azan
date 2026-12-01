@@ -39,10 +39,76 @@ workflows:
           pod install --repo-update
           cd ..
 
+      - name: Install FFmpeg
+        script: |
+          set -e
+
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            brew install ffmpeg
+          fi
+
+          ffmpeg -version
+
       - name: Build unsigned iOS application
         script: |
           set -e
           flutter build ios --release --no-codesign
+
+      - name: Prepare iOS notification sounds
+        script: |
+          set -e
+
+          APP_PATH="build/ios/iphoneos/Runner.app"
+
+          test -d "$APP_PATH"
+
+          convert_caf() {
+            SOURCE="$1"
+            DESTINATION="$2"
+
+            if [ ! -s "$SOURCE" ]; then
+              echo "Missing audio source: $SOURCE"
+              exit 1
+            fi
+
+            ffmpeg -y \
+              -i "$SOURCE" \
+              -t 30 \
+              -vn \
+              -ac 1 \
+              -ar 44100 \
+              -c:a pcm_s16le \
+              "$APP_PATH/$DESTINATION"
+
+            test -s "$APP_PATH/$DESTINATION"
+            echo "Created: $DESTINATION"
+          }
+
+          convert_caf "assets/audio/adhan_mohamed_refaat1.mp3" "adhan_mohamed_refaat1.caf"
+          convert_caf "assets/audio/adhan_mohamed_refaat2.mp3" "adhan_mohamed_refaat2.caf"
+          convert_caf "assets/audio/adhan_Abed Albase.mp3" "adhan_Abed_Albase.caf"
+          convert_caf "assets/audio/adhan_Ahmad Nuyne3.mp3" "adhan_Ahmad_Nuyne3.caf"
+          convert_caf "assets/audio/adhan_Al-fajer - Malek chebae.mp3" "adhan_Al_fajer_Malek_chebae.caf"
+          convert_caf "assets/audio/adhan_Ghazi A-Sa'adoni.mp3" "adhan_Ghazi_A_Sa_adoni.caf"
+          convert_caf "assets/audio/adhan_Hamad Deghreri.mp3" "adhan_Hamad_Deghreri.caf"
+          convert_caf "assets/audio/adhan_Hamdan Almalki.mp3" "adhan_Hamdan_Almalki.caf"
+          convert_caf "assets/audio/adhan_Ibrahim Al-Arkani.mp3" "adhan_Ibrahim_Al_Arkani.caf"
+          convert_caf "assets/audio/adhan_Majed Al-hamathani.mp3" "adhan_Majed_Al_hamathani.caf"
+          convert_caf "assets/audio/adhan_Makkah.mp3" "adhan_Makkah.caf"
+          convert_caf "assets/audio/adhan_Mansoor Az-Zahrani.mp3" "adhan_Mansoor_Az-Zahrani.caf"
+          convert_caf "assets/audio/adhan_Mishary Alafasi.mp3" "adhan_Mishary_Alafasi.caf"
+          convert_caf "assets/audio/adhan_Mohammad Almenshawy.mp3" "adhan_Mohammad_Almenshawy.caf"
+          convert_caf "assets/audio/adhan_Nasser Alqatami.mp3" "adhan_Nasser_Alqatami.caf"
+          convert_caf "assets/audio/adhan_Suhaib Khatba.mp3" "adhan_Suhaib_Khatba.caf"
+
+          convert_caf "assets/audio/Allahmsally.mp3" "Allahmsally.caf"
+          convert_caf "assets/audio/dua_shaarawy.mp3" "dua_shaarawy_30s.caf"
+
+          convert_caf "assets/audio/Timesalla.mp3" "Timesalla.caf"
+          convert_caf "assets/audio/Timesalla1.mp3" "Timesalla1.caf"
+          convert_caf "assets/audio/Timesalla2.mp3" "Timesalla2.caf"
+
+          echo "All iOS notification sounds prepared."
 
       - name: Package unsigned IPA
         script: |
@@ -53,14 +119,22 @@ workflows:
 
           test -d "$APP_PATH"
 
+          test -s "$APP_PATH/dua_shaarawy_30s.caf"
+          test -s "$APP_PATH/Allahmsally.caf"
+          test -s "$APP_PATH/Timesalla.caf"
+
           rm -rf "$IPA_DIR"
           mkdir -p "$IPA_DIR/Payload"
+
           cp -R "$APP_PATH" "$IPA_DIR/Payload/Runner.app"
 
           cd "$IPA_DIR"
+
           /usr/bin/zip -qry PRAYER-AZAN-iOS.ipa Payload
 
-          test -f PRAYER-AZAN-iOS.ipa
+          test -s PRAYER-AZAN-iOS.ipa
+
+          unzip -t PRAYER-AZAN-iOS.ipa
 
     artifacts:
       - build/ios/ipa/*.ipa
@@ -108,6 +182,53 @@ workflows:
           set -e
           flutter pub get
 
+      - name: Prepare Android notification sounds
+        script: |
+          set -e
+
+          RAW_DIR="android/app/src/main/res/raw"
+
+          mkdir -p "$RAW_DIR"
+
+          copy_sound() {
+            SOURCE="$1"
+            DESTINATION="$2"
+
+            if [ ! -s "$SOURCE" ]; then
+              echo "Missing audio source: $SOURCE"
+              exit 1
+            fi
+
+            cp "$SOURCE" "$RAW_DIR/$DESTINATION"
+            test -s "$RAW_DIR/$DESTINATION"
+
+            echo "Created: $DESTINATION"
+          }
+
+          copy_sound "assets/audio/adhan_mohamed_refaat1.mp3" "adhan_mohamed_refaat1.mp3"
+          copy_sound "assets/audio/adhan_mohamed_refaat2.mp3" "adhan_mohamed_refaat2.mp3"
+          copy_sound "assets/audio/adhan_Abed Albase.mp3" "adhan_abed_albase.mp3"
+          copy_sound "assets/audio/adhan_Ahmad Nuyne3.mp3" "adhan_ahmad_nuyne3.mp3"
+          copy_sound "assets/audio/adhan_Al-fajer - Malek chebae.mp3" "adhan_al_fajer_malek_chebae.mp3"
+          copy_sound "assets/audio/adhan_Ghazi A-Sa'adoni.mp3" "adhan_ghazi_a_sa_adoni.mp3"
+          copy_sound "assets/audio/adhan_Hamad Deghreri.mp3" "adhan_hamad_deghreri.mp3"
+          copy_sound "assets/audio/adhan_Hamdan Almalki.mp3" "adhan_hamdan_almalki.mp3"
+          copy_sound "assets/audio/adhan_Ibrahim Al-Arkani.mp3" "adhan_ibrahim_al_arkani.mp3"
+          copy_sound "assets/audio/adhan_Majed Al-hamathani.mp3" "adhan_majed_al_hamathani.mp3"
+          copy_sound "assets/audio/adhan_Makkah.mp3" "adhan_makkah.mp3"
+          copy_sound "assets/audio/adhan_Mansoor Az-Zahrani.mp3" "adhan_mansoor_az_zahrani.mp3"
+          copy_sound "assets/audio/adhan_Mishary Alafasi.mp3" "adhan_mishary_alafasi.mp3"
+          copy_sound "assets/audio/adhan_Mohammad Almenshawy.mp3" "adhan_mohammad_almenshawy.mp3"
+          copy_sound "assets/audio/adhan_Nasser Alqatami.mp3" "adhan_nasser_alqatami.mp3"
+          copy_sound "assets/audio/adhan_Suhaib Khatba.mp3" "adhan_suhaib_khatba.mp3"
+
+          copy_sound "assets/audio/Allahmsally.mp3" "allahmsally.mp3"
+          copy_sound "assets/audio/Timesalla.mp3" "timesalla.mp3"
+          copy_sound "assets/audio/Timesalla1.mp3" "timesalla1.mp3"
+          copy_sound "assets/audio/Timesalla2.mp3" "timesalla2.mp3"
+
+          echo "Android notification sounds prepared."
+
       - name: Update Gradle Wrapper
         script: |
           set -e
@@ -137,7 +258,6 @@ workflows:
           echo "Java version:"
           java -version
 
-          echo "Gradle version:"
           cd android
           ./gradlew --version
           cd ..
@@ -156,7 +276,7 @@ workflows:
 
           APK_PATH="build/app/outputs/flutter-apk/app-release.apk"
 
-          if [ ! -f "$APK_PATH" ]; then
+          if [ ! -s "$APK_PATH" ]; then
             echo "ERROR: APK was not generated"
             exit 1
           fi
@@ -171,7 +291,7 @@ workflows:
 
           AAB_PATH="build/app/outputs/bundle/release/app-release.aab"
 
-          if [ ! -f "$AAB_PATH" ]; then
+          if [ ! -s "$AAB_PATH" ]; then
             echo "ERROR: AAB was not generated"
             exit 1
           fi
