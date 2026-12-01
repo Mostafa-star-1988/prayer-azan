@@ -15,9 +15,12 @@ class AndroidAdhanScheduler {
   final PrayerService _prayerService = PrayerService();
 
   static const String _voicePreferenceKey = 'adhan_voice_index';
+  static const String _duaEnabledKey = 'post_adhan_dua_enabled';
+  static const String _duaPathKey = 'post_adhan_dua_asset_path';
 
-  // تغطية مواقيت الصلاة للأيام الثلاثين القادمة.
-  // 30 يومًا × 5 صلوات = 150 منبهًا كحد أقصى.
+  static const String _defaultDuaPath =
+      'assets/audio/dua_shaarawy.mp3';
+
   static const int _daysToSchedule = 30;
 
   static const List<String> _adhanVoices = [
@@ -47,9 +50,6 @@ class AndroidAdhanScheduler {
     'العشاء',
   ];
 
-  /// جدولة مواقيت الصلاة للأيام الثلاثين القادمة.
-  ///
-  /// اسم الدالة محفوظ للتوافق مع الملفات التي تستدعيها.
   Future<bool> scheduleNextTwoDays({
     required PrayerSettings settings,
   }) async {
@@ -81,6 +81,22 @@ class AndroidAdhanScheduler {
           .toInt();
 
       final selectedAsset = _adhanVoices[voiceIndex];
+
+      final duaEnabled =
+          preferences.getBool(_duaEnabledKey) ?? false;
+
+      String? duaAssetPath;
+
+      if (duaEnabled) {
+        final savedDuaPath =
+            preferences.getString(_duaPathKey);
+
+        duaAssetPath =
+            savedDuaPath == null ||
+                    savedDuaPath.trim().isEmpty
+                ? _defaultDuaPath
+                : _normalizeAssetPath(savedDuaPath);
+      }
 
       final now = DateTime.now();
 
@@ -120,6 +136,9 @@ class AndroidAdhanScheduler {
             'timeMillis':
                 prayerTime.millisecondsSinceEpoch,
             'assetPath': selectedAsset,
+            'duaEnabled': duaEnabled,
+            if (duaAssetPath != null)
+              'duaAssetPath': duaAssetPath,
           });
         }
       }
@@ -131,7 +150,7 @@ class AndroidAdhanScheduler {
 
       debugPrint(
         scheduled
-            ? 'PRAYER AZAN: ${alarms.length} alarms scheduled for 30 days.'
+            ? 'PRAYER AZAN: ${alarms.length} alarms scheduled for 30 days. Dua enabled: $duaEnabled'
             : 'PRAYER AZAN: Alarm scheduling failed.',
       );
 
@@ -145,7 +164,25 @@ class AndroidAdhanScheduler {
     }
   }
 
-  /// طلب صلاحية المنبهات الدقيقة عند ضغط المستخدم.
+  String _normalizeAssetPath(String path) {
+    var normalized =
+        path.trim().replaceAll('\\', '/');
+
+    while (normalized.startsWith('/')) {
+      normalized = normalized.substring(1);
+    }
+
+    if (normalized.startsWith('assets/')) {
+      return normalized;
+    }
+
+    if (normalized.startsWith('audio/')) {
+      return 'assets/$normalized';
+    }
+
+    return 'assets/audio/$normalized';
+  }
+
   Future<bool> requestPermission() async {
     if (defaultTargetPlatform != TargetPlatform.android) {
       return false;
@@ -159,8 +196,6 @@ class AndroidAdhanScheduler {
 
       if (!allowed) {
         await service.requestExactAlarmPermission();
-
-        // قد يعود التطبيق قبل منح المستخدم الصلاحية.
         allowed = await service.canScheduleExactAlarms();
       }
 
@@ -174,7 +209,6 @@ class AndroidAdhanScheduler {
     }
   }
 
-  /// إلغاء جميع منبهات الصلاة.
   Future<bool> cancelAll() async {
     if (defaultTargetPlatform != TargetPlatform.android) {
       return false;
@@ -183,7 +217,6 @@ class AndroidAdhanScheduler {
     return AndroidAdhanService.instance.cancelPrayerAlarms();
   }
 
-  /// إيقاف الأذان الجاري.
   Future<bool> stopAdhan() async {
     if (defaultTargetPlatform != TargetPlatform.android) {
       return false;
