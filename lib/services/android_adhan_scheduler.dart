@@ -16,74 +16,26 @@ class AndroidAdhanScheduler {
 
   static const String _voicePreferenceKey = 'adhan_voice_index';
 
-  static const List<Map<String, String>> _adhanVoices = [
-    {
-      'name': 'محمد رفعت - الأول',
-      'file': 'assets/audio/adhan_mohamed_refaat1.mp3',
-    },
-    {
-      'name': 'محمد رفعت - الثاني',
-      'file': 'assets/audio/adhan_mohamed_refaat2.mp3',
-    },
-    {
-      'name': 'عبد الباسط',
-      'file': 'assets/audio/adhan_Abed Albase6.mp3',
-    },
-    {
-      'name': 'أحمد نعينع',
-      'file': 'assets/audio/adhan_Ahmad Nuyne3.mp3',
-    },
-    {
-      'name': 'مالك شبانة',
-      'file': 'assets/audio/adhan_Al-fajer - Malek chebae.mp3',
-    },
-    {
-      'name': 'غازي السعدوني',
-      'file': "assets/audio/adhan_Ghazi A-Sa'adoni.mp3",
-    },
-    {
-      'name': 'حمد دغريري',
-      'file': 'assets/audio/adhan_Hamad Deghreri.mp3',
-    },
-    {
-      'name': 'حمدان المالكي',
-      'file': 'assets/audio/adhan_Hamdan Almalki.mp3',
-    },
-    {
-      'name': 'إبراهيم الأركاني',
-      'file': 'assets/audio/adhan_Ibrahim Al-Arkani.mp3',
-    },
-    {
-      'name': 'ماجد الحمثاني',
-      'file': 'assets/audio/adhan_Majed Al-hamathani.mp3',
-    },
-    {
-      'name': 'أذان مكة',
-      'file': 'assets/audio/adhan_Makkah.mp3',
-    },
-    {
-      'name': 'منصور الزهراني',
-      'file': 'assets/audio/adhan_Mansoor Az-Zahrani.mp3',
-    },
-    {
-      'name': 'مشاري العفاسي',
-      'file': 'assets/audio/adhan_Mishary Alafasi.mp3',
-    },
-    {
-      'name': 'محمد المنشاوي',
-      'file': 'assets/audio/adhan_Mohammad Almenshawy.mp3',
-    },
-    {
-      'name': 'ناصر القطامي',
-      'file': 'assets/audio/adhan_Nasser Alqatami.mp3',
-    },
-    {
-      'name': 'صهيب خطبة',
-      'file': 'assets/audio/adhan_Suhaib Khatba.mp3',
-    },
+  static const List<String> _adhanVoices = [
+    'assets/audio/adhan_mohamed_refaat1.mp3',
+    'assets/audio/adhan_mohamed_refaat2.mp3',
+    'assets/audio/adhan_Abed Albase6.mp3',
+    'assets/audio/adhan_Ahmad Nuyne3.mp3',
+    'assets/audio/adhan_Al-fajer - Malek chebae.mp3',
+    "assets/audio/adhan_Ghazi A-Sa'adoni.mp3",
+    'assets/audio/adhan_Hamad Deghreri.mp3',
+    'assets/audio/adhan_Hamdan Almalki.mp3',
+    'assets/audio/adhan_Ibrahim Al-Arkani.mp3',
+    'assets/audio/adhan_Majed Al-hamathani.mp3',
+    'assets/audio/adhan_Makkah.mp3',
+    'assets/audio/adhan_Mansoor Az-Zahrani.mp3',
+    'assets/audio/adhan_Mishary Alafasi.mp3',
+    'assets/audio/adhan_Mohammad Almenshawy.mp3',
+    'assets/audio/adhan_Nasser Alqatami.mp3',
+    'assets/audio/adhan_Suhaib Khatba.mp3',
   ];
 
-  static const List<String> _obligatoryPrayerNames = [
+  static const List<String> _prayerNames = [
     'الفجر',
     'الظهر',
     'العصر',
@@ -91,34 +43,7 @@ class AndroidAdhanScheduler {
     'العشاء',
   ];
 
-  static const Map<String, int> _prayerIds = {
-    'الفجر': 1,
-    'الظهر': 2,
-    'العصر': 3,
-    'المغرب': 4,
-    'العشاء': 5,
-  };
-
-  Future<bool> requestPermission() async {
-    if (defaultTargetPlatform != TargetPlatform.android) {
-      return false;
-    }
-
-    final granted =
-        await AndroidAdhanService.instance
-            .canScheduleExactAlarms();
-
-    if (granted) return true;
-
-    await AndroidAdhanService.instance
-        .requestExactAlarmPermission();
-
-    // المستخدم يحتاج للعودة من إعدادات النظام.
-    // لذلك نتحقق من الصلاحية مرة أخرى عند استئناف التطبيق.
-    return AndroidAdhanService.instance
-        .canScheduleExactAlarms();
-  }
-
+  /// جدولة صلوات اليوم والغد على Android.
   Future<bool> scheduleNextTwoDays({
     required PrayerSettings settings,
   }) async {
@@ -127,13 +52,21 @@ class AndroidAdhanScheduler {
     }
 
     try {
-      final hasPermission =
-          await AndroidAdhanService.instance
-              .canScheduleExactAlarms();
+      final service = AndroidAdhanService.instance;
+
+      var hasPermission =
+          await service.canScheduleExactAlarms();
+
+      if (!hasPermission) {
+        await service.requestExactAlarmPermission();
+
+        hasPermission =
+            await service.canScheduleExactAlarms();
+      }
 
       if (!hasPermission) {
         debugPrint(
-          'Exact alarm permission is not granted.',
+          'PRAYER AZAN: Exact alarm permission is not granted.',
         );
         return false;
       }
@@ -148,76 +81,124 @@ class AndroidAdhanScheduler {
           .clamp(0, _adhanVoices.length - 1)
           .toInt();
 
-      final audioPath =
-          _adhanVoices[voiceIndex]['file']!;
+      final selectedAsset = _adhanVoices[voiceIndex];
 
       final now = DateTime.now();
 
-      final List<Map<String, dynamic>> alarms = [];
+      final alarms = <Map<String, dynamic>>[];
 
-      for (int dayOffset = 0; dayOffset < 2; dayOffset++) {
+      for (var dayOffset = 0; dayOffset < 2; dayOffset++) {
         final date = DateTime(
           now.year,
           now.month,
           now.day + dayOffset,
         );
 
-        final schedule =
-            _prayerService.getPrayerSchedule(
+        final schedule = _prayerService.getPrayerSchedule(
           settings: settings,
           date: date,
         );
 
-        for (final prayerName in _obligatoryPrayerNames) {
+        for (var prayerIndex = 0;
+            prayerIndex < _prayerNames.length;
+            prayerIndex++) {
+          final prayerName = _prayerNames[prayerIndex];
           final prayerTime = schedule[prayerName];
 
-          if (prayerTime == null ||
-              !prayerTime.isAfter(now)) {
+          if (prayerTime == null) {
             continue;
           }
 
-          final prayerId = _prayerIds[prayerName]!;
+          if (!prayerTime.isAfter(now)) {
+            continue;
+          }
 
-          final dateKey =
-              date.year * 10000 +
-              date.month * 100 +
-              date.day;
-
-          final alarmId = dateKey * 10 + prayerId;
+          // أرقام ثابتة ومختلفة لكل صلاة في اليومين.
+          final alarmId =
+              1000 + (dayOffset * 10) + prayerIndex;
 
           alarms.add({
             'id': alarmId,
             'timeMillis':
                 prayerTime.millisecondsSinceEpoch,
-            'assetPath': audioPath,
+            'assetPath': selectedAsset,
           });
         }
       }
 
       if (alarms.isEmpty) {
-        debugPrint('No upcoming prayer alarms found.');
-        await AndroidAdhanService.instance
-            .cancelPrayerAlarms();
+        debugPrint(
+          'PRAYER AZAN: No future prayer alarms to schedule.',
+        );
+        await service.cancelPrayerAlarms();
         return true;
       }
 
-      return await AndroidAdhanService.instance
-          .schedulePrayerAlarms(alarms: alarms);
+      final scheduled =
+          await service.schedulePrayerAlarms(
+        alarms: alarms,
+      );
+
+      if (scheduled) {
+        debugPrint(
+          'PRAYER AZAN: ${alarms.length} prayer alarms scheduled.',
+        );
+      }
+
+      return scheduled;
     } catch (error, stackTrace) {
       debugPrint(
-        'Android prayer scheduling error: $error',
+        'PRAYER AZAN scheduler error: $error',
       );
       debugPrintStack(stackTrace: stackTrace);
       return false;
     }
   }
 
+  /// طلب صلاحية المنبهات الدقيقة.
+  Future<bool> requestPermission() async {
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+
+    try {
+      final service = AndroidAdhanService.instance;
+
+      var allowed =
+          await service.canScheduleExactAlarms();
+
+      if (!allowed) {
+        await service.requestExactAlarmPermission();
+
+        allowed =
+            await service.canScheduleExactAlarms();
+      }
+
+      return allowed;
+    } catch (error) {
+      debugPrint(
+        'PRAYER AZAN permission error: $error',
+      );
+      return false;
+    }
+  }
+
+  /// إلغاء جميع مواعيد الأذان المجدولة.
   Future<bool> cancelAll() async {
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+
     return AndroidAdhanService.instance
         .cancelPrayerAlarms();
   }
 
+  /// إيقاف الأذان الذي يعمل حاليًا في خدمة Android.
   Future<bool> stopAdhan() async {
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+
     return AndroidAdhanService.instance.stopAdhan();
   }
 }
