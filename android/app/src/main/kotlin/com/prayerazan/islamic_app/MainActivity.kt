@@ -10,10 +10,9 @@ import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import java.io.File
-import java.util.Calendar
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 
 class MainActivity : FlutterActivity() {
 
@@ -29,26 +28,30 @@ class MainActivity : FlutterActivity() {
 
             when (call.method) {
 
-                "requestExactAlarmPermission" -> {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        val alarmManager =
-                            getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                "canScheduleExactAlarms" -> {
+                    result.success(canScheduleExactAlarms())
+                }
 
-                        if (!alarmManager.canScheduleExactAlarms()) {
-                            val intent = Intent(
-                                Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                                Uri.parse("package:$packageName")
-                            )
-                            startActivity(intent)
-                        }
+                "requestExactAlarmPermission" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                        !canScheduleExactAlarms()
+                    ) {
+                        val intent = Intent(
+                            Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                            Uri.parse("package:$packageName")
+                        )
+                        startActivity(intent)
+                        result.success(false)
+                    } else {
+                        result.success(true)
                     }
-                    result.success(true)
                 }
 
                 "schedulePrayerAlarms" -> {
                     try {
-                        val alarms = call.argument<List<Map<String, Any>>>("alarms")
-                            ?: emptyList()
+                        val alarms =
+                            call.argument<List<Map<String, Any>>>("alarms")
+                                ?: emptyList()
 
                         scheduleAlarms(alarms)
                         result.success(true)
@@ -79,15 +82,24 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun canScheduleExactAlarms(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return true
+        }
+
+        val manager =
+            getSystemService(Context.ALARM_SERVICE) as AlarmManager
+
+        return manager.canScheduleExactAlarms()
+    }
+
     private fun scheduleAlarms(alarms: List<Map<String, Any>>) {
         val alarmManager =
             getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            !alarmManager.canScheduleExactAlarms()
-        ) {
+        if (!canScheduleExactAlarms()) {
             throw IllegalStateException(
-                "يجب السماح للتطبيق بالمنبهات الدقيقة من إعدادات Android"
+                "لم يتم السماح للتطبيق باستخدام المنبهات الدقيقة"
             )
         }
 
@@ -110,15 +122,16 @@ class MainActivity : FlutterActivity() {
 
             savedAlarms.put(alarm)
 
-            val intent = Intent(this, PrayerAlarmReceiver::class.java).apply {
-                putExtra("alarm_id", id)
-                putExtra("audio_path", audioFile.absolutePath)
-            }
+            val alarmIntent =
+                Intent(this, PrayerAlarmReceiver::class.java).apply {
+                    putExtra("alarm_id", id)
+                    putExtra("audio_path", audioFile.absolutePath)
+                }
 
             val pendingIntent = android.app.PendingIntent.getBroadcast(
                 this,
                 id,
-                intent,
+                alarmIntent,
                 android.app.PendingIntent.FLAG_UPDATE_CURRENT or
                     android.app.PendingIntent.FLAG_IMMUTABLE
             )
@@ -130,22 +143,28 @@ class MainActivity : FlutterActivity() {
             )
         }
 
-        getSharedPreferences("prayer_azan_native", Context.MODE_PRIVATE)
-            .edit()
+        getSharedPreferences(
+            "prayer_azan_native",
+            Context.MODE_PRIVATE
+        ).edit()
             .putString("alarms", savedAlarms.toString())
             .apply()
     }
 
     private fun copyFlutterAsset(assetPath: String, id: Int): File {
-        val loader = io.flutter.FlutterInjector.instance().flutterLoader()
+        val loader =
+            io.flutter.FlutterInjector.instance().flutterLoader()
+
         val lookupKey = loader.getLookupKeyForAsset(assetPath)
 
         val directory = File(filesDir, "adhan_audio")
-        if (!directory.exists()) directory.mkdirs()
+        if (!directory.exists()) {
+            directory.mkdirs()
+        }
 
         val outputFile = File(directory, "adhan_$id.mp3")
 
-        assets.open(lookupKey).use { input ->
+        assets.open("flutter_assets/$lookupKey").use { input ->
             outputFile.outputStream().use { output ->
                 input.copyTo(output)
             }
@@ -155,8 +174,10 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun cancelAllAlarms() {
-        val preferences =
-            getSharedPreferences("prayer_azan_native", Context.MODE_PRIVATE)
+        val preferences = getSharedPreferences(
+            "prayer_azan_native",
+            Context.MODE_PRIVATE
+        )
 
         val saved = preferences.getString("alarms", "[]") ?: "[]"
         val alarms = JSONArray(saved)
@@ -167,12 +188,13 @@ class MainActivity : FlutterActivity() {
         for (i in 0 until alarms.length()) {
             val id = alarms.getJSONObject(i).getInt("id")
 
-            val intent = Intent(this, PrayerAlarmReceiver::class.java)
+            val alarmIntent =
+                Intent(this, PrayerAlarmReceiver::class.java)
 
             val pendingIntent = android.app.PendingIntent.getBroadcast(
                 this,
                 id,
-                intent,
+                alarmIntent,
                 android.app.PendingIntent.FLAG_UPDATE_CURRENT or
                     android.app.PendingIntent.FLAG_IMMUTABLE
             )
