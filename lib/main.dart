@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:audio_service/audio_service.dart';
@@ -22,7 +23,7 @@ Future<void> main() async {
     debugPrintStack(stackTrace: stackTrace);
   }
 
-  // تهيئة مشغل القرآن والصوتيات.
+  // تهيئة مشغل القرآن.
   try {
     QuranAudioHandler.instance = await AudioService.init(
       builder: () => QuranAudioHandler(),
@@ -37,24 +38,19 @@ Future<void> main() async {
     debugPrint('Quran audio initialization error: $error');
     debugPrintStack(stackTrace: stackTrace);
 
-    // مشغل احتياطي للاستخدام داخل التطبيق.
+    // مشغل احتياطي داخل التطبيق.
     try {
       QuranAudioHandler.instance = QuranAudioHandler();
-
-      debugPrint(
-        'Fallback Quran audio handler initialized.',
-      );
+      debugPrint('Fallback Quran audio handler initialized.');
     } catch (fallbackError, fallbackStackTrace) {
       debugPrint(
         'Fallback audio initialization error: $fallbackError',
       );
-      debugPrintStack(
-        stackTrace: fallbackStackTrace,
-      );
+      debugPrintStack(stackTrace: fallbackStackTrace);
     }
   }
 
-  // إعداد جلسة الصوت بعد تهيئة المشغل.
+  // إعداد جلسة الصوت.
   try {
     final session = await AudioSession.instance;
 
@@ -62,9 +58,7 @@ Future<void> main() async {
       const AudioSessionConfiguration.music(),
     );
   } catch (error, stackTrace) {
-    debugPrint(
-      'Audio session initialization error: $error',
-    );
+    debugPrint('Audio session initialization error: $error');
     debugPrintStack(stackTrace: stackTrace);
   }
 
@@ -94,6 +88,7 @@ class _PrayerAzanAppState extends State<PrayerAzanApp>
 
     WidgetsBinding.instance.addObserver(this);
 
+    // جدولة مواقيت الصلاة بعد تشغيل الواجهة.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _schedulePrayerAlarms();
     });
@@ -105,6 +100,7 @@ class _PrayerAzanAppState extends State<PrayerAzanApp>
     super.dispose();
   }
 
+  // إعادة تحديث المنبهات عند الرجوع للتطبيق.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
@@ -122,7 +118,7 @@ class _PrayerAzanAppState extends State<PrayerAzanApp>
     _isScheduling = true;
 
     try {
-      // لا نفتح شاشة الصلاحيات تلقائيًا.
+      // التحقق من صلاحية المنبهات الدقيقة.
       final hasPermission =
           await AndroidAdhanService.instance.canScheduleExactAlarms();
 
@@ -133,9 +129,10 @@ class _PrayerAzanAppState extends State<PrayerAzanApp>
         return;
       }
 
-      final settings =
-          await _settingsService.loadSettings();
+      // تحميل إعدادات الموقع وطريقة الحساب.
+      final settings = await _settingsService.loadSettings();
 
+      // إعادة حساب وجدولة مواقيت الصلاة.
       final scheduled =
           await AndroidAdhanScheduler.instance.scheduleNextTwoDays(
         settings: settings,
@@ -147,9 +144,7 @@ class _PrayerAzanAppState extends State<PrayerAzanApp>
             : 'PRAYER AZAN: Prayer alarm scheduling failed.',
       );
     } catch (error, stackTrace) {
-      debugPrint(
-        'Prayer alarm scheduling error: $error',
-      );
+      debugPrint('Prayer alarm scheduling error: $error');
       debugPrintStack(stackTrace: stackTrace);
     } finally {
       _isScheduling = false;
@@ -165,15 +160,18 @@ class _PrayerAzanAppState extends State<PrayerAzanApp>
           debugShowCheckedModeBanner: false,
           title: 'PRAYER AZAN',
           locale: locale,
+
           supportedLocales: const [
             Locale('ar'),
             Locale('en'),
           ],
+
           localizationsDelegates: const [
             GlobalMaterialLocalizations.delegate,
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
+
           theme: ThemeData(
             useMaterial3: true,
             primaryColor: PrayerAzanApp.primaryPurple,
@@ -192,6 +190,7 @@ class _PrayerAzanAppState extends State<PrayerAzanApp>
               elevation: 0,
             ),
           ),
+
           home: const HomeScreen(),
         );
       },
