@@ -29,6 +29,18 @@ dependencies:
   shared_preferences: ^2.3.2
 
 dev_dependencies:
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_launcher_icons: ^0.14.4
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/images/app_icon.png"
+  remove_alpha_ios: true
+  adaptive_icon_background: "#101A35"
+  adaptive_icon_foreground: "assets/images/app_icon.png"
   flutter_test:
     sdk: flutter
   flutter_launcher_icons: ^0.14.4
