@@ -1,4 +1,3 @@
-
 package com.prayerazan.islamic_app
 
 import android.content.BroadcastReceiver
@@ -9,7 +8,10 @@ import android.os.Build
 class PrayerAlarmReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        val audioPath = intent.getStringExtra("audio_path") ?: return
+        val audioPath =
+            intent.getStringExtra("audio_path") ?: return
+
+        if (audioPath.isBlank()) return
 
         val serviceIntent = Intent(
             context,
@@ -24,8 +26,8 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             } else {
                 context.startService(serviceIntent)
             }
-        } catch (e: Exception) {
-            e.printStackTrace()
+        } catch (error: Exception) {
+            error.printStackTrace()
         }
     }
 }
