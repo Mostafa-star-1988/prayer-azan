@@ -38,23 +38,19 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
 
                 "canScheduleExactAlarms" -> {
-                    result.success(
-                        canScheduleExactAlarms()
-                    )
+                    result.success(canScheduleExactAlarms())
                 }
 
                 "requestExactAlarmPermission" -> {
                     try {
                         if (
-                            Build.VERSION.SDK_INT >=
-                            Build.VERSION_CODES.S &&
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                             !canScheduleExactAlarms()
                         ) {
                             val intent = Intent(
                                 Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
                                 Uri.parse("package:$packageName")
                             )
-
                             startActivity(intent)
                             result.success(false)
                         } else {
@@ -104,13 +100,14 @@ class MainActivity : FlutterActivity() {
 
                 "stopAdhan" -> {
                     try {
-                        stopService(
-                            Intent(
-                                this,
-                                AdhanPlaybackService::class.java
-                            )
-                        )
+                        val stopIntent = Intent(
+                            this,
+                            AdhanPlaybackService::class.java
+                        ).apply {
+                            action = AdhanPlaybackService.ACTION_STOP
+                        }
 
+                        startService(stopIntent)
                         result.success(true)
 
                     } catch (e: Exception) {
@@ -128,17 +125,12 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun canScheduleExactAlarms(): Boolean {
-        if (
-            Build.VERSION.SDK_INT <
-            Build.VERSION_CODES.S
-        ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             return true
         }
 
         val manager =
-            getSystemService(
-                Context.ALARM_SERVICE
-            ) as AlarmManager
+            getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
         return manager.canScheduleExactAlarms()
     }
@@ -147,9 +139,7 @@ class MainActivity : FlutterActivity() {
         alarms: List<Map<String, Any>>
     ) {
         val alarmManager =
-            getSystemService(
-                Context.ALARM_SERVICE
-            ) as AlarmManager
+            getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
         if (!canScheduleExactAlarms()) {
             throw IllegalStateException(
@@ -157,7 +147,6 @@ class MainActivity : FlutterActivity() {
             )
         }
 
-        // إلغاء المواعيد القديمة قبل حفظ المواعيد الجديدة.
         cancelAllAlarms()
 
         val savedAlarms = JSONArray()
@@ -170,27 +159,43 @@ class MainActivity : FlutterActivity() {
             val timeMillis =
                 (item["timeMillis"] as Number).toLong()
 
-            val assetPath =
+            val adhanAssetPath =
                 item["assetPath"] as String
 
-            // لا نُجدول موعدًا انتهى بالفعل.
-            if (
-                timeMillis <=
-                System.currentTimeMillis()
-            ) {
+            if (timeMillis <= System.currentTimeMillis()) {
                 continue
             }
 
-            val audioFile =
-                copyFlutterAsset(assetPath, id)
+            val adhanFile = copyFlutterAsset(
+                assetPath = adhanAssetPath,
+                fileName = "adhan_$id.mp3"
+            )
+
+            val duaEnabled =
+                item["duaEnabled"] as? Boolean ?: false
+
+            var duaFile: File? = null
+
+            if (duaEnabled) {
+                val duaAssetPath =
+                    item["duaAssetPath"] as? String
+
+                if (!duaAssetPath.isNullOrBlank()) {
+                    duaFile = copyFlutterAsset(
+                        assetPath = duaAssetPath,
+                        fileName = "dua_$id.mp3"
+                    )
+                }
+            }
 
             val alarm = JSONObject().apply {
                 put("id", id)
                 put("timeMillis", timeMillis)
-                put(
-                    "audioPath",
-                    audioFile.absolutePath
-                )
+                put("audioPath", adhanFile.absolutePath)
+                put("duaEnabled", duaEnabled)
+                if (duaFile != null) {
+                    put("duaPath", duaFile.absolutePath)
+                }
             }
 
             savedAlarms.put(alarm)
@@ -203,8 +208,16 @@ class MainActivity : FlutterActivity() {
                     putExtra("alarm_id", id)
                     putExtra(
                         "audio_path",
-                        audioFile.absolutePath
+                        adhanFile.absolutePath
                     )
+                    putExtra("dua_enabled", duaEnabled)
+
+                    if (duaFile != null) {
+                        putExtra(
+                            "dua_path",
+                            duaFile.absolutePath
+                        )
+                    }
                 }
 
             val pendingIntent =
@@ -216,10 +229,7 @@ class MainActivity : FlutterActivity() {
                         PendingIntent.FLAG_IMMUTABLE
                 )
 
-            if (
-                Build.VERSION.SDK_INT >=
-                Build.VERSION_CODES.M
-            ) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 alarmManager.setExactAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
                     timeMillis,
@@ -234,22 +244,17 @@ class MainActivity : FlutterActivity() {
             }
         }
 
-        // حفظ المواعيد الجديدة حتى يستطيع BootReceiver
-        // إعادة جدولتها بعد إعادة تشغيل الهاتف.
         getSharedPreferences(
             preferencesName,
             Context.MODE_PRIVATE
         ).edit()
-            .putString(
-                alarmsKey,
-                savedAlarms.toString()
-            )
+            .putString(alarmsKey, savedAlarms.toString())
             .apply()
     }
 
     private fun copyFlutterAsset(
         assetPath: String,
-        id: Int
+        fileName: String
     ): File {
 
         val loader =
@@ -263,16 +268,15 @@ class MainActivity : FlutterActivity() {
         val directory =
             File(filesDir, "adhan_audio")
 
-        if (!directory.exists()) {
-            directory.mkdirs()
+        if (!directory.exists() && !directory.mkdirs()) {
+            throw IllegalStateException(
+                "تعذر إنشاء مجلد ملفات الأذان"
+            )
         }
 
-        val outputFile =
-            File(directory, "adhan_$id.mp3")
+        val outputFile = File(directory, fileName)
 
-        // lookupKey يحتوي على مسار Flutter الصحيح.
         assets.open(lookupKey).use { input ->
-
             outputFile.outputStream().use { output ->
                 input.copyTo(output)
             }
@@ -290,17 +294,12 @@ class MainActivity : FlutterActivity() {
             )
 
         val saved =
-            preferences.getString(
-                alarmsKey,
-                "[]"
-            ) ?: "[]"
+            preferences.getString(alarmsKey, "[]") ?: "[]"
 
         val alarms = JSONArray(saved)
 
         val alarmManager =
-            getSystemService(
-                Context.ALARM_SERVICE
-            ) as AlarmManager
+            getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
         for (i in 0 until alarms.length()) {
 
