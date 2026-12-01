@@ -96,12 +96,17 @@ class PrayerAudioScheduler {
       final prayerSettings =
           await SettingsService().loadSettings();
 
+      final String? iqamaPath =
+          prayerSettings.automaticIqamaEnabled
+              ? _normalizeAssetPath(
+                  prayerSettings.iqamaAnnouncementSoundPath,
+                )
+              : null;
+
       await QuranAudioHandler.instance.playPrayerAudio(
         adhanAssetPath: normalizedAdhanPath,
         duaAssetPath: duaPath,
-        iqamaAssetPath: prayerSettings.automaticIqamaEnabled
-            ? 'assets/audio/iqama/iqama.mp3'
-            : null,
+        iqamaAssetPath: iqamaPath,
         iqamaDelay: Duration(
           minutes: prayerSettings.iqamaDelayMinutes,
         ),
@@ -190,7 +195,8 @@ class PrayerAudioScheduler {
   }
 
   String _normalizeAssetPath(String path) {
-    String normalized = path.trim().replaceAll('\\', '/');
+    String normalized =
+        path.trim().replaceAll('\\', '/');
 
     while (normalized.startsWith('/')) {
       normalized = normalized.substring(1);
@@ -223,4 +229,3 @@ class PrayerAudioScheduler {
     return '${prayerId}_$year$month$day';
   }
 }
-
