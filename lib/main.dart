@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:audio_service/audio_service.dart';
@@ -15,7 +14,7 @@ import 'services/android_adhan_scheduler.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // تحميل اللغة.
+  // تحميل اللغة المحفوظة.
   try {
     await AppLanguageService.loadLanguage();
   } catch (error, stackTrace) {
@@ -23,7 +22,7 @@ Future<void> main() async {
     debugPrintStack(stackTrace: stackTrace);
   }
 
-  // تهيئة مشغل القرآن.
+  // تهيئة مشغل القرآن والصوتيات.
   try {
     QuranAudioHandler.instance = await AudioService.init(
       builder: () => QuranAudioHandler(),
@@ -38,17 +37,24 @@ Future<void> main() async {
     debugPrint('Quran audio initialization error: $error');
     debugPrintStack(stackTrace: stackTrace);
 
-    // مشغل احتياطي.
+    // مشغل احتياطي للاستخدام داخل التطبيق.
     try {
       QuranAudioHandler.instance = QuranAudioHandler();
-      debugPrint('Fallback Quran audio handler initialized.');
+
+      debugPrint(
+        'Fallback Quran audio handler initialized.',
+      );
     } catch (fallbackError, fallbackStackTrace) {
-      debugPrint('Fallback audio initialization error: $fallbackError');
-      debugPrintStack(stackTrace: fallbackStackTrace);
+      debugPrint(
+        'Fallback audio initialization error: $fallbackError',
+      );
+      debugPrintStack(
+        stackTrace: fallbackStackTrace,
+      );
     }
   }
 
-  // إعداد جلسة الصوت.
+  // إعداد جلسة الصوت بعد تهيئة المشغل.
   try {
     final session = await AudioSession.instance;
 
@@ -56,7 +62,9 @@ Future<void> main() async {
       const AudioSessionConfiguration.music(),
     );
   } catch (error, stackTrace) {
-    debugPrint('Audio session initialization error: $error');
+    debugPrint(
+      'Audio session initialization error: $error',
+    );
     debugPrintStack(stackTrace: stackTrace);
   }
 
@@ -76,7 +84,6 @@ class PrayerAzanApp extends StatefulWidget {
 
 class _PrayerAzanAppState extends State<PrayerAzanApp>
     with WidgetsBindingObserver {
-
   final SettingsService _settingsService = SettingsService();
 
   bool _isScheduling = false;
@@ -87,7 +94,6 @@ class _PrayerAzanAppState extends State<PrayerAzanApp>
 
     WidgetsBinding.instance.addObserver(this);
 
-    // جدولة الأذان بعد ظهور الواجهة.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _schedulePrayerAlarms();
     });
@@ -99,7 +105,6 @@ class _PrayerAzanAppState extends State<PrayerAzanApp>
     super.dispose();
   }
 
-  // تحديث الجدولة عند العودة إلى التطبيق.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
@@ -128,10 +133,9 @@ class _PrayerAzanAppState extends State<PrayerAzanApp>
         return;
       }
 
-      // تحميل إعدادات الصلاة المحفوظة.
-      final settings = await _settingsService.loadSettings();
+      final settings =
+          await _settingsService.loadSettings();
 
-      // جدولة صلوات اليوم والغد.
       final scheduled =
           await AndroidAdhanScheduler.instance.scheduleNextTwoDays(
         settings: settings,
@@ -143,7 +147,9 @@ class _PrayerAzanAppState extends State<PrayerAzanApp>
             : 'PRAYER AZAN: Prayer alarm scheduling failed.',
       );
     } catch (error, stackTrace) {
-      debugPrint('Prayer alarm scheduling error: $error');
+      debugPrint(
+        'Prayer alarm scheduling error: $error',
+      );
       debugPrintStack(stackTrace: stackTrace);
     } finally {
       _isScheduling = false;
