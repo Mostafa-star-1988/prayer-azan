@@ -224,6 +224,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       await _settingsService.saveSettings(_settings);
       settingsSaved = true;
 
+      await PrayerAudioScheduler.instance.setPostAdhanDua(
+        enabled: _postAdhanDuaEnabled,
+        assetPath: _duaAssetPath,
+      );
+      duaSaved = true;
+
       // Android requires the user to grant exact-alarm access in system settings.
       // Keep this screen open; main.dart reschedules alarms when the app resumes.
       if (defaultTargetPlatform == TargetPlatform.android) {
@@ -246,12 +252,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           return;
         }
       }
-
-      await PrayerAudioScheduler.instance.setPostAdhanDua(
-        enabled: _postAdhanDuaEnabled,
-        assetPath: _duaAssetPath,
-      );
-      duaSaved = true;
 
       notificationsAllowed =
           await _notificationService.areNotificationsEnabled();
