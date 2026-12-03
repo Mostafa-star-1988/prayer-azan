@@ -256,30 +256,85 @@ class MainActivity : FlutterActivity() {
         assetPath: String,
         fileName: String
     ): File {
+        val normalizedPath = assetPath
+            .trim()
+            .replace("\\\\", "/")
+            .removePrefix("/")
 
-        val loader =
-            io.flutter.FlutterInjector
-                .instance()
-                .flutterLoader()
+        if (normalizedPath.isBlank()) {
+            throw IllegalArgumentException(
+                "مسار ملف صوت الأذان فارغ"
+            )
+        }
 
-        val lookupKey =
-            loader.getLookupKeyForAsset(assetPath)
+        val loader = io.flutter.FlutterInjector
+            .instance()
+            .flutterLoader()
 
-        val directory =
-            File(filesDir, "adhan_audio")
+        val lookupKey = loader.getLookupKeyForAsset(normalizedPath)
 
+        val directory = File(filesDir, "adhan_audio")
         if (!directory.exists() && !directory.mkdirs()) {
             throw IllegalStateException(
-                "تعذر إنشاء مجلد ملفات الأذان"
+                "تعذر إنشاء مجلد ملفات الأذان: ${directory.absolutePath}"
             )
         }
 
         val outputFile = File(directory, fileName)
+        val temporaryFile = File(directory, "$fileName.tmp")
 
-        assets.open(lookupKey).use { input ->
-            outputFile.outputStream().use { output ->
-                input.copyTo(output)
+        // Flutter versions may return a key with or without the
+        // flutter_assets/ prefix. Try the valid AssetManager forms.
+        val candidateKeys = linkedSetOf(
+            lookupKey,
+            "flutter_assets/$normalizedPath",
+            normalizedPath
+        )
+
+        var lastError: Exception? = null
+        var copied = false
+
+        for (key in candidateKeys) {
+            try {
+                assets.open(key).use { input ->
+                    temporaryFile.outputStream().use { output ->
+                        input.copyTo(output)
+                    }
+                }
+
+                if (!temporaryFile.exists() || temporaryFile.length() <= 0L) {
+                    throw IllegalStateException(
+                        "ملف الصوت فارغ بعد النسخ من: $key"
+                    )
+                }
+
+                if (outputFile.exists() && !outputFile.delete()) {
+                    throw IllegalStateException(
+                        "تعذر استبدال ملف الصوت القديم: ${outputFile.absolutePath}"
+                    )
+                }
+
+                if (!temporaryFile.renameTo(outputFile)) {
+                    temporaryFile.copyTo(outputFile, overwrite = true)
+                    temporaryFile.delete()
+                }
+
+                copied = true
+                break
+            } catch (error: Exception) {
+                lastError = error
+                if (temporaryFile.exists()) {
+                    temporaryFile.delete()
+                }
             }
+        }
+
+        if (!copied) {
+            throw IllegalStateException(
+                "تعذر فتح ملف صوت Flutter: $normalizedPath. " +
+                    "المسارات التي تم اختبارها: ${candidateKeys.joinToString()}",
+                lastError
+            )
         }
 
         return outputFile
