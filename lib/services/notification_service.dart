@@ -116,9 +116,9 @@ class NotificationService {
   static const int _postAdhanDuaNotificationIdBase = 6000000;
 
   static const int _postAdhanDuaDelayMinutes = 4;
-  // iOS has a finite pending-notification queue; schedule a rolling 30-day window.
-  // Android's full-length Adhan is handled separately by AlarmManager.
-  static const int _daysToSchedule = 30;
+  // iOS limits pending local notifications; keep this short window below its cap.
+  // The app refreshes the window whenever it becomes active.
+  static const int _daysToSchedule = 2;
   static const int _maxProphetRemindersPerDay = 6;
 
   static const String _channelName = 'إشعارات الصلاة';
