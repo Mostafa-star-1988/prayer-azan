@@ -2,10 +2,12 @@
 import 'dart:async';
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../models/prayer_settings.dart';
 import '../services/app_language_service.dart';
+import '../services/android_adhan_service.dart';
 import '../services/location_service.dart';
 import '../services/notification_service.dart';
 import '../services/prayer_audio_scheduler.dart';
@@ -221,6 +223,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       await _settingsService.saveSettings(_settings);
       settingsSaved = true;
+
+      // Android requires the user to grant exact-alarm access in system settings.
+      // Keep this screen open; main.dart reschedules alarms when the app resumes.
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        final exactAlarmsAllowed = await AndroidAdhanService.instance
+            .canScheduleExactAlarms();
+
+        if (!exactAlarmsAllowed) {
+          await AndroidAdhanService.instance
+              .requestExactAlarmPermission();
+
+          if (!mounted) return;
+
+          _showMessage(
+            _tr(
+              'اسمح للتطبيق بالمنبهات الدقيقة من شاشة إعدادات Android، ثم ارجع للتطبيق. سيتم تحديث مواعيد الأذان تلقائيًا.',
+              'Allow exact alarms for PRAYER AZAN in Android settings, then return to the app. Prayer alarms will be refreshed automatically.',
+            ),
+            isError: true,
+          );
+          return;
+        }
+      }
 
       await PrayerAudioScheduler.instance.setPostAdhanDua(
         enabled: _postAdhanDuaEnabled,
