@@ -147,39 +147,30 @@ class MainActivity : FlutterActivity() {
             )
         }
 
-        cancelAllAlarms()
-
-        val savedAlarms = JSONArray()
+        // جهّز وانسخ كل الملفات أولاً قبل إلغاء أي منبهات محفوظة.
+        // إذا كان هناك ملف صوتي غير موجود، تظل المواعيد القديمة فعالة.
+        val preparedAlarms = mutableListOf<PreparedPrayerAlarm>()
+        val now = System.currentTimeMillis()
 
         for (item in alarms) {
+            val id = (item["id"] as Number).toInt()
+            val timeMillis = (item["timeMillis"] as Number).toLong()
 
-            val id =
-                (item["id"] as Number).toInt()
+            if (timeMillis <= now) continue
 
-            val timeMillis =
-                (item["timeMillis"] as Number).toLong()
-
-            val adhanAssetPath =
-                item["assetPath"] as String
-
-            if (timeMillis <= System.currentTimeMillis()) {
-                continue
-            }
+            val adhanAssetPath = item["assetPath"] as? String
+                ?: throw IllegalArgumentException("مسار ملف الأذان غير موجود")
 
             val adhanFile = copyFlutterAsset(
                 assetPath = adhanAssetPath,
                 fileName = "adhan_$id.mp3"
             )
 
-            val duaEnabled =
-                item["duaEnabled"] as? Boolean ?: false
-
+            val duaEnabled = item["duaEnabled"] as? Boolean ?: false
             var duaFile: File? = null
 
             if (duaEnabled) {
-                val duaAssetPath =
-                    item["duaAssetPath"] as? String
-
+                val duaAssetPath = item["duaAssetPath"] as? String
                 if (!duaAssetPath.isNullOrBlank()) {
                     duaFile = copyFlutterAsset(
                         assetPath = duaAssetPath,
@@ -188,57 +179,64 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
+            preparedAlarms.add(
+                PreparedPrayerAlarm(
+                    id = id,
+                    timeMillis = timeMillis,
+                    adhanFile = adhanFile,
+                    duaEnabled = duaEnabled,
+                    duaFile = duaFile
+                )
+            )
+        }
+
+        // لا نلغي الجدولة السابقة إلا بعد نجاح تجهيز كل ملفات الصوت.
+        cancelAllAlarms()
+
+        val savedAlarms = JSONArray()
+
+        for (prepared in preparedAlarms) {
             val alarm = JSONObject().apply {
-                put("id", id)
-                put("timeMillis", timeMillis)
-                put("audioPath", adhanFile.absolutePath)
-                put("duaEnabled", duaEnabled)
-                if (duaFile != null) {
-                    put("duaPath", duaFile.absolutePath)
+                put("id", prepared.id)
+                put("timeMillis", prepared.timeMillis)
+                put("audioPath", prepared.adhanFile.absolutePath)
+                put("duaEnabled", prepared.duaEnabled)
+                if (prepared.duaFile != null) {
+                    put("duaPath", prepared.duaFile.absolutePath)
+                }
+            }
+            savedAlarms.put(alarm)
+
+            val alarmIntent = Intent(
+                this,
+                PrayerAlarmReceiver::class.java
+            ).apply {
+                putExtra("alarm_id", prepared.id)
+                putExtra("audio_path", prepared.adhanFile.absolutePath)
+                putExtra("dua_enabled", prepared.duaEnabled)
+                if (prepared.duaFile != null) {
+                    putExtra("dua_path", prepared.duaFile.absolutePath)
                 }
             }
 
-            savedAlarms.put(alarm)
-
-            val alarmIntent =
-                Intent(
-                    this,
-                    PrayerAlarmReceiver::class.java
-                ).apply {
-                    putExtra("alarm_id", id)
-                    putExtra(
-                        "audio_path",
-                        adhanFile.absolutePath
-                    )
-                    putExtra("dua_enabled", duaEnabled)
-
-                    if (duaFile != null) {
-                        putExtra(
-                            "dua_path",
-                            duaFile.absolutePath
-                        )
-                    }
-                }
-
-            val pendingIntent =
-                PendingIntent.getBroadcast(
-                    this,
-                    id,
-                    alarmIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or
-                        PendingIntent.FLAG_IMMUTABLE
-                )
+            val pendingIntent = PendingIntent.getBroadcast(
+                this,
+                prepared.id,
+                alarmIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or
+                    PendingIntent.FLAG_IMMUTABLE
+            )
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 alarmManager.setExactAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
-                    timeMillis,
+                    prepared.timeMillis,
                     pendingIntent
                 )
             } else {
                 alarmManager.setExact(
                     AlarmManager.RTC_WAKEUP,
-                    timeMillis,
+                    prepared.timeMillis,
                     pendingIntent
                 )
             }
@@ -251,6 +249,14 @@ class MainActivity : FlutterActivity() {
             .putString(alarmsKey, savedAlarms.toString())
             .apply()
     }
+
+    private data class PreparedPrayerAlarm(
+        val id: Int,
+        val timeMillis: Long,
+        val adhanFile: File,
+        val duaEnabled: Boolean,
+        val duaFile: File?
+    )
 
     private fun copyFlutterAsset(
         assetPath: String,
