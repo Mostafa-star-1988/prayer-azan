@@ -205,10 +205,13 @@ class _AdhanScreenState extends State<AdhanScreen> {
                 await AndroidAdhanService.instance
                     .canScheduleExactAlarms();
 
+            final scheduleError =
+                AndroidAdhanService.instance.lastScheduleError;
+
             _showMessage(
               exactAlarmPermission
-                  ? 'تم حفظ صوت المؤذن، لكن تعذر تحديث مواعيد الأذان. '
-                    'تحقق من اتصال التطبيق وخطأ ملفات الصوت.'
+                  ? 'تم حفظ صوت المؤذن، لكن تعذر تحديث مواعيد الأذان.'
+                    '${scheduleError == null ? '' : '\\nالسبب: $scheduleError'}'
                   : 'تم حفظ صوت المؤذن، لكن صلاحية المنبهات الدقيقة '
                     'غير مفعّلة. فعّلها من إعدادات التطبيق.',
             );
