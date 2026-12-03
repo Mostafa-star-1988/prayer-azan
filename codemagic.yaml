@@ -223,6 +223,24 @@ workflows:
           copy_sound "assets/audio/adhan_Suhaib Khatba.mp3" "adhan_suhaib_khatba.mp3"
 
           copy_sound "assets/audio/Allahmsally.mp3" "allahmsally.mp3"
+
+          # Notification sound must be a short resource; the full dua is
+          # played by Android's native foreground service only when configured.
+          if [ ! -s "assets/audio/dua_shaarawy.mp3" ]; then
+            echo "Missing audio source: assets/audio/dua_shaarawy.mp3"
+            exit 1
+          fi
+
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            brew install ffmpeg
+          fi
+
+          ffmpeg -hide_banner -loglevel error -y \
+            -i "assets/audio/dua_shaarawy.mp3" -t 30 -vn -ac 1 -ar 44100 \
+            -codec:a libmp3lame -b:a 128k \
+            "$RAW_DIR/dua_shaarawy_30s.mp3"
+
+          test -s "$RAW_DIR/dua_shaarawy_30s.mp3"
           copy_sound "assets/audio/Timesalla.mp3" "timesalla.mp3"
           copy_sound "assets/audio/Timesalla1.mp3" "timesalla1.mp3"
           copy_sound "assets/audio/Timesalla2.mp3" "timesalla2.mp3"

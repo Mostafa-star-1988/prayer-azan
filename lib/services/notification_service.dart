@@ -115,7 +115,9 @@ class NotificationService {
   static const int _iqamaAnnouncementIdBase = 5000000;
   static const int _postAdhanDuaNotificationIdBase = 6000000;
 
-  static const int _postAdhanDuaDelayMinutes = 4;
+  static const int _postAdhanDuaDelaySeconds = 30;
+  // iOS limits pending local notifications; keep this short window below its cap.
+  // The app refreshes the window whenever it becomes active.
   static const int _daysToSchedule = 2;
   static const int _maxProphetRemindersPerDay = 6;
 
@@ -554,7 +556,7 @@ class NotificationService {
         tz.TZDateTime.from(prayerTime, tz.local);
 
     final duaTime = scheduledPrayerTime.add(
-      const Duration(minutes: _postAdhanDuaDelayMinutes),
+      const Duration(seconds: _postAdhanDuaDelaySeconds),
     );
 
     if (!duaTime.isAfter(tz.TZDateTime.now(tz.local))) {
