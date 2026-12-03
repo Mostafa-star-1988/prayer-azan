@@ -14,6 +14,9 @@ class AndroidAdhanScheduler {
 
   final PrayerService _prayerService = PrayerService();
 
+  /// آخر خطأ حدث أثناء تجهيز مواقيت الصلاة أو جدولة منبهات Android.
+  String? lastScheduleError;
+
   static const String _voicePreferenceKey = 'adhan_voice_index';
   static const String _duaEnabledKey = 'post_adhan_dua_enabled';
   static const String _duaPathKey = 'post_adhan_dua_asset_path';
@@ -57,6 +60,8 @@ class AndroidAdhanScheduler {
       return false;
     }
 
+    lastScheduleError = null;
+
     try {
       final service = AndroidAdhanService.instance;
 
@@ -64,12 +69,13 @@ class AndroidAdhanScheduler {
           await service.canScheduleExactAlarms();
 
       if (!hasPermission) {
-        debugPrint(
-          'PRAYER AZAN: Exact alarm permission is not granted.',
-        );
+        lastScheduleError =
+            'Android أفاد بأن صلاحية المنبهات الدقيقة غير مفعّلة.';
+        debugPrint('PRAYER AZAN: $lastScheduleError');
         return false;
       }
 
+      debugPrint('PRAYER AZAN: Loading saved adhan settings.');
       final preferences =
           await SharedPreferences.getInstance();
 
@@ -81,6 +87,7 @@ class AndroidAdhanScheduler {
           .toInt();
 
       final selectedAsset = _adhanVoices[voiceIndex];
+      debugPrint('PRAYER AZAN: Selected voice index=$voiceIndex, asset=$selectedAsset.');
 
       final duaEnabled =
           preferences.getBool(_duaEnabledKey) ?? false;
@@ -143,21 +150,34 @@ class AndroidAdhanScheduler {
         }
       }
 
+      debugPrint('PRAYER AZAN: Prepared ${alarms.length} future alarms.');
+      if (alarms.isEmpty) {
+        lastScheduleError =
+            'لم يتم العثور على مواعيد صلاة قادمة لإضافتها إلى المنبهات.';
+        return false;
+      }
+
       final scheduled =
           await service.schedulePrayerAlarms(
         alarms: alarms,
       );
 
+      if (!scheduled) {
+        lastScheduleError = service.lastScheduleError ??
+            'فشل Android في جدولة المنبهات دون إرجاع تفاصيل.';
+      }
+
       debugPrint(
         scheduled
             ? 'PRAYER AZAN: ${alarms.length} alarms scheduled for 30 days. Dua enabled: $duaEnabled'
-            : 'PRAYER AZAN: Alarm scheduling failed.',
+            : 'PRAYER AZAN: Alarm scheduling failed: ${lastScheduleError ?? 'unknown error'}',
       );
 
       return scheduled;
     } catch (error, stackTrace) {
+      lastScheduleError = error.toString();
       debugPrint(
-        'PRAYER AZAN scheduler error: $error',
+        'PRAYER AZAN scheduler error: $lastScheduleError',
       );
       debugPrintStack(stackTrace: stackTrace);
       return false;
