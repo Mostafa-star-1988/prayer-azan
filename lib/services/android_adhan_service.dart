@@ -11,12 +11,16 @@ class AndroidAdhanService {
   static const MethodChannel _channel =
       MethodChannel('com.prayerazan/adhan_background');
 
+  /// آخر سبب معروف لفشل فحص الصلاحية أو جدولة الأذان.
+  String? lastScheduleError;
+
   /// التحقق من صلاحية المنبهات الدقيقة.
   Future<bool> canScheduleExactAlarms() async {
     if (defaultTargetPlatform != TargetPlatform.android) {
       return false;
     }
 
+    lastScheduleError = null;
     try {
       final result = await _channel.invokeMethod<bool>(
         'canScheduleExactAlarms',
@@ -24,10 +28,16 @@ class AndroidAdhanService {
 
       return result ?? false;
     } on PlatformException catch (e) {
-      debugPrint('Check exact alarm permission: ${e.message}');
+      lastScheduleError = 'فشل فحص صلاحية المنبهات (${e.code}): ${e.message ?? 'لا توجد تفاصيل'}';
+      debugPrint(lastScheduleError!);
       return false;
     } on MissingPluginException {
-      debugPrint('Android adhan channel is unavailable.');
+      lastScheduleError = 'قناة الأذان في Android غير متاحة عند فحص الصلاحية.';
+      debugPrint(lastScheduleError!);
+      return false;
+    } catch (e) {
+      lastScheduleError = 'خطأ غير متوقع أثناء فحص الصلاحية: $e';
+      debugPrint(lastScheduleError!);
       return false;
     }
   }
@@ -76,10 +86,16 @@ class AndroidAdhanService {
 
       return result ?? false;
     } on PlatformException catch (e) {
-      debugPrint('Schedule prayer alarms: ${e.message}');
+      lastScheduleError = 'فشل جدولة الأذان (${e.code}): ${e.message ?? 'لا توجد تفاصيل'}';
+      debugPrint(lastScheduleError!);
       return false;
     } on MissingPluginException {
-      debugPrint('Android adhan channel is unavailable.');
+      lastScheduleError = 'قناة الأذان في Android غير متاحة عند الجدولة.';
+      debugPrint(lastScheduleError!);
+      return false;
+    } catch (e) {
+      lastScheduleError = 'خطأ غير متوقع أثناء جدولة الأذان: $e';
+      debugPrint(lastScheduleError!);
       return false;
     }
   }
