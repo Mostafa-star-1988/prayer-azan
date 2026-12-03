@@ -201,7 +201,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
 
           if (!scheduled && mounted) {
             final reason =
-                AndroidAdhanService.instance.lastScheduleError;
+                AndroidAdhanScheduler.instance.lastScheduleError;
             _showMessage(
               reason == null
                   ? 'تم حفظ الصوت، لكن تعذر تحديث مواعيد الأذان.'
