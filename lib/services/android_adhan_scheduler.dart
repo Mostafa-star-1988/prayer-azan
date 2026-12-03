@@ -64,9 +64,9 @@ class AndroidAdhanScheduler {
           await service.canScheduleExactAlarms();
 
       if (!hasPermission) {
-        debugPrint(
-          'PRAYER AZAN: Exact alarm permission is not granted.',
-        );
+        lastScheduleError = service.lastScheduleError ??
+            'صلاحية المنبهات الدقيقة غير مفعّلة. فعّلها من إعدادات التطبيق.';
+        debugPrint('PRAYER AZAN: $lastScheduleError');
         return false;
       }
 
@@ -150,7 +150,7 @@ class AndroidAdhanScheduler {
 
       debugPrint(
         scheduled
-            ? 'PRAYER AZAN: ${alarms.length} alarms scheduled for 30 days. Dua enabled: $duaEnabled'
+            ? 'PRAYER AZAN: ${alarms.length} alarms scheduled for $_daysToSchedule days. Dua enabled: $duaEnabled'
             : 'PRAYER AZAN: Alarm scheduling failed.',
       );
 
