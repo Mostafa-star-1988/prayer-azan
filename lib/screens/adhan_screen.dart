@@ -206,6 +206,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
                     .canScheduleExactAlarms();
 
             final scheduleError =
+                AndroidAdhanScheduler.instance.lastScheduleError ??
                 AndroidAdhanService.instance.lastScheduleError;
 
             _showMessage(
