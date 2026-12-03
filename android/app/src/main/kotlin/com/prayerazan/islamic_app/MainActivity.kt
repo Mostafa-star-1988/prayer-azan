@@ -258,7 +258,6 @@ class MainActivity : FlutterActivity() {
     ): File {
         val normalizedPath = assetPath
             .trim()
-            .replace("\\\\", "/")
             .removePrefix("/")
 
         if (normalizedPath.isBlank()) {
