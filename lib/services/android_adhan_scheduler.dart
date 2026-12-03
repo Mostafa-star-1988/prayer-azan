@@ -21,7 +21,7 @@ class AndroidAdhanScheduler {
   static const String _defaultDuaPath =
       'assets/audio/dua_shaarawy.mp3';
 
-  static const int _daysToSchedule = 30;
+  static const int _daysToSchedule = 2;
 
   static const List<String> _adhanVoices = [
     'assets/audio/adhan_mohamed_refaat1.mp3',
