@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/android_adhan_scheduler.dart';
+import '../services/android_adhan_service.dart';
 import '../services/settings_service.dart';
 
 class AdhanScreen extends StatefulWidget {
@@ -200,9 +201,16 @@ class _AdhanScreenState extends State<AdhanScreen> {
           );
 
           if (!scheduled && mounted) {
+            final exactAlarmPermission =
+                await AndroidAdhanService.instance
+                    .canScheduleExactAlarms();
+
             _showMessage(
-              'تم حفظ صوت المؤذن، لكن تعذر تحديث المنبهات. '
-              'تأكد من صلاحية المنبهات الدقيقة.',
+              exactAlarmPermission
+                  ? 'تم حفظ صوت المؤذن، لكن تعذر تحديث مواعيد الأذان. '
+                    'تحقق من اتصال التطبيق وخطأ ملفات الصوت.'
+                  : 'تم حفظ صوت المؤذن، لكن صلاحية المنبهات الدقيقة '
+                    'غير مفعّلة. فعّلها من إعدادات التطبيق.',
             );
           }
         } catch (error, stackTrace) {
