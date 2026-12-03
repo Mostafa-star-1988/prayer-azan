@@ -147,10 +147,25 @@ class AndroidAdhanScheduler {
         }
       }
 
+      if (alarms.isEmpty) {
+        lastScheduleError =
+            'لم يتم إنشاء أي مواعيد أذان مستقبلية. راجع إعدادات الموقع ومواقيت الصلاة.';
+        debugPrint('PRAYER AZAN: $lastScheduleError');
+        return false;
+      }
+
       final scheduled =
           await service.schedulePrayerAlarms(
         alarms: alarms,
       );
+
+      if (!scheduled) {
+        // تمرير سبب الفشل من MethodChannel إلى الشاشة؛
+        // من دون ذلك ستظهر الرسالة العامة حتى لو كان السبب معروفًا.
+        lastScheduleError =
+            service.lastScheduleError ??
+            'خدمة Android لم تؤكد نجاح جدولة مواعيد الأذان.';
+      }
 
       debugPrint(
         scheduled
