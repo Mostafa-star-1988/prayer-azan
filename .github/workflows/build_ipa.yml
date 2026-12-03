@@ -46,20 +46,54 @@ jobs:
         run: |
           brew install ffmpeg
 
-      - name: Prepare Sheikh Shaarawy notification sound
+      - name: Prepare Android and iOS notification sounds
+        shell: bash
         run: |
-          set -e
-
-          SOURCE="assets/audio/dua_shaarawy.mp3"
-          test -s "$SOURCE"
+          set -euo pipefail
 
           mkdir -p android/app/src/main/res/raw
 
-          ffmpeg -y -i "$SOURCE" -t 30 -vn -ac 1 -ar 44100 \
-            -codec:a libmp3lame -b:a 128k \
-            android/app/src/main/res/raw/dua_shaarawy_30s.mp3
+          # Format: source MP3 | Android raw resource name | iOS CAF filename
+          while IFS='|' read -r source android_name ios_name; do
+            test -s "assets/audio/$source"
+
+            ffmpeg -hide_banner -loglevel error -y \
+              -i "assets/audio/$source" -t 30 -vn -ac 1 -ar 44100 \
+              -codec:a libmp3lame -b:a 128k \
+              "android/app/src/main/res/raw/$android_name.mp3"
+
+            test -s "android/app/src/main/res/raw/$android_name.mp3"
+
+            # iOS custom notification sounds must be CAF/WAV/AIFF and <= 30 seconds.
+            # Add the CAF directly to Runner.app after the Xcode build below.
+            printf '%s|%s\n' "$source" "$ios_name" >> /tmp/prayer_azan_ios_sounds.txt
+          done <<'SOUNDS'
+          adhan_mohamed_refaat1.mp3|adhan_mohamed_refaat1|adhan_mohamed_refaat1.caf
+          adhan_mohamed_refaat2.mp3|adhan_mohamed_refaat2|adhan_mohamed_refaat2.caf
+          adhan_Abed Albase.mp3|adhan_abed_albase|adhan_Abed_Albase.caf
+          adhan_Ahmad Nuyne3.mp3|adhan_ahmad_nuyne3|adhan_Ahmad_Nuyne3.caf
+          adhan_Al-fajer - Malek chebae.mp3|adhan_al_fajer_malek_chebae|adhan_Al_fajer_Malek_chebae.caf
+          adhan_Ghazi A-Sa'adoni.mp3|adhan_ghazi_a_sa_adoni|adhan_Ghazi_A_Sa_adoni.caf
+          adhan_Hamad Deghreri.mp3|adhan_hamad_deghreri|adhan_Hamad_Deghreri.caf
+          adhan_Hamdan Almalki.mp3|adhan_hamdan_almalki|adhan_Hamdan_Almalki.caf
+          adhan_Ibrahim Al-Arkani.mp3|adhan_ibrahim_al_arkani|adhan_Ibrahim_Al_Arkani.caf
+          adhan_Majed Al-hamathani.mp3|adhan_majed_al_hamathani|adhan_Majed_Al_hamathani.caf
+          adhan_Makkah.mp3|adhan_makkah|adhan_Makkah.caf
+          adhan_Mansoor Az-Zahrani.mp3|adhan_mansoor_az_zahrani|adhan_Mansoor_Az-Zahrani.caf
+          adhan_Mishary Alafasi.mp3|adhan_mishary_alafasi|adhan_Mishary_Alafasi.caf
+          adhan_Mohammad Almenshawy.mp3|adhan_mohammad_almenshawy|adhan_Mohammad_Almenshawy.caf
+          adhan_Nasser Alqatami.mp3|adhan_nasser_alqatami|adhan_Nasser_Alqatami.caf
+          adhan_Suhaib Khatba.mp3|adhan_suhaib_khatba|adhan_Suhaib_Khatba.caf
+          Allahmsally.mp3|allahmsally|Allahmsally.caf
+          dua_shaarawy.mp3|dua_shaarawy_30s|dua_shaarawy_30s.caf
+          Timesalla.mp3|timesalla|Timesalla.caf
+          Timesalla1.mp3|timesalla1|Timesalla1.caf
+          Timesalla2.mp3|timesalla2|Timesalla2.caf
+          SOUNDS
 
           test -s android/app/src/main/res/raw/dua_shaarawy_30s.mp3
+          echo "Prepared Android notification sounds:"
+          ls -lh android/app/src/main/res/raw
 
       - name: Install CocoaPods
         run: |
@@ -74,20 +108,26 @@ jobs:
           echo "Checking generated app:"
           find build/ios -name "Runner.app" -type d
 
-      - name: Add iOS custom notification sound
+      - name: Add all iOS custom notification sounds
+        shell: bash
         run: |
-          set -e
+          set -euo pipefail
 
           APP_PATH="build/ios/iphoneos/Runner.app"
           test -d "$APP_PATH"
+          test -s /tmp/prayer_azan_ios_sounds.txt
 
-          ffmpeg -y -i "assets/audio/dua_shaarawy.mp3" -t 30 -vn -ac 1 -ar 44100 \
-            -codec:a pcm_s16le \
-            "$APP_PATH/dua_shaarawy_30s.caf"
+          while IFS='|' read -r source destination; do
+            test -s "assets/audio/$source"
+            ffmpeg -hide_banner -loglevel error -y \
+              -i "assets/audio/$source" -t 30 -vn -ac 1 -ar 44100 \
+              -codec:a pcm_s16le "$APP_PATH/$destination"
+            test -s "$APP_PATH/$destination"
+          done < /tmp/prayer_azan_ios_sounds.txt
 
-          test -s "$APP_PATH/dua_shaarawy_30s.caf"
-
-          ls -lh "$APP_PATH/dua_shaarawy_30s.caf"
+          echo "Prepared iOS notification sounds:"
+          ls -lh "$APP_PATH"/*.caf
+          test "$(find "$APP_PATH" -maxdepth 1 -name '*.caf' | wc -l | tr -d ' ')" -ge 21
 
       - name: Create IPA
         run: |
