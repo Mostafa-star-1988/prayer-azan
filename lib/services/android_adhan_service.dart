@@ -11,6 +11,9 @@ class AndroidAdhanService {
   static const MethodChannel _channel =
       MethodChannel('com.prayerazan/adhan_background');
 
+  /// آخر سبب فشل معروف من Android عند تحديث مواعيد الأذان.
+  String? lastScheduleError;
+
   /// التحقق من صلاحية المنبهات الدقيقة.
   Future<bool> canScheduleExactAlarms() async {
     if (defaultTargetPlatform != TargetPlatform.android) {
@@ -66,6 +69,8 @@ class AndroidAdhanService {
       return false;
     }
 
+    lastScheduleError = null;
+
     try {
       final result = await _channel.invokeMethod<bool>(
         'schedulePrayerAlarms',
@@ -74,12 +79,24 @@ class AndroidAdhanService {
         },
       );
 
+      if (result != true) {
+        lastScheduleError = 'لم يؤكد Android نجاح جدولة المنبهات.';
+      }
+
       return result ?? false;
     } on PlatformException catch (e) {
-      debugPrint('Schedule prayer alarms: ${e.message}');
+      lastScheduleError =
+          '${e.code}: ${e.message ?? 'لا توجد تفاصيل إضافية'}';
+      debugPrint('Schedule prayer alarms failed: $lastScheduleError');
       return false;
     } on MissingPluginException {
-      debugPrint('Android adhan channel is unavailable.');
+      lastScheduleError =
+          'قناة الأذان في Android غير متاحة داخل هذه النسخة.';
+      debugPrint(lastScheduleError);
+      return false;
+    } catch (e) {
+      lastScheduleError = e.toString();
+      debugPrint('Schedule prayer alarms unexpected error: $lastScheduleError');
       return false;
     }
   }
