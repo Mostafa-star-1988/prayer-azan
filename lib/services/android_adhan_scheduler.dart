@@ -14,6 +14,9 @@ class AndroidAdhanScheduler {
 
   final PrayerService _prayerService = PrayerService();
 
+  /// سبب آخر فشل في تحديث مواعيد الأذان.
+  String? lastScheduleError;
+
   static const String _voicePreferenceKey = 'adhan_voice_index';
   static const String _duaEnabledKey = 'post_adhan_dua_enabled';
   static const String _duaPathKey = 'post_adhan_dua_asset_path';
@@ -57,6 +60,7 @@ class AndroidAdhanScheduler {
       return false;
     }
 
+    lastScheduleError = null;
     try {
       final service = AndroidAdhanService.instance;
 
@@ -156,6 +160,7 @@ class AndroidAdhanScheduler {
 
       return scheduled;
     } catch (error, stackTrace) {
+      lastScheduleError = 'تعذر تحديث مواعيد الأذان: $error';
       debugPrint(
         'PRAYER AZAN scheduler error: $error',
       );
