@@ -200,9 +200,12 @@ class _AdhanScreenState extends State<AdhanScreen> {
           );
 
           if (!scheduled && mounted) {
+            final reason =
+                AndroidAdhanService.instance.lastScheduleError;
             _showMessage(
-              'تم حفظ صوت المؤذن، لكن تعذر تحديث المنبهات. '
-              'تأكد من صلاحية المنبهات الدقيقة.',
+              reason == null
+                  ? 'تم حفظ الصوت، لكن تعذر تحديث مواعيد الأذان.'
+                  : 'تم حفظ الصوت، لكن تعذر تحديث المواعيد.\\nالسبب: $reason',
             );
           }
         } catch (error, stackTrace) {
@@ -213,7 +216,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
 
           if (mounted) {
             _showMessage(
-              'تم حفظ الصوت، لكن تعذر تحديث مواعيد الأذان.',
+              'تم حفظ الصوت، لكن تعذر تحديث المواعيد.\\nالسبب: $error',
             );
           }
         }
