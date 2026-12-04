@@ -11,69 +11,122 @@ class AndroidAdhanService {
   static const MethodChannel _channel =
       MethodChannel('com.prayerazan/adhan_background');
 
-  /// آخر سبب معروف لفشل فحص الصلاحية أو جدولة الأذان.
   String? lastScheduleError;
 
-  /// التحقق من صلاحية المنبهات الدقيقة.
   Future<bool> canScheduleExactAlarms() async {
     if (defaultTargetPlatform != TargetPlatform.android) {
       return false;
     }
 
     lastScheduleError = null;
+
     try {
       final result = await _channel.invokeMethod<bool>(
         'canScheduleExactAlarms',
       );
 
-      return result ?? false;
+      if (result != true) {
+        lastScheduleError =
+            'صلاحية المنبهات الدقيقة غير متاحة.';
+      }
+
+      return result == true;
     } on PlatformException catch (e) {
-      lastScheduleError = 'فشل فحص صلاحية المنبهات (${e.code}): ${e.message ?? 'لا توجد تفاصيل'}';
-      debugPrint(lastScheduleError!);
+      lastScheduleError =
+          'فشل فحص صلاحية المنبهات (${e.code}): '
+          '${e.message ?? 'لا توجد تفاصيل'}';
+
+      debugPrint('PRAYER AZAN: $lastScheduleError');
       return false;
     } on MissingPluginException {
-      lastScheduleError = 'قناة الأذان في Android غير متاحة عند فحص الصلاحية.';
-      debugPrint(lastScheduleError!);
+      lastScheduleError =
+          'قناة الأذان في Android غير مسجلة.';
+
+      debugPrint('PRAYER AZAN: $lastScheduleError');
       return false;
-    } catch (e) {
-      lastScheduleError = 'خطأ غير متوقع أثناء فحص الصلاحية: $e';
-      debugPrint(lastScheduleError!);
+    } catch (e, stackTrace) {
+      lastScheduleError =
+          'خطأ أثناء فحص صلاحية الأذان: $e';
+
+      debugPrint('PRAYER AZAN: $lastScheduleError');
+      debugPrintStack(stackTrace: stackTrace);
       return false;
     }
   }
 
-  /// طلب صلاحية المنبهات الدقيقة.
   Future<bool> requestExactAlarmPermission() async {
     if (defaultTargetPlatform != TargetPlatform.android) {
       return false;
     }
+
+    lastScheduleError = null;
 
     try {
       final result = await _channel.invokeMethod<bool>(
         'requestExactAlarmPermission',
       );
 
-      return result ?? false;
+      return result == true;
     } on PlatformException catch (e) {
-      debugPrint('Request exact alarm permission: ${e.message}');
+      lastScheduleError =
+          'تعذر طلب صلاحية المنبهات: ${e.message ?? e.code}';
+
+      debugPrint('PRAYER AZAN: $lastScheduleError');
       return false;
     } on MissingPluginException {
-      debugPrint('Android adhan channel is unavailable.');
+      lastScheduleError =
+          'قناة الأذان غير متاحة لطلب الصلاحية.';
+
+      debugPrint('PRAYER AZAN: $lastScheduleError');
+      return false;
+    } catch (e, stackTrace) {
+      lastScheduleError =
+          'خطأ أثناء طلب الصلاحية: $e';
+
+      debugPrint('PRAYER AZAN: $lastScheduleError');
+      debugPrintStack(stackTrace: stackTrace);
       return false;
     }
   }
 
-  /// جدولة مواعيد الأذان.
-  ///
-  /// كل موعد يحتوي على:
-  /// id: رقم فريد للمنبه.
-  /// timeMillis: وقت الصلاة بالميلي ثانية.
-  /// assetPath: مسار ملف الأذان داخل assets.
   Future<bool> schedulePrayerAlarms({
     required List<Map<String, dynamic>> alarms,
   }) async {
     if (defaultTargetPlatform != TargetPlatform.android) {
       return false;
+    }
+
+    lastScheduleError = null;
+
+    if (alarms.isEmpty) {
+      lastScheduleError =
+          'لا توجد مواعيد أذان لإرسالها إلى Android.';
+      return false;
+    }
+
+    for (final alarm in alarms) {
+      final id = alarm['id'];
+      final timeMillis = alarm['timeMillis'];
+      final assetPath = alarm['assetPath'];
+
+      if (id is! int || timeMillis is! int) {
+        lastScheduleError =
+            'بيانات موعد الأذان غير صحيحة: $alarm';
+        return false;
+      }
+
+      if (assetPath is! String ||
+          assetPath.trim().isEmpty) {
+        lastScheduleError =
+            'مسار ملف الأذان فارغ للمنبه رقم $id.';
+        return false;
+      }
+
+      if (!assetPath.trim().startsWith('assets/')) {
+        lastScheduleError =
+            'مسار ملف الأذان غير صحيح: $assetPath';
+        return false;
+      }
     }
 
     try {
@@ -84,23 +137,41 @@ class AndroidAdhanService {
         },
       );
 
-      return result ?? false;
+      if (result != true) {
+        lastScheduleError =
+            'خدمة Android أعادت فشل جدولة ${alarms.length} موعدًا دون تفاصيل إضافية.';
+        debugPrint('PRAYER AZAN: $lastScheduleError');
+        return false;
+      }
+
+      debugPrint(
+        'PRAYER AZAN: Successfully sent ${alarms.length} alarms to Android.',
+      );
+
+      return true;
     } on PlatformException catch (e) {
-      lastScheduleError = 'فشل جدولة الأذان (${e.code}): ${e.message ?? 'لا توجد تفاصيل'}';
-      debugPrint(lastScheduleError!);
+      lastScheduleError =
+          'فشل جدولة الأذان (${e.code}): '
+          '${e.message ?? 'لا توجد تفاصيل'}';
+
+      debugPrint('PRAYER AZAN: $lastScheduleError');
       return false;
     } on MissingPluginException {
-      lastScheduleError = 'قناة الأذان في Android غير متاحة عند الجدولة.';
-      debugPrint(lastScheduleError!);
+      lastScheduleError =
+          'قناة الأذان في Android غير متاحة أثناء الجدولة.';
+
+      debugPrint('PRAYER AZAN: $lastScheduleError');
       return false;
-    } catch (e) {
-      lastScheduleError = 'خطأ غير متوقع أثناء جدولة الأذان: $e';
-      debugPrint(lastScheduleError!);
+    } catch (e, stackTrace) {
+      lastScheduleError =
+          'خطأ غير متوقع أثناء جدولة الأذان: $e';
+
+      debugPrint('PRAYER AZAN: $lastScheduleError');
+      debugPrintStack(stackTrace: stackTrace);
       return false;
     }
   }
 
-  /// إلغاء جميع مواعيد الأذان.
   Future<bool> cancelPrayerAlarms() async {
     if (defaultTargetPlatform != TargetPlatform.android) {
       return false;
@@ -111,17 +182,20 @@ class AndroidAdhanService {
         'cancelPrayerAlarms',
       );
 
-      return result ?? false;
+      return result == true;
     } on PlatformException catch (e) {
-      debugPrint('Cancel prayer alarms: ${e.message}');
+      debugPrint(
+        'PRAYER AZAN: Cancel alarms error: ${e.message}',
+      );
       return false;
     } on MissingPluginException {
-      debugPrint('Android adhan channel is unavailable.');
+      debugPrint(
+        'PRAYER AZAN: Android adhan channel unavailable.',
+      );
       return false;
     }
   }
 
-  /// إيقاف الأذان الجاري تشغيله في خدمة Android.
   Future<bool> stopAdhan() async {
     if (defaultTargetPlatform != TargetPlatform.android) {
       return false;
@@ -132,12 +206,16 @@ class AndroidAdhanService {
         'stopAdhan',
       );
 
-      return result ?? false;
+      return result == true;
     } on PlatformException catch (e) {
-      debugPrint('Stop adhan: ${e.message}');
+      debugPrint(
+        'PRAYER AZAN: Stop adhan error: ${e.message}',
+      );
       return false;
     } on MissingPluginException {
-      debugPrint('Android adhan channel is unavailable.');
+      debugPrint(
+        'PRAYER AZAN: Android adhan channel unavailable.',
+      );
       return false;
     }
   }
