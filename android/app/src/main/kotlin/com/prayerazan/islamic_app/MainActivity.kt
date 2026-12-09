@@ -220,7 +220,7 @@ class MainActivity : FlutterActivity() {
      * This applies to every selected muezzin, not to one hard-coded filename.
      */
     private fun copyFlutterAsset(assetPath: String, fileName: String): File {
-        var normalizedPath = assetPath.trim().replace('\\\\', '/')
+        var normalizedPath = assetPath.trim().replace('\\', '/')
         while (normalizedPath.startsWith("/")) {
             normalizedPath = normalizedPath.removePrefix("/")
         }
