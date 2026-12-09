@@ -115,6 +115,14 @@ workflows:
           convert_caf "assets/audio/Timesalla1.mp3" "Timesalla1.caf"
           convert_caf "assets/audio/Timesalla2.mp3" "Timesalla2.caf"
 
+          # Per-prayer approach reminder sounds.
+          convert_caf "assets/audio/Iqtrabfajr.mp3" "Iqtrabfajr.caf"
+          convert_caf "assets/audio/Iqtrabdhur.mp3" "Iqtrabdhur.caf"
+          convert_caf "assets/audio/Iqtrabgom3a.mp3" "Iqtrabgom3a.caf"
+          convert_caf "assets/audio/Iqtrab3asr.mp3" "Iqtrab3asr.caf"
+          convert_caf "assets/audio/Iqtrabmagrieb.mp3" "Iqtrabmagrieb.caf"
+          convert_caf "assets/audio/Iqtrabisha.mp3" "Iqtrabisha.caf"
+
           echo "All iOS notification sounds prepared."
 
       - name: Package unsigned IPA
@@ -241,6 +249,14 @@ workflows:
           copy_sound "assets/audio/Timesalla.mp3" "timesalla.mp3"
           copy_sound "assets/audio/Timesalla1.mp3" "timesalla1.mp3"
           copy_sound "assets/audio/Timesalla2.mp3" "timesalla2.mp3"
+
+          # Per-prayer approach reminders (not the device default sound).
+          copy_sound "assets/audio/Iqtrabfajr.mp3" "iqtrabfajr.mp3"
+          copy_sound "assets/audio/Iqtrabdhur.mp3" "iqtrabdhur.mp3"
+          copy_sound "assets/audio/Iqtrabgom3a.mp3" "iqtrabgom3a.mp3"
+          copy_sound "assets/audio/Iqtrab3asr.mp3" "iqtrab3asr.mp3"
+          copy_sound "assets/audio/Iqtrabmagrieb.mp3" "iqtrabmagrieb.mp3"
+          copy_sound "assets/audio/Iqtrabisha.mp3" "iqtrabisha.mp3"
 
           echo "Android notification sounds prepared."
 
