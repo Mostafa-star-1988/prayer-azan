@@ -342,157 +342,119 @@ class MainActivity : FlutterActivity() {
         assetPath: String,
         fileName: String
     ): File {
-
-        var normalizedPath = assetPath
-            .trim()
-            .replace('\\', '/')
-            .removePrefix("/")
-
-        // Accept paths copied from Flutter/Android logs or preferences.
-        normalizedPath = normalizedPath
-            .removePrefix("flutter_assets/")
-            .removePrefix("flutter/")
-
+        // Keep the complete filename intact: spaces and punctuation are valid
+        // in Flutter asset names and must never be split into separate tokens.
+        var normalizedPath = assetPath.trim().replace('\\\\', '/')
+        while (normalizedPath.startsWith("/")) {
+            normalizedPath = normalizedPath.removePrefix("/")
+        }
+        while (normalizedPath.startsWith("flutter_assets/")) {
+            normalizedPath = normalizedPath.removePrefix("flutter_assets/")
+        }
+        while (normalizedPath.startsWith("flutter/")) {
+            normalizedPath = normalizedPath.removePrefix("flutter/")
+        }
         if (normalizedPath.startsWith("audio/")) {
             normalizedPath = "assets/$normalizedPath"
         }
-
-        if (
-            normalizedPath.isBlank() ||
-            !normalizedPath.startsWith("assets/audio/")
-        ) {
-            throw IllegalArgumentException(
-                "مسار أصل Flutter غير صالح: $assetPath"
-            )
+        if (!normalizedPath.startsWith("assets/audio/")) {
+            throw IllegalArgumentException("مسار أصل Flutter غير صالح: $assetPath")
         }
 
         val loader = FlutterInjector.instance().flutterLoader()
-
         val lookupKey = loader.getLookupKeyForAsset(normalizedPath)
+        val expectedName = normalizedPath.substringAfterLast('/')
 
         val directory = File(filesDir, "adhan_audio")
-
         if (!directory.exists() && !directory.mkdirs()) {
-            throw IllegalStateException(
-                "تعذر إنشاء مجلد الصوت: ${directory.absolutePath}"
-            )
+            throw IllegalStateException("تعذر إنشاء مجلد الصوت: ${directory.absolutePath}")
         }
 
         val outputFile = File(directory, fileName)
         val temporaryFile = File(directory, "$fileName.tmp")
 
-        val candidateKeys = linkedSetOf(
-            lookupKey,
-            "flutter_assets/$normalizedPath",
-            normalizedPath
-        )
+        fun canonical(value: String): String =
+            value.lowercase().filter { it.isLetterOrDigit() }
 
-        // Flutter asset keys may differ across embedding/build variants.
-        // Ask AssetManager for the actual packaged filename instead of
-        // assuming the key when filenames contain spaces or punctuation.
-        val audioFileName = normalizedPath.substringAfterLast('/')
-        val assetDirectories = listOf(
-            "flutter_assets/assets/audio",
-            "assets/audio",
-            "flutter/assets/audio"
-        )
-
-        for (assetDirectory in assetDirectories) {
-            try {
-                val packagedNames = assets.list(assetDirectory).orEmpty()
-                val matchedName = packagedNames.firstOrNull {
-                    it.equals(audioFileName, ignoreCase = true)
-                }
-                if (matchedName != null) {
-                    candidateKeys.add("$assetDirectory/$matchedName")
-                }
-            } catch (e: Exception) {
-                Log.d(
-                    TAG,
-                    "Could not list packaged assets at $assetDirectory: ${e.message}"
-                )
+        // Flutter versions/build variants can expose the same asset under
+        // slightly different AssetManager keys. Resolve the real packaged
+        // name recursively, without splitting filenames containing spaces.
+        fun findPackagedAsset(folder: String, depth: Int = 0): String? {
+            if (depth > 5) return null
+            val children = try {
+                assets.list(folder).orEmpty()
+            } catch (_: Exception) {
+                emptyArray()
             }
+            for (child in children) {
+                val childKey = if (folder.isEmpty()) child else "$folder/$child"
+                if (child.equals(expectedName, ignoreCase = true) ||
+                    canonical(child) == canonical(expectedName)
+                ) {
+                    return childKey
+                }
+            }
+            for (child in children) {
+                val childKey = if (folder.isEmpty()) child else "$folder/$child"
+                val nested = try { assets.list(childKey).orEmpty() } catch (_: Exception) { emptyArray() }
+                if (nested.isNotEmpty()) {
+                    val found = findPackagedAsset(childKey, depth + 1)
+                    if (found != null) return found
+                }
+            }
+            return null
+        }
+
+        val resolvedKey = findPackagedAsset("flutter_assets/assets/audio")
+            ?: findPackagedAsset("flutter_assets")
+        val candidateKeys = linkedSetOf<String>().apply {
+            if (!resolvedKey.isNullOrBlank()) add(resolvedKey)
+            add(lookupKey)
+            add("flutter_assets/$normalizedPath")
+            add(normalizedPath)
         }
 
         var lastError: Exception? = null
-
         for (key in candidateKeys) {
             try {
-                Log.d(
-                    TAG,
-                    "Trying Flutter asset: $normalizedPath | key: $key"
-                )
-
+                Log.i(TAG, "Opening adhan asset: requested=$normalizedPath, resolved=$key")
                 assets.open(key).use { input ->
                     temporaryFile.outputStream().use { output ->
                         input.copyTo(output)
                         output.flush()
                     }
                 }
-
-                if (
-                    !temporaryFile.exists() ||
-                    temporaryFile.length() <= 0L
-                ) {
-                    throw IllegalStateException(
-                        "ملف الصوت فارغ: $key"
-                    )
+                if (!temporaryFile.exists() || temporaryFile.length() <= 0L) {
+                    throw IllegalStateException("ملف الصوت فارغ بعد النسخ: $key")
                 }
-
-                if (
-                    outputFile.exists() &&
-                    !outputFile.delete()
-                ) {
-                    throw IllegalStateException(
-                        "تعذر حذف ملف الصوت القديم: ${outputFile.absolutePath}"
-                    )
+                if (outputFile.exists() && !outputFile.delete()) {
+                    throw IllegalStateException("تعذر حذف ملف الصوت القديم: ${outputFile.absolutePath}")
                 }
-
                 if (!temporaryFile.renameTo(outputFile)) {
-                    temporaryFile.copyTo(
-                        outputFile,
-                        overwrite = true
-                    )
+                    temporaryFile.copyTo(outputFile, overwrite = true)
                     temporaryFile.delete()
                 }
-
-                if (
-                    !outputFile.exists() ||
-                    outputFile.length() <= 0L
-                ) {
-                    throw IllegalStateException(
-                        "فشل التأكد من الملف المنسوخ: ${outputFile.absolutePath}"
-                    )
+                if (!outputFile.exists() || outputFile.length() <= 0L) {
+                    throw IllegalStateException("فشل التحقق من ملف الصوت المنسوخ")
                 }
-
-                Log.i(
-                    TAG,
-                    "Audio asset copied successfully: ${outputFile.absolutePath}, size=${outputFile.length()}"
-                )
-
+                Log.i(TAG, "Adhan asset copied: ${outputFile.absolutePath}, bytes=${outputFile.length()}")
                 return outputFile
-
             } catch (e: Exception) {
                 lastError = e
-
-                Log.w(
-                    TAG,
-                    "Could not open asset using key: $key",
-                    e
-                )
-
-                if (temporaryFile.exists()) {
-                    temporaryFile.delete()
-                }
+                Log.w(TAG, "Asset open failed for key=$key", e)
+                if (temporaryFile.exists()) temporaryFile.delete()
             }
         }
 
+        val available = try {
+            assets.list("flutter_assets/assets/audio").orEmpty().take(40).joinToString()
+        } catch (e: Exception) {
+            "تعذر قراءة قائمة أصول الصوت: ${e.message}"
+        }
         throw IllegalStateException(
-            "تعذر فتح ملف صوت Flutter.\n" +
-                "المسار المطلوب: $normalizedPath\n" +
-                "مفتاح Flutter: $lookupKey\n" +
-                "المسارات المختبرة: ${candidateKeys.joinToString()}\n" +
-                "السبب الأخير: ${lastError?.message}",
+            "تعذر فتح ملف صوت Flutter. المطلوب=$normalizedPath؛ " +
+                "Flutter key=$lookupKey؛ resolved=$resolvedKey؛ " +
+                "الأسماء المتاحة=$available؛ السبب الأخير=${lastError?.message}",
             lastError
         )
     }
