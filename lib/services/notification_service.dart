@@ -175,6 +175,27 @@ class NotificationService {
 
     _initialized = true;
 
+    // Remove delayed dua notifications left by older Android builds.
+    // Android now plays the full dua directly after the native adhan;
+    // keeping the legacy 4-minute notification causes a second playback.
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        final pending =
+            await _notifications.pendingNotificationRequests();
+
+        for (final notification in pending) {
+          final payload = notification.payload ?? '';
+          if (payload.startsWith('post_adhan_dua:')) {
+            await _notifications.cancel(notification.id);
+          }
+        }
+      } catch (error) {
+        debugPrint(
+          'PRAYER AZAN: Could not clear legacy Android dua notifications: $error',
+        );
+      }
+    }
+
     try {
       await requestPermissions();
     } catch (error) {
