@@ -448,11 +448,54 @@ class NotificationService {
   }
 
   // =========================================================
+  // أصوات تنبيه اقتراب كل صلاة
+  // =========================================================
+
+  String _approachSoundName(String prayerName) {
+    switch (prayerName) {
+      case 'الفجر':
+        return 'iqtrabfajr';
+      case 'الظهر':
+        return 'iqtrabdhur';
+      case 'الجمعة':
+        return 'iqtrabgom3a';
+      case 'العصر':
+        return 'iqtrab3asr';
+      case 'المغرب':
+        return 'iqtrabmagrieb';
+      case 'العشاء':
+        return 'iqtrabisha';
+      default:
+        return 'iqtrabfajr';
+    }
+  }
+
+  String _approachIosSoundName(String prayerName) {
+    switch (prayerName) {
+      case 'الفجر':
+        return 'Iqtrabfajr.caf';
+      case 'الظهر':
+        return 'Iqtrabdhur.caf';
+      case 'الجمعة':
+        return 'Iqtrabgom3a.caf';
+      case 'العصر':
+        return 'Iqtrab3asr.caf';
+      case 'المغرب':
+        return 'Iqtrabmagrieb.caf';
+      case 'العشاء':
+        return 'Iqtrabisha.caf';
+      default:
+        return 'Iqtrabfajr.caf';
+    }
+  }
+
+  // =========================================================
   // إعدادات صوت الإشعارات
   // =========================================================
 
   NotificationDetails _notificationDetails({
     bool approach = false,
+    String? approachPrayerName,
     bool playSound = true,
     int? adhanVoiceIndex,
     bool prophetReminder = false,
@@ -526,12 +569,24 @@ class NotificationService {
         iosSound = sound.ios;
       }
     } else if (approach) {
-      channelId = playSound
-          ? 'prayer_approach_sound_v3'
-          : 'prayer_approach_silent_v3';
+      final soundName = approachPrayerName == null
+          ? null
+          : _approachSoundName(approachPrayerName);
+
+      // Use a new, prayer-specific channel ID so Android replaces the old
+      // default-device-sound channel with the selected bundled sound.
+      channelId = playSound && soundName != null
+          ? 'prayer_approach_${soundName}_v4'
+          : 'prayer_approach_silent_v4';
 
       channelName = 'تنبيهات اقتراب الصلاة';
-      channelDescription = 'تنبيه قبل موعد الصلاة';
+      channelDescription = 'صوت مخصص لكل صلاة قبل الأذان';
+
+      if (playSound && soundName != null) {
+        androidSound =
+            RawResourceAndroidNotificationSound(soundName);
+        iosSound = _approachIosSoundName(approachPrayerName);
+      }
     } else {
       channelId = 'general_prayer_notifications_v3';
       channelName = _channelName;
@@ -787,6 +842,9 @@ class NotificationService {
         approachTime,
         _notificationDetails(
           approach: true,
+          approachPrayerName: isFriday && originalName == 'الظهر'
+              ? 'الجمعة'
+              : originalName,
           playSound: playSound,
         ),
         androidScheduleMode:
