@@ -193,7 +193,8 @@ workflows:
         script: |
           set -e
           test -s assets/app_icon.png
-          dart run flutter_launcher_icons
+          test -s flutter_launcher_icons_android.yaml
+          dart run flutter_launcher_icons -f flutter_launcher_icons_android.yaml
           test -s android/app/src/main/res/mipmap-hdpi/ic_launcher.png
 
       - name: Prepare Android notification sounds
