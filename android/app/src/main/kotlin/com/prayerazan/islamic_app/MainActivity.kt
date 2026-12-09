@@ -343,14 +343,23 @@ class MainActivity : FlutterActivity() {
         fileName: String
     ): File {
 
-        val normalizedPath = assetPath
+        var normalizedPath = assetPath
             .trim()
             .replace('\\', '/')
             .removePrefix("/")
 
+        // Accept paths copied from Flutter/Android logs or preferences.
+        normalizedPath = normalizedPath
+            .removePrefix("flutter_assets/")
+            .removePrefix("flutter/")
+
+        if (normalizedPath.startsWith("audio/")) {
+            normalizedPath = "assets/$normalizedPath"
+        }
+
         if (
             normalizedPath.isBlank() ||
-            !normalizedPath.startsWith("assets/")
+            !normalizedPath.startsWith("assets/audio/")
         ) {
             throw IllegalArgumentException(
                 "مسار أصل Flutter غير صالح: $assetPath"
@@ -377,6 +386,33 @@ class MainActivity : FlutterActivity() {
             "flutter_assets/$normalizedPath",
             normalizedPath
         )
+
+        // Flutter asset keys may differ across embedding/build variants.
+        // Ask AssetManager for the actual packaged filename instead of
+        // assuming the key when filenames contain spaces or punctuation.
+        val audioFileName = normalizedPath.substringAfterLast('/')
+        val assetDirectories = listOf(
+            "flutter_assets/assets/audio",
+            "assets/audio",
+            "flutter/assets/audio"
+        )
+
+        for (assetDirectory in assetDirectories) {
+            try {
+                val packagedNames = assets.list(assetDirectory).orEmpty()
+                val matchedName = packagedNames.firstOrNull {
+                    it.equals(audioFileName, ignoreCase = true)
+                }
+                if (matchedName != null) {
+                    candidateKeys.add("$assetDirectory/$matchedName")
+                }
+            } catch (e: Exception) {
+                Log.d(
+                    TAG,
+                    "Could not list packaged assets at $assetDirectory: ${e.message}"
+                )
+            }
+        }
 
         var lastError: Exception? = null
 
