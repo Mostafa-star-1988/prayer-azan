@@ -585,7 +585,7 @@ class NotificationService {
       if (playSound && soundName != null) {
         androidSound =
             RawResourceAndroidNotificationSound(soundName);
-        iosSound = _approachIosSoundName(approachPrayerName);
+        iosSound = _approachIosSoundName(approachPrayerName!);
       }
     } else {
       channelId = 'general_prayer_notifications_v3';
