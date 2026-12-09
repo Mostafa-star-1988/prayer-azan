@@ -344,7 +344,7 @@ class MainActivity : FlutterActivity() {
     ): File {
         // Keep the complete filename intact: spaces and punctuation are valid
         // in Flutter asset names and must never be split into separate tokens.
-        var normalizedPath = assetPath.trim().replace('\\\\', '/')
+        var normalizedPath = assetPath.trim().replace('\\', '/')
         while (normalizedPath.startsWith("/")) {
             normalizedPath = normalizedPath.removePrefix("/")
         }
