@@ -33,7 +33,7 @@ class AdhanPlaybackService : Service() {
         private const val CHANNEL_ID = "prayer_azan_full_adhan"
         private const val NOTIFICATION_ID = 7310
 
-        private const val DUA_DELAY_MS = 30_000L
+        private const val DUA_DELAY_MS = 0L
 
         const val ACTION_STOP =
             "com.prayerazan.islamic_app.ACTION_STOP_ADHAN"
