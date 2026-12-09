@@ -24,6 +24,14 @@ workflows:
           set -e
           flutter pub get
 
+      - name: Generate Android and iOS launcher icons
+        script: |
+          set -e
+          test -s assets/app_icon.png
+          dart run flutter_launcher_icons
+          test -s android/app/src/main/res/mipmap-hdpi/ic_launcher.png
+          test -s ios/Runner/Assets.xcassets/AppIcon.appiconset/Contents.json
+
       - name: Prepare iOS project
         script: |
           set -e
