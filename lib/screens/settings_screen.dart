@@ -1477,8 +1477,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         value: 'custom',
                         child: Text(
                           _tr(
-                            'صوت إشعار الجهاز',
-                            'Device notification sound',
+                            'الصوت المخصص لكل صلاة',
+                            'Custom sound for each prayer',
                           ),
                         ),
                       ),
