@@ -2251,6 +2251,7 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
   int _downloadedPages = 0;
   String? _error;
   String? _svg;
+  String? _baseSvg;
   String _reciter = 'مشاري العفاسي';
   String? _translation;
   List<_AyahInfo> _pageAyahs = [];
@@ -2286,9 +2287,8 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
   void initState() {
     super.initState();
     _page = widget.initialPage.clamp(1, 604).toInt();
-    _loadSavedState();
     _listenToAudio();
-    _loadPage();
+    _initializeReader();
   }
 
   @override
@@ -2298,11 +2298,11 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
     super.dispose();
   }
 
-  Future<void> _loadSavedState() async {
+  Future<void> _initializeReader() async {
     final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
     final savedReciter = prefs.getString(_reciterKey);
     final savedPage = prefs.getInt(_lastPageKey);
-    if (!mounted) return;
     setState(() {
       if (savedReciter != null && reciters.containsKey(savedReciter)) {
         _reciter = savedReciter;
@@ -2313,9 +2313,9 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
         _activeAyah = prefs.getInt('${_lastPageKey}_ayah') ?? 1;
       }
     });
-    if (savedPage != null && widget.initialPage == 1) {
-      await _loadPage();
-    }
+    // Load the final intended page only once. This avoids downloading page 1
+    // and then immediately downloading the saved page as a second request.
+    await _loadPage();
   }
 
   void _listenToAudio() {
@@ -2335,12 +2335,16 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
       if (target.isEmpty) return;
       target.sort((a, b) => b['page']!.compareTo(a['page']!));
       final page = target.first['page']!;
+      final pageChanged = page != _page;
       setState(() {
         _activeSurah = surah;
         _activeAyah = ayah;
         _page = page;
+        if (!pageChanged && _baseSvg != null) {
+          _svg = _highlightAyah(_baseSvg!, surah, ayah);
+        }
       });
-      unawaited(_loadPage());
+      if (pageChanged) unawaited(_loadPage());
     });
   }
 
@@ -2369,6 +2373,7 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
         setState(() {
           _activeSurah = targetSurah;
           _activeAyah = targetAyah;
+          _baseSvg = cachedSvg;
           _svg = _highlightAyah(cachedSvg, targetSurah, targetAyah);
           _loading = false;
         });
@@ -2388,12 +2393,16 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
       setState(() {
         _activeSurah = targetSurah;
         _activeAyah = targetAyah;
+        _baseSvg = svg;
         _svg = _highlightAyah(svg, targetSurah, targetAyah);
         _loading = false;
       });
 
       unawaited(_saveImageReadingPosition(requestedPage, targetSurah, targetAyah));
       unawaited(_loadPageAyahMetadata(requestedPage));
+      // Warm the pages on either side while the user reads this page.
+      unawaited(service.prefetchPage(requestedPage - 1));
+      unawaited(service.prefetchPage(requestedPage + 1));
     } catch (error) {
       if (!mounted || requestedPage != _page) return;
       if (_svg == null) {
