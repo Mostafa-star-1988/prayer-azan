@@ -1375,6 +1375,48 @@ class _QuranReaderScreenState
   }
 
   Future<void> _playSelectedAyah() async {
+    final edition = reciters[_selectedReciter];
+    if (edition != null) {
+      final localPath = await QuranDownloadService.instance.getDownloadedAyahPath(
+        edition: edition,
+        surahNumber: widget.surahNumber,
+        ayahNumber: _selectedAyah,
+      );
+      if (localPath != null) {
+        try {
+          await QuranAudioHandler.instance.loadPlaylist(
+            items: [
+              MediaItem(
+                id: Uri.file(localPath).toString(),
+                title: '${widget.surahName} - الآية $_selectedAyah',
+                artist: _selectedReciter,
+                album: 'القرآن الكريم',
+                extras: {
+                  'audio_type': 'quran',
+                  'surahNumber': widget.surahNumber,
+                  'ayahNumber': _selectedAyah,
+                  'offline': true,
+                },
+              ),
+            ],
+            initialIndex: 0,
+            autoPlay: true,
+          );
+          if (!mounted) return;
+          setState(() {
+            _playing = true;
+            _playingAyah = _selectedAyah;
+          });
+          return;
+        } catch (error) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('تعذر تشغيل الآية المحمّلة: $error')),
+          );
+          return;
+        }
+      }
+    }
     await _playSurah(startAyah: _selectedAyah);
   }
 
