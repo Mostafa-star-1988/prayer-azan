@@ -298,7 +298,7 @@ class _QuranDownloadsScreenState extends State<QuranDownloadsScreen> {
                     ),
                     const SizedBox(height: 8),
                     OutlinedButton.icon(
-                      onPressed: _cancelDownload ? null : _cancelDownload,
+                      onPressed: _cancelDownload,
                       icon: const Icon(Icons.stop_circle_outlined),
                       label: const Text('إيقاف التنزيل'),
                     ),
