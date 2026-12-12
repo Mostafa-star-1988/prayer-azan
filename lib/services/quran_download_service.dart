@@ -79,6 +79,9 @@ class QuranDownloadService {
   String _key(String edition, int surah, int ayah) =>
       '$edition|$surah|$ayah';
 
+  String _completeKey(String edition, int surah) =>
+      '$edition|$surah|complete';
+
   Future<void> _saveManifest() async {
     final file = await _manifestFile();
     final temp = File('${file.path}.tmp');
@@ -109,7 +112,7 @@ class QuranDownloadService {
     final found = <int>{};
     for (final key in _manifest.keys) {
       final parts = key.split('|');
-      if (parts.length == 3 && parts[0] == edition) {
+      if (parts.length == 3 && parts[0] == edition && parts[2] == 'complete') {
         final number = int.tryParse(parts[1]);
         if (number != null) found.add(number);
       }
@@ -188,10 +191,14 @@ class QuranDownloadService {
     }
 
     final uri = Uri.parse('$_apiBase/surah/$surahNumber/$edition');
-    final response = await HttpClient()
-        .getUrl(uri)
-        .then((request) => request.close())
-        .timeout(const Duration(seconds: 30));
+    final apiClient = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+    final HttpClientResponse response;
+    try {
+      final request = await apiClient.getUrl(uri).timeout(const Duration(seconds: 20));
+      response = await request.close().timeout(const Duration(seconds: 30));
+    } finally {
+      apiClient.close(force: true);
+    }
     if (response.statusCode != HttpStatus.ok) {
       await response.drain<void>();
       throw HttpException('تعذر جلب قائمة آيات السورة (${response.statusCode})');
@@ -281,6 +288,8 @@ class QuranDownloadService {
         message: 'تم تنزيل الآية $ayah',
       ));
     }
+    _manifest[_completeKey(edition, surahNumber)] = 'true';
+    await _saveManifest();
     return completed;
   }
 
@@ -329,7 +338,7 @@ class QuranDownloadService {
   }) async {
     await _ensureManifest();
     final prefix = '$edition|$surahNumber|';
-    final keys = _manifest.keys.where((key) => key.startsWith(prefix)).toList();
+    final keys = _manifest.keys.where((key) => key.startsWith(prefix) || key == _completeKey(edition, surahNumber)).toList();
     for (final key in keys) {
       final file = File(_manifest[key]!);
       if (await file.exists()) await file.delete();
