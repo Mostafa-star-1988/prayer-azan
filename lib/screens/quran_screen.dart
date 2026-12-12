@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -11,6 +12,7 @@ import '../services/app_language_service.dart';
 import '../services/quran_audio_handler.dart';
 import '../services/quran_download_service.dart';
 import '../services/quran_reciters.dart';
+import '../services/quran_mushaf_page_service.dart';
 import 'quran_downloads_screen.dart';
 
 // ============================================================
@@ -401,6 +403,27 @@ class _QuranScreenState extends State<QuranScreen> {
     }
   }
 
+  Future<void> _openImageMushaf({int initialPage = 1}) async {
+    try {
+      final markers = await _LocalQuranData.loadPages();
+      if (!mounted) return;
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => QuranImageMushafScreen(
+            surahs: _surahs,
+            pageMarkers: markers,
+            initialPage: initialPage,
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر فتح المصحف المصوّر: $error')),
+      );
+    }
+  }
+
   void _openSurah(
     _SurahInfo surah, {
     int initialAyah = 1,
@@ -603,6 +626,14 @@ class _QuranScreenState extends State<QuranScreen> {
           const SizedBox(height: 14),
           Row(
             children: [
+              Expanded(
+                child: _savedButton(
+                  title: 'المصحف المصوّر',
+                  icon: Icons.auto_stories,
+                  onTap: () => _openImageMushaf(),
+                ),
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 child: _savedButton(
                   title: 'متابعة القراءة',
@@ -1949,6 +1980,21 @@ class _QuranReaderScreenState
             ),
             const SizedBox(width: 6),
             OutlinedButton.icon(
+              onPressed: () async {
+                await _openImageMushaf(
+                  initialPage: _currentMushafPage ??
+                      (_ayahs.isNotEmpty ? _ayahs.first.page : 1),
+                );
+              },
+              icon: const Icon(Icons.auto_stories, size: 17),
+              label: const Text('مصحف مصوّر'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: _quranPurple,
+                side: const BorderSide(color: _quranGold),
+              ),
+            ),
+            const SizedBox(width: 6),
+            OutlinedButton.icon(
               onPressed: _openDownloads,
               icon: const Icon(Icons.download_for_offline, size: 17),
               label: const Text('التنزيلات'),
@@ -2157,6 +2203,494 @@ class _QuranReaderScreenState
                     _buildNavigation(),
                   ],
                 ),
+    );
+  }
+}
+
+
+/// Reader for the authentic Madani Mushaf page artwork.
+/// Pages are cached in app-private storage and rendered as vector SVG.
+class QuranImageMushafScreen extends StatefulWidget {
+  final List<_SurahInfo> surahs;
+  final List<Map<String, int>> pageMarkers;
+  final int initialPage;
+
+  const QuranImageMushafScreen({
+    super.key,
+    required this.surahs,
+    required this.pageMarkers,
+    this.initialPage = 1,
+  });
+
+  @override
+  State<QuranImageMushafScreen> createState() => _QuranImageMushafScreenState();
+}
+
+class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
+  static const _bookmarkKey = 'quran_image_bookmark_page';
+  static const _lastPageKey = 'quran_image_last_page';
+  static const _purple = Color(0xFF3A2543);
+  static const _gold = Color(0xFFE5C891);
+  static const _paper = Color(0xFFF8F5EF);
+
+  int _page = 1;
+  int _activeSurah = 1;
+  int _activeAyah = 1;
+  bool _loading = true;
+  bool _downloadingAll = false;
+  int _downloadedPages = 0;
+  String? _error;
+  String? _svg;
+  String _reciter = 'مشاري العفاسي';
+  String? _translation;
+  bool _showTranslation = false;
+  double _zoom = 1;
+  StreamSubscription<MediaItem?>? _mediaSubscription;
+  StreamSubscription<PlaybackState>? _playbackSubscription;
+  bool _playing = false;
+  bool _loadingAudio = false;
+
+  Map<String, int>? get _marker {
+    for (final item in widget.pageMarkers) {
+      if (item['page'] == _page) return item;
+    }
+    return null;
+  }
+
+  _SurahInfo get _surah => widget.surahs[_activeSurah - 1];
+
+  @override
+  void initState() {
+    super.initState();
+    _page = widget.initialPage.clamp(1, 604);
+    _loadSavedState();
+    _listenToAudio();
+    _loadPage();
+  }
+
+  @override
+  void dispose() {
+    _mediaSubscription?.cancel();
+    _playbackSubscription?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _loadSavedState() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedReciter = prefs.getString(_reciterKey);
+    if (!mounted) return;
+    if (savedReciter != null && reciters.containsKey(savedReciter)) {
+      setState(() => _reciter = savedReciter);
+    }
+  }
+
+  void _listenToAudio() {
+    final handler = QuranAudioHandler.instance;
+    _playbackSubscription = handler.playbackState.listen((state) {
+      if (mounted) setState(() => _playing = state.playing);
+    });
+    _mediaSubscription = handler.mediaItem.listen((item) {
+      if (!mounted || item?.extras == null) return;
+      final extras = item!.extras!;
+      if (extras['audio_type'] != 'quran') return;
+      final surah = extras['surahNumber'];
+      final ayah = extras['ayahNumber'];
+      if (surah is! int || ayah is! int) return;
+      final target = widget.pageMarkers.where((m) =>
+          m['surah'] == surah && m['ayah']! <= ayah).toList();
+      if (target.isEmpty) return;
+      target.sort((a, b) => b['page']!.compareTo(a['page']!));
+      final page = target.first['page']!;
+      setState(() {
+        _activeSurah = surah;
+        _activeAyah = ayah;
+        _page = page;
+      });
+      _loadPage();
+    });
+  }
+
+  Future<void> _loadPage() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+      _translation = null;
+    });
+    try {
+      final svg = await QuranMushafPageService.instance.getPageSvg(_page);
+      if (!mounted) return;
+      final marker = _marker;
+      setState(() {
+        _svg = _highlightAyah(svg, marker == null ? _activeSurah : marker['surah']!,
+            marker == null ? _activeAyah : marker['ayah']!);
+        if (marker != null) {
+          _activeSurah = marker['surah']!;
+          _activeAyah = marker['ayah']!;
+        }
+        _loading = false;
+      });
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_lastPageKey, _page);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error.toString();
+        _loading = false;
+      });
+    }
+  }
+
+  String _highlightAyah(String svg, int surah, int ayah) {
+    final id = 'q-a$surah-$ayah';
+    final pattern = RegExp('<g\\b([^>]*\\bid="$id"[^>]*)>');
+    if (pattern.hasMatch(svg)) {
+      return svg.replaceFirstMapped(pattern, (match) {
+        final attrs = match.group(1)!;
+        final classes = RegExp('\\bclass="([^"]*)"').firstMatch(attrs);
+        if (classes != null) {
+          final updated = classes.group(1)!.split(RegExp(r'\\s+'));
+          if (!updated.contains('is-active')) updated.add('is-active');
+          return '<g${attrs.replaceFirst(classes.group(0)!, 'class="${updated.join(' ')}"')}>';
+        }
+        return '<g${attrs} class="is-active">';
+      });
+    }
+    return svg;
+  }
+
+  Future<void> _changePage(int delta) async {
+    final next = (_page + delta).clamp(1, 604);
+    if (next == _page) return;
+    setState(() {
+      _page = next;
+      _showTranslation = false;
+    });
+    await _loadPage();
+  }
+
+  Future<void> _goToPage() async {
+    final controller = TextEditingController(text: '$_page');
+    final value = await showDialog<int>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('الانتقال إلى صفحة'),
+        content: TextField(
+          controller: controller,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(hintText: 'من 1 إلى 604'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+          FilledButton(
+            onPressed: () {
+              final page = int.tryParse(controller.text);
+              if (page != null && page >= 1 && page <= 604) {
+                Navigator.pop(context, page);
+              }
+            },
+            child: const Text('انتقال'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (value == null || !mounted) return;
+    setState(() => _page = value);
+    await _loadPage();
+  }
+
+  Future<void> _chooseSurah() async {
+    final number = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const ListTile(title: Text('اختر السورة', textAlign: TextAlign.center)),
+            ...widget.surahs.map((surah) => ListTile(
+              title: Text(surah.arabicName, textAlign: TextAlign.right),
+              subtitle: Text('${surah.ayahCount} آية'),
+              onTap: () => Navigator.pop(context, surah.number),
+            )),
+          ],
+        ),
+      ),
+    );
+    if (number == null || !mounted) return;
+    final marker = widget.pageMarkers.firstWhere(
+      (m) => m['surah'] == number && m['ayah'] == 1,
+      orElse: () => widget.pageMarkers.firstWhere((m) => m['surah'] == number),
+    );
+    setState(() {
+      _page = marker['page']!;
+      _activeSurah = number;
+      _activeAyah = 1;
+    });
+    await _loadPage();
+  }
+
+  Future<void> _saveBookmark() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_bookmarkKey, _page);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('تم حفظ علامة المصحف المصوّر')),
+    );
+  }
+
+  Future<void> _openBookmark() async {
+    final prefs = await SharedPreferences.getInstance();
+    final page = prefs.getInt(_bookmarkKey);
+    if (page == null || !mounted) return;
+    setState(() => _page = page);
+    await _loadPage();
+  }
+
+  Future<void> _chooseReciter() async {
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const ListTile(title: Text('اختر القارئ', textAlign: TextAlign.center)),
+            ...reciters.keys.map((name) => ListTile(
+              title: Text(name, textAlign: TextAlign.right),
+              trailing: name == _reciter ? const Icon(Icons.check, color: _gold) : null,
+              onTap: () => Navigator.pop(context, name),
+            )),
+          ],
+        ),
+      ),
+    );
+    if (chosen == null || !mounted) return;
+    await _stopAudio();
+    setState(() => _reciter = chosen);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_reciterKey, chosen);
+  }
+
+  Future<void> _playAyah() async {
+    if (_loadingAudio) return;
+    setState(() => _loadingAudio = true);
+    try {
+      final edition = reciters[_reciter]!;
+      final surah = _surah;
+      final items = <MediaItem>[];
+      final local = QuranDownloadService.instance;
+      final allLocal = <String>[];
+      for (var ayah = _activeAyah; ayah <= surah.ayahCount; ayah++) {
+        final path = await local.getDownloadedAyahPath(
+          edition: edition,
+          surahNumber: _activeSurah,
+          ayahNumber: ayah,
+        );
+        if (path == null) {
+          allLocal.clear();
+          break;
+        }
+        allLocal.add(path);
+      }
+      if (allLocal.isNotEmpty) {
+        for (var i = 0; i < allLocal.length; i++) {
+          final ayah = _activeAyah + i;
+          items.add(MediaItem(
+            id: Uri.file(allLocal[i]).toString(),
+            title: '${surah.arabicName} - الآية $ayah',
+            artist: _reciter,
+            album: 'القرآن الكريم',
+            extras: {'audio_type': 'quran', 'surahNumber': _activeSurah, 'ayahNumber': ayah, 'offline': true},
+          ));
+        }
+      } else {
+        final uri = Uri.parse('https://api.alquran.cloud/v1/surah/$_activeSurah/$edition');
+        final response = await http.get(uri).timeout(const Duration(seconds: 25));
+        if (response.statusCode != 200) throw Exception('تعذر جلب التلاوة');
+        final decoded = jsonDecode(response.body);
+        if (decoded['code'] != 200) throw Exception('استجابة صوت غير صالحة');
+        for (final raw in decoded['data']['ayahs'] as List) {
+          final ayah = raw['numberInSurah'];
+          if (ayah is! int || ayah < _activeAyah) continue;
+          final url = raw['audio']?.toString();
+          if (url == null || url.isEmpty) continue;
+          final localPath = await local.getDownloadedAyahPath(
+            edition: edition, surahNumber: _activeSurah, ayahNumber: ayah);
+          items.add(MediaItem(
+            id: localPath == null ? url : Uri.file(localPath).toString(),
+            title: '${surah.arabicName} - الآية $ayah',
+            artist: _reciter,
+            album: 'القرآن الكريم',
+            extras: {'audio_type': 'quran', 'surahNumber': _activeSurah, 'ayahNumber': ayah, 'offline': localPath != null},
+          ));
+        }
+      }
+      if (items.isEmpty) throw Exception('لا توجد آيات للتشغيل');
+      await QuranAudioHandler.instance.loadPlaylist(
+        items: items, initialIndex: 0, autoPlay: true);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر تشغيل القارئ: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _loadingAudio = false);
+    }
+  }
+
+  Future<void> _stopAudio() async {
+    await QuranAudioHandler.instance.stopAllAudio();
+  }
+
+  Future<void> _toggleTranslation() async {
+    if (_showTranslation) {
+      setState(() => _showTranslation = false);
+      return;
+    }
+    setState(() => _showTranslation = true);
+    try {
+      final uri = Uri.parse(
+        'https://api.alquran.cloud/v1/ayah/$_activeSurah:$_activeAyah/en.sahih',
+      );
+      final response = await http.get(uri).timeout(const Duration(seconds: 20));
+      if (response.statusCode != 200) throw Exception();
+      final data = jsonDecode(response.body)['data'];
+      if (!mounted) return;
+      setState(() => _translation = data['text']?.toString());
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _translation = 'تعذر تحميل الترجمة. تحقق من اتصال الإنترنت.');
+    }
+  }
+
+  Future<void> _downloadAllPages() async {
+    setState(() {
+      _downloadingAll = true;
+      _downloadedPages = 0;
+    });
+    try {
+      await QuranMushafPageService.instance.downloadAllPages(
+        onProgress: (completed, total) {
+          if (mounted) setState(() => _downloadedPages = completed);
+        },
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('اكتمل تنزيل صفحات المصحف المصوّر')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر تنزيل الصفحات: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _downloadingAll = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final activeMarker = _marker;
+    final pageStartSurah = activeMarker?['surah'] ?? _activeSurah;
+    final pageStartAyah = activeMarker?['ayah'] ?? _activeAyah;
+    return Scaffold(
+      backgroundColor: _paper,
+      appBar: AppBar(
+        backgroundColor: _purple,
+        foregroundColor: Colors.white,
+        title: Text('${_surah.arabicName} - صفحة $_page'),
+        centerTitle: true,
+        actions: [
+          IconButton(tooltip: 'العلامة المرجعية', onPressed: _saveBookmark, icon: const Icon(Icons.bookmark_add_outlined)),
+          IconButton(tooltip: 'العودة للعلامة', onPressed: _openBookmark, icon: const Icon(Icons.bookmark)),
+          PopupMenuButton<String>(
+            onSelected: (value) {
+              if (value == 'page') _goToPage();
+              if (value == 'surah') _chooseSurah();
+              if (value == 'download') _downloadAllPages();
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'page', child: Text('الانتقال إلى صفحة')),
+              PopupMenuItem(value: 'surah', child: Text('اختيار السورة')),
+              PopupMenuItem(value: 'download', child: Text('تنزيل صفحات المصحف')),
+            ],
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            color: Colors.white,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  IconButton(onPressed: _page > 1 ? () => _changePage(-1) : null, icon: const Icon(Icons.chevron_left, color: _purple)),
+                  Text('$_page / 604', style: const TextStyle(color: _purple, fontWeight: FontWeight.bold)),
+                  IconButton(onPressed: _page < 604 ? () => _changePage(1) : null, icon: const Icon(Icons.chevron_right, color: _purple)),
+                  IconButton(onPressed: () => setState(() => _zoom = (_zoom - 0.1).clamp(0.6, 2.5)), icon: const Icon(Icons.zoom_out, color: _purple)),
+                  IconButton(onPressed: () => setState(() => _zoom = (_zoom + 0.1).clamp(0.6, 2.5)), icon: const Icon(Icons.zoom_in, color: _purple)),
+                  OutlinedButton.icon(onPressed: _chooseReciter, icon: const Icon(Icons.record_voice_over, size: 16), label: Text(_reciter, style: const TextStyle(fontSize: 11))),
+                  IconButton(onPressed: _playAyah, icon: Icon(_loadingAudio ? Icons.hourglass_top : Icons.play_circle_fill, color: _purple, size: 29)),
+                  IconButton(onPressed: _stopAudio, icon: const Icon(Icons.stop_circle, color: Colors.redAccent, size: 27)),
+                  IconButton(onPressed: _toggleTranslation, icon: Icon(Icons.translate, color: _showTranslation ? _gold : _purple)),
+                ],
+              ),
+            ),
+          ),
+          if (_downloadingAll)
+            LinearProgressIndicator(value: _downloadedPages / 604, color: _gold, backgroundColor: _paper),
+          if (_downloadingAll)
+            Text('تنزيل الصفحات: $_downloadedPages / 604', style: const TextStyle(color: _purple)),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator(color: _purple))
+                : _error != null
+                    ? Center(child: Padding(padding: const EdgeInsets.all(20), child: Text('تعذر عرض صفحة المصحف:\n$_error', textAlign: TextAlign.center)))
+                    : InteractiveViewer(
+                        minScale: 0.6,
+                        maxScale: 3.5,
+                        child: Center(
+                          child: Transform.scale(
+                            scale: _zoom,
+                            child: SvgPicture.string(
+                              _svg!,
+                              fit: BoxFit.contain,
+                              placeholderBuilder: (_) => const Center(child: CircularProgressIndicator()),
+                            ),
+                          ),
+                        ),
+                      ),
+          ),
+          if (_showTranslation)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              color: Colors.white,
+              child: Text(
+                _translation ?? 'ترجمة الآية $_activeAyah من سورة ${_surah.arabicName}',
+                textAlign: TextAlign.center,
+                textDirection: TextDirection.rtl,
+                style: const TextStyle(color: _purple, height: 1.6),
+              ),
+            ),
+          Container(
+            color: _purple,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            child: Row(
+              children: [
+                Expanded(child: Text('${_surah.arabicName} • الآية $pageStartAyah • صفحة $_page', style: const TextStyle(color: Colors.white), textAlign: TextAlign.center)),
+                IconButton(onPressed: () => _changePage(-1), icon: const Icon(Icons.arrow_back, color: _gold)),
+                IconButton(onPressed: () => _changePage(1), icon: const Icon(Icons.arrow_forward, color: _gold)),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
