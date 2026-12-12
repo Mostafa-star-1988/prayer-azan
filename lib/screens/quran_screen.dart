@@ -2503,6 +2503,14 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
     });
   }
 
+  void _handlePageSwipe(DragEndDetails details) {
+    if (_zoom > 1.05 || _loading) return;
+    final velocity = details.primaryVelocity ?? 0;
+    if (velocity.abs() < 260) return;
+    // RTL reading: swipe left to advance, right to go back.
+    unawaited(_changePage(velocity < 0 ? 1 : -1));
+  }
+
   Future<void> _changePage(int delta) async {
     final next = (_page + delta).clamp(1, 604).toInt();
     if (next == _page) return;
@@ -2841,16 +2849,44 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
                 ? const Center(child: CircularProgressIndicator(color: _purple))
                 : _error != null
                     ? Center(child: Padding(padding: const EdgeInsets.all(20), child: Text('تعذر عرض صفحة المصحف:\n$_error', textAlign: TextAlign.center)))
-                    : InteractiveViewer(
-                        minScale: 0.6,
-                        maxScale: 3.5,
-                        child: Center(
-                          child: Transform.scale(
-                            scale: _zoom,
-                            child: SvgPicture.string(
-                              _svg!,
-                              fit: BoxFit.contain,
-                              placeholderBuilder: (_) => const Center(child: CircularProgressIndicator()),
+                    : GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onHorizontalDragEnd: _handlePageSwipe,
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 240),
+                          switchInCurve: Curves.easeOutCubic,
+                          switchOutCurve: Curves.easeInCubic,
+                          child: InteractiveViewer(
+                            key: ValueKey<int>(_page),
+                            minScale: 0.6,
+                            maxScale: 3.5,
+                            panEnabled: _zoom > 1,
+                            child: Center(
+                              child: Container(
+                                margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                                padding: const EdgeInsets.all(5),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFFFEFA),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: _gold.withValues(alpha: 0.55), width: 1.2),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: _purple.withValues(alpha: 0.10),
+                                      blurRadius: 14,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
+                                ),
+                                child: Transform.scale(
+                                  scale: _zoom,
+                                  child: SvgPicture.string(
+                                    _svg!,
+                                    key: ValueKey<String>('mushaf-page-$_page'),
+                                    fit: BoxFit.contain,
+                                    placeholderBuilder: (_) => const Center(child: CircularProgressIndicator()),
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),
