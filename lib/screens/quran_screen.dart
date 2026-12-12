@@ -2476,21 +2476,31 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
   }
 
   String _highlightAyah(String svg, int surah, int ayah) {
-    final id = 'q-a$surah-$ayah';
-    final pattern = RegExp('<g\\b([^>]*\\bid="$id"[^>]*)>');
-    if (pattern.hasMatch(svg)) {
-      return svg.replaceFirstMapped(pattern, (match) {
-        final attrs = match.group(1)!;
-        final classes = RegExp('\\bclass="([^"]*)"').firstMatch(attrs);
-        if (classes != null) {
-          final updated = classes.group(1)!.split(RegExp(r'\s+'));
-          if (!updated.contains('is-active')) updated.add('is-active');
-          return '<g${attrs.replaceFirst(classes.group(0)!, 'class="${updated.join(' ')}"')}>';
-        }
-        return '<g${attrs} class="is-active">';
-      });
-    }
-    return svg;
+    // Each ayah is a transparent path with numeric surah/ayah attributes.
+    // Tint the selected polygon without changing the printed Quran artwork.
+    final pattern = RegExp(
+      r'(<path\\b(?=[^>]*\\bclass="[^"]*\\bayahPolygon\\b[^"]*")(?=[^>]*\\bayah="$ayah")(?=[^>]*\\bsurah="$surah")[^>]*?)(\\s*/>)',
+    );
+    return svg.replaceFirstMapped(pattern, (match) {
+      var attributes = match.group(1)!;
+      if (RegExp(r'\\bfill="').hasMatch(attributes)) {
+        attributes = attributes.replaceFirst(
+          RegExp(r'\\bfill="[^"]*"'),
+          'fill="#E5C891"',
+        );
+      } else {
+        attributes += ' fill="#E5C891"';
+      }
+      if (RegExp(r'\\bfill-opacity="').hasMatch(attributes)) {
+        attributes = attributes.replaceFirst(
+          RegExp(r'\\bfill-opacity="[^"]*"'),
+          'fill-opacity="0.42"',
+        );
+      } else {
+        attributes += ' fill-opacity="0.42"';
+      }
+      return '$attributes${match.group(2)}';
+    });
   }
 
   Future<void> _changePage(int delta) async {
