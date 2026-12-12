@@ -9,25 +9,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/app_language_service.dart';
 import '../services/quran_audio_handler.dart';
+import '../services/quran_download_service.dart';
+import '../services/quran_reciters.dart';
+import 'quran_downloads_screen.dart';
 
 // ============================================================
 // القراء
 // ============================================================
 
-const Map<String, String> reciters = {
-  'مشاري العفاسي': 'ar.alafasy',
-  'محمود خليل الحصري': 'ar.husary',
-  'عبد الباسط عبد الصمد': 'ar.abdulbasit',
-  'محمد صديق المنشاوي': 'ar.minshawi',
-  'عبد الرحمن السديس': 'ar.sudais',
-  'سعود الشريم': 'ar.shuraim',
-  'ماهر المعيقلي': 'ar.mahermuaiqly',
-  'أحمد العجمي': 'ar.ahmedajamy',
-  'محمد أيوب': 'ar.muhammadayyoub',
-  'أبو بكر الشاطري': 'ar.shaatree',
-  'هاني الرفاعي': 'ar.hanirifai',
-  'فارس عباد': 'ar.faressabb',
-};
+const Map<String, String> reciters = quranReciters;
 
 // ============================================================
 // الألوان
@@ -1298,9 +1288,18 @@ class _QuranReaderScreenState
           continue;
         }
 
+        final localPath = await QuranDownloadService.instance
+            .getDownloadedAyahPath(
+              edition: edition,
+              surahNumber: widget.surahNumber,
+              ayahNumber: ayahNumber,
+            );
+
         items.add(
           MediaItem(
-            id: audioUri.toString(),
+            id: localPath != null
+                ? Uri.file(localPath).toString()
+                : audioUri.toString(),
             title: '${widget.surahName} - الآية $ayahNumber',
             artist: _selectedReciter,
             album: 'القرآن الكريم',
@@ -1308,6 +1307,7 @@ class _QuranReaderScreenState
               'audio_type': 'quran',
               'surahNumber': widget.surahNumber,
               'ayahNumber': ayahNumber,
+              'offline': localPath != null,
             },
           ),
         );
@@ -1410,6 +1410,17 @@ class _QuranReaderScreenState
   // ----------------------------------------------------------
   // اختيار القارئ
   // ----------------------------------------------------------
+
+  Future<void> _openDownloads() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => QuranDownloadsScreen(
+          surahs: widget.surahs,
+          initialReciter: _selectedReciter,
+        ),
+      ),
+    );
+  }
 
   Future<void> _chooseReciter() async {
     final selected = await showModalBottomSheet<String>(
@@ -1832,6 +1843,16 @@ class _QuranReaderScreenState
                 side: const BorderSide(
                   color: _quranGold,
                 ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            OutlinedButton.icon(
+              onPressed: _openDownloads,
+              icon: const Icon(Icons.download_for_offline, size: 17),
+              label: const Text('التنزيلات'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: _quranPurple,
+                side: const BorderSide(color: _quranGold),
               ),
             ),
           ],
