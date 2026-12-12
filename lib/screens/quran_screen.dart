@@ -2476,30 +2476,58 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
   }
 
   String _highlightAyah(String svg, int surah, int ayah) {
-    // Each ayah is a transparent path with numeric surah/ayah attributes.
-    // Tint the selected polygon without changing the printed Quran artwork.
-    final pattern = RegExp(
-      r'(<path\b(?=[^>]*\bclass="[^"]*\bayahPolygon\b[^"]*")(?=[^>]*\bayah="$ayah")(?=[^>]*\bsurah="$surah")[^>]*?)(\s*/>)',
-    );
-    return svg.replaceFirstMapped(pattern, (match) {
-      var attributes = match.group(1)!;
-      if (RegExp(r'\bfill="').hasMatch(attributes)) {
-        attributes = attributes.replaceFirst(
-          RegExp(r'\bfill="[^"]*"'),
-          'fill="#E5C891"',
+    // Match the transparent ayah overlay independently of SVG attribute order
+    // and whether the path is self-closing or has an explicit closing tag.
+    final pathPattern = RegExp(r'<path\\b[^>]*>', caseSensitive: false);
+
+    String? readAttribute(String tag, String name) {
+      final match = RegExp(
+        '\\\\b$name\\\\s*=\\\\s*"([^"]*)"',
+        caseSensitive: false,
+      ).firstMatch(tag);
+      return match?.group(1);
+    }
+
+    return svg.replaceAllMapped(pathPattern, (match) {
+      final tag = match.group(0)!;
+      final classes = readAttribute(tag, 'class') ?? '';
+      final pathSurah = readAttribute(tag, 'surah') ??
+          readAttribute(tag, 'data-surah') ??
+          readAttribute(tag, 'sura');
+      final pathAyah = readAttribute(tag, 'ayah') ??
+          readAttribute(tag, 'data-ayah') ??
+          readAttribute(tag, 'aya');
+
+      if (!classes.toLowerCase().contains('ayahpolygon') ||
+          int.tryParse(pathSurah ?? '') != surah ||
+          int.tryParse(pathAyah ?? '') != ayah) {
+        return tag;
+      }
+
+      var highlighted = tag;
+      final fillPattern = RegExp(r'\\bfill\\s*=\\s*"[^"]*"', caseSensitive: false);
+      if (fillPattern.hasMatch(highlighted)) {
+        highlighted = highlighted.replaceFirst(fillPattern, 'fill="#E5C891"');
+      } else {
+        highlighted = highlighted.replaceFirst('>', ' fill="#E5C891">');
+      }
+
+      final opacityPattern = RegExp(
+        r'\\bfill-opacity\\s*=\\s*"[^"]*"',
+        caseSensitive: false,
+      );
+      if (opacityPattern.hasMatch(highlighted)) {
+        highlighted = highlighted.replaceFirst(
+          opacityPattern,
+          'fill-opacity="0.48"',
         );
       } else {
-        attributes += ' fill="#E5C891"';
-      }
-      if (RegExp(r'\bfill-opacity="').hasMatch(attributes)) {
-        attributes = attributes.replaceFirst(
-          RegExp(r'\bfill-opacity="[^"]*"'),
-          'fill-opacity="0.42"',
+        highlighted = highlighted.replaceFirst(
+          '>',
+          ' fill-opacity="0.48">',
         );
-      } else {
-        attributes += ' fill-opacity="0.42"';
       }
-      return '$attributes${match.group(2)}';
+      return highlighted;
     });
   }
 
