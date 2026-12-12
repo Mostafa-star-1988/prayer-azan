@@ -1533,6 +1533,21 @@ class _QuranReaderScreenState
   // اختيار القارئ
   // ----------------------------------------------------------
 
+  Future<void> _openImageMushaf() async {
+    final markers = await _LocalQuranData.loadPages();
+    if (!mounted) return;
+    var page = _currentMushafPage ?? _ayahs.first.page;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => QuranImageMushafScreen(
+          surahs: widget.surahs,
+          pageMarkers: markers,
+          initialPage: page,
+        ),
+      ),
+    );
+  }
+
   Future<void> _openDownloads() async {
     await Navigator.of(context).push(
       MaterialPageRoute(
@@ -1980,12 +1995,7 @@ class _QuranReaderScreenState
             ),
             const SizedBox(width: 6),
             OutlinedButton.icon(
-              onPressed: () async {
-                await _openImageMushaf(
-                  initialPage: _currentMushafPage ??
-                      (_ayahs.isNotEmpty ? _ayahs.first.page : 1),
-                );
-              },
+              onPressed: _openImageMushaf,
               icon: const Icon(Icons.auto_stories, size: 17),
               label: const Text('مصحف مصوّر'),
               style: OutlinedButton.styleFrom(
@@ -2275,7 +2285,7 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
   @override
   void initState() {
     super.initState();
-    _page = widget.initialPage.clamp(1, 604);
+    _page = widget.initialPage.clamp(1, 604).toInt();
     _loadSavedState();
     _listenToAudio();
     _loadPage();
@@ -2291,9 +2301,20 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
   Future<void> _loadSavedState() async {
     final prefs = await SharedPreferences.getInstance();
     final savedReciter = prefs.getString(_reciterKey);
+    final savedPage = prefs.getInt(_lastPageKey);
     if (!mounted) return;
-    if (savedReciter != null && reciters.containsKey(savedReciter)) {
-      setState(() => _reciter = savedReciter);
+    setState(() {
+      if (savedReciter != null && reciters.containsKey(savedReciter)) {
+        _reciter = savedReciter;
+      }
+      if (widget.initialPage == 1 && savedPage != null) {
+        _page = savedPage.clamp(1, 604).toInt();
+        _activeSurah = prefs.getInt('${_lastPageKey}_surah') ?? 1;
+        _activeAyah = prefs.getInt('${_lastPageKey}_ayah') ?? 1;
+      }
+    });
+    if (savedPage != null && widget.initialPage == 1) {
+      await _loadPage();
     }
   }
 
@@ -2351,6 +2372,8 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
       });
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt(_lastPageKey, _page);
+      await prefs.setInt('${_lastPageKey}_surah', _activeSurah);
+      await prefs.setInt('${_lastPageKey}_ayah', _activeAyah);
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -2423,7 +2446,7 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
   }
 
   Future<void> _changePage(int delta) async {
-    final next = (_page + delta).clamp(1, 604);
+    final next = (_page + delta).clamp(1, 604).toInt();
     if (next == _page) return;
     final marker = widget.pageMarkers.firstWhere(
       (item) => item['page'] == next,
@@ -2511,6 +2534,8 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
   Future<void> _saveBookmark() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_bookmarkKey, _page);
+    await prefs.setInt('${_bookmarkKey}_surah', _activeSurah);
+    await prefs.setInt('${_bookmarkKey}_ayah', _activeAyah);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('تم حفظ علامة المصحف المصوّر')),
@@ -2521,7 +2546,11 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
     final prefs = await SharedPreferences.getInstance();
     final page = prefs.getInt(_bookmarkKey);
     if (page == null || !mounted) return;
-    setState(() => _page = page);
+    setState(() {
+      _page = page.clamp(1, 604).toInt();
+      _activeSurah = prefs.getInt('${_bookmarkKey}_surah') ?? 1;
+      _activeAyah = prefs.getInt('${_bookmarkKey}_ayah') ?? 1;
+    });
     await _loadPage();
   }
 
@@ -2710,8 +2739,8 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
                   IconButton(onPressed: _page > 1 ? () => _changePage(-1) : null, icon: const Icon(Icons.chevron_left, color: _purple)),
                   Text('$_page / 604', style: const TextStyle(color: _purple, fontWeight: FontWeight.bold)),
                   IconButton(onPressed: _page < 604 ? () => _changePage(1) : null, icon: const Icon(Icons.chevron_right, color: _purple)),
-                  IconButton(onPressed: () => setState(() => _zoom = (_zoom - 0.1).clamp(0.6, 2.5)), icon: const Icon(Icons.zoom_out, color: _purple)),
-                  IconButton(onPressed: () => setState(() => _zoom = (_zoom + 0.1).clamp(0.6, 2.5)), icon: const Icon(Icons.zoom_in, color: _purple)),
+                  IconButton(onPressed: () => setState(() => _zoom = (_zoom - 0.1).clamp(0.6, 2.5).toDouble()), icon: const Icon(Icons.zoom_out, color: _purple)),
+                  IconButton(onPressed: () => setState(() => _zoom = (_zoom + 0.1).clamp(0.6, 2.5).toDouble()), icon: const Icon(Icons.zoom_in, color: _purple)),
                   OutlinedButton.icon(onPressed: _chooseReciter, icon: const Icon(Icons.record_voice_over, size: 16), label: Text(_reciter, style: const TextStyle(fontSize: 11))),
                   IconButton(onPressed: _playAyah, icon: Icon(_loadingAudio ? Icons.hourglass_top : Icons.play_circle_fill, color: _purple, size: 29)),
                   IconButton(onPressed: _stopAudio, icon: const Icon(Icons.stop_circle, color: Colors.redAccent, size: 27)),
