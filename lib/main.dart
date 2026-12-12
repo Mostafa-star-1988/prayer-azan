@@ -30,7 +30,7 @@ Future<void> main() async {
       config: const AudioServiceConfig(
         androidNotificationChannelId: 'com.prayerazan.audio',
         androidNotificationChannelName: 'PRAYER AZAN - القرآن الكريم',
-        androidNotificationOngoing: true,
+        androidNotificationOngoing: false,
         androidStopForegroundOnPause: false,
       ),
     );
