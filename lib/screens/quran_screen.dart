@@ -788,7 +788,7 @@ class _QuranScreenState extends State<QuranScreen> {
 class QuranReaderScreen extends StatefulWidget {
   final int surahNumber;
   final String surahName;
-  final List<dynamic> surahs;
+  final List<_SurahInfo> surahs;
   final int initialAyahNumber;
   final int? initialPage;
 
