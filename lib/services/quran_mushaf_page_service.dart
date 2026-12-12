@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 
 /// Caches one authentic Madani Mushaf SVG page at a time.
-/// Page SVGs are served by Al Furqan's documented Quran Text API.
+/// Page SVGs are served by Al Furqan's documented Quran Text v2 API.
 class QuranMushafPageService {
   QuranMushafPageService._();
   static final QuranMushafPageService instance = QuranMushafPageService._();
@@ -41,7 +41,7 @@ class QuranMushafPageService {
       ..connectionTimeout = const Duration(seconds: 20);
     try {
       final uri = Uri.parse(
-        'https://alfurqan.online/api/v1/quran-text/page/$page',
+        'https://alfurqan.online/api/v1/quran-text/v2/page/$page',
       );
       final request = await client.getUrl(uri);
       request.headers.set(HttpHeaders.acceptHeader, 'image/svg+xml');
