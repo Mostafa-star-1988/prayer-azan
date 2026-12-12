@@ -2479,21 +2479,21 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
     // Each ayah is a transparent path with numeric surah/ayah attributes.
     // Tint the selected polygon without changing the printed Quran artwork.
     final pattern = RegExp(
-      r'(<path\\b(?=[^>]*\\bclass="[^"]*\\bayahPolygon\\b[^"]*")(?=[^>]*\\bayah="$ayah")(?=[^>]*\\bsurah="$surah")[^>]*?)(\\s*/>)',
+      r'(<path\b(?=[^>]*\bclass="[^"]*\bayahPolygon\b[^"]*")(?=[^>]*\bayah="$ayah")(?=[^>]*\bsurah="$surah")[^>]*?)(\s*/>)',
     );
     return svg.replaceFirstMapped(pattern, (match) {
       var attributes = match.group(1)!;
-      if (RegExp(r'\\bfill="').hasMatch(attributes)) {
+      if (RegExp(r'\bfill="').hasMatch(attributes)) {
         attributes = attributes.replaceFirst(
-          RegExp(r'\\bfill="[^"]*"'),
+          RegExp(r'\bfill="[^"]*"'),
           'fill="#E5C891"',
         );
       } else {
         attributes += ' fill="#E5C891"';
       }
-      if (RegExp(r'\\bfill-opacity="').hasMatch(attributes)) {
+      if (RegExp(r'\bfill-opacity="').hasMatch(attributes)) {
         attributes = attributes.replaceFirst(
-          RegExp(r'\\bfill-opacity="[^"]*"'),
+          RegExp(r'\bfill-opacity="[^"]*"'),
           'fill-opacity="0.42"',
         );
       } else {
