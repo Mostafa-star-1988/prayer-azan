@@ -2481,7 +2481,7 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
 
     String? readAttribute(String tag, String name) {
       final pattern = RegExp(
-        '\\b\${RegExp.escape(name)}\\s*=\\s*"([^"]*)"',
+        r'\b' + RegExp.escape(name) + r'\s*=\s*"([^"]*)"',
         caseSensitive: false,
       );
       final match = pattern.firstMatch(tag);
