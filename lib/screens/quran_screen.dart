@@ -1239,78 +1239,100 @@ class _QuranReaderScreenState
         throw Exception('القارئ غير متاح');
       }
 
-      final uri = Uri.parse(
-        'https://api.alquran.cloud/v1/surah/${widget.surahNumber}/$edition',
-      );
+      final downloadService = QuranDownloadService.instance;
+      final localItems = <MediaItem>[];
+      var allAyahsAvailableOffline = true;
 
-      final response = await http
-          .get(uri)
-          .timeout(const Duration(seconds: 25));
-
-      if (response.statusCode != 200) {
-        throw Exception('تعذر الحصول على روابط التلاوة');
-      }
-
-      final decoded = jsonDecode(response.body);
-
-      if (decoded['code'] != 200) {
-        throw Exception('خدمة التلاوة لم تستجب');
-      }
-
-      final audioAyahs =
-          decoded['data']['ayahs'] as List;
-
-      if (audioAyahs.isEmpty) {
-        throw Exception('لا توجد ملفات صوتية لهذه السورة');
-      }
-
-      final items = <MediaItem>[];
-
-      for (final item in audioAyahs) {
-        final ayahNumber = item['numberInSurah'];
-
-        if (ayahNumber is! int ||
-            ayahNumber < startAyah) {
-          continue;
+      for (final ayah in _ayahs) {
+        if (ayah.numberInSurah < startAyah) continue;
+        final localPath = await downloadService.getDownloadedAyahPath(
+          edition: edition,
+          surahNumber: widget.surahNumber,
+          ayahNumber: ayah.numberInSurah,
+        );
+        if (localPath == null) {
+          allAyahsAvailableOffline = false;
+          break;
         }
-
-        final audioUrl = item['audio']?.toString();
-
-        if (audioUrl == null || audioUrl.isEmpty) {
-          continue;
-        }
-
-        final audioUri = Uri.tryParse(audioUrl);
-
-        if (audioUri == null ||
-            (audioUri.scheme != 'https' &&
-                audioUri.scheme != 'http')) {
-          continue;
-        }
-
-        final localPath = await QuranDownloadService.instance
-            .getDownloadedAyahPath(
-              edition: edition,
-              surahNumber: widget.surahNumber,
-              ayahNumber: ayahNumber,
-            );
-
-        items.add(
+        localItems.add(
           MediaItem(
-            id: localPath != null
-                ? Uri.file(localPath).toString()
-                : audioUri.toString(),
-            title: '${widget.surahName} - الآية $ayahNumber',
+            id: Uri.file(localPath).toString(),
+            title: '${widget.surahName} - الآية ${ayah.numberInSurah}',
             artist: _selectedReciter,
             album: 'القرآن الكريم',
             extras: {
               'audio_type': 'quran',
               'surahNumber': widget.surahNumber,
-              'ayahNumber': ayahNumber,
-              'offline': localPath != null,
+              'ayahNumber': ayah.numberInSurah,
+              'offline': true,
             },
           ),
         );
+      }
+
+      final items = <MediaItem>[];
+      if (allAyahsAvailableOffline && localItems.isNotEmpty) {
+        items.addAll(localItems);
+      } else {
+        final uri = Uri.parse(
+          'https://api.alquran.cloud/v1/surah/${widget.surahNumber}/$edition',
+        );
+        final response = await http
+            .get(uri)
+            .timeout(const Duration(seconds: 25));
+
+        if (response.statusCode != 200) {
+          throw Exception(
+            'هذه السورة غير مكتملة التنزيل، ويلزم اتصال بالإنترنت لإكمال التشغيل.',
+          );
+        }
+
+        final decoded = jsonDecode(response.body);
+        if (decoded['code'] != 200) {
+          throw Exception('خدمة التلاوة لم تستجب');
+        }
+
+        final audioAyahs = decoded['data']['ayahs'] as List;
+        if (audioAyahs.isEmpty) {
+          throw Exception('لا توجد ملفات صوتية لهذه السورة');
+        }
+
+        for (final item in audioAyahs) {
+          final ayahNumber = item['numberInSurah'];
+          if (ayahNumber is! int || ayahNumber < startAyah) continue;
+
+          final audioUrl = item['audio']?.toString();
+          if (audioUrl == null || audioUrl.isEmpty) continue;
+
+          final audioUri = Uri.tryParse(audioUrl);
+          if (audioUri == null ||
+              (audioUri.scheme != 'https' && audioUri.scheme != 'http')) {
+            continue;
+          }
+
+          final localPath = await downloadService.getDownloadedAyahPath(
+            edition: edition,
+            surahNumber: widget.surahNumber,
+            ayahNumber: ayahNumber,
+          );
+
+          items.add(
+            MediaItem(
+              id: localPath != null
+                  ? Uri.file(localPath).toString()
+                  : audioUri.toString(),
+              title: '${widget.surahName} - الآية $ayahNumber',
+              artist: _selectedReciter,
+              album: 'القرآن الكريم',
+              extras: {
+                'audio_type': 'quran',
+                'surahNumber': widget.surahNumber,
+                'ayahNumber': ayahNumber,
+                'offline': localPath != null,
+              },
+            ),
+          );
+        }
       }
 
       if (items.isEmpty) {
