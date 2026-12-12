@@ -2345,18 +2345,40 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
   }
 
   Future<void> _loadPage() async {
+    final requestedPage = _page;
     setState(() {
-      _loading = true;
+      _loading = _svg == null;
       _error = null;
       _translation = null;
     });
+
     try {
-      final svg = await QuranMushafPageService.instance.getPageSvg(_page);
-      final pageAyahs = await _loadAyahsForPage(_page);
-      if (!mounted) return;
+      final service = QuranMushafPageService.instance;
+      final cachedSvg = await service.getCachedPageSvg(requestedPage);
+      if (!mounted || requestedPage != _page) return;
+      if (cachedSvg != null) {
+        final marker = _marker;
+        final activeMarker = _markerForAyah(_activeSurah, _activeAyah);
+        final activeBelongsToPage = activeMarker?['page'] == requestedPage;
+        final targetSurah = activeBelongsToPage
+            ? _activeSurah
+            : (marker?['surah'] ?? _activeSurah);
+        final targetAyah = activeBelongsToPage
+            ? _activeAyah
+            : (marker?['ayah'] ?? _activeAyah);
+        setState(() {
+          _activeSurah = targetSurah;
+          _activeAyah = targetAyah;
+          _svg = _highlightAyah(cachedSvg, targetSurah, targetAyah);
+          _loading = false;
+        });
+      }
+
+      final svg = cachedSvg ?? await service.getPageSvg(requestedPage);
+      if (!mounted || requestedPage != _page) return;
       final marker = _marker;
       final activeMarker = _markerForAyah(_activeSurah, _activeAyah);
-      final activeBelongsToPage = activeMarker?['page'] == _page;
+      final activeBelongsToPage = activeMarker?['page'] == requestedPage;
       final targetSurah = activeBelongsToPage
           ? _activeSurah
           : (marker?['surah'] ?? _activeSurah);
@@ -2367,19 +2389,36 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
         _activeSurah = targetSurah;
         _activeAyah = targetAyah;
         _svg = _highlightAyah(svg, targetSurah, targetAyah);
-        _pageAyahs = pageAyahs;
         _loading = false;
       });
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setInt(_lastPageKey, _page);
-      await prefs.setInt('${_lastPageKey}_surah', _activeSurah);
-      await prefs.setInt('${_lastPageKey}_ayah', _activeAyah);
+
+      unawaited(_saveImageReadingPosition(requestedPage, targetSurah, targetAyah));
+      unawaited(_loadPageAyahMetadata(requestedPage));
     } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _error = error.toString();
-        _loading = false;
-      });
+      if (!mounted || requestedPage != _page) return;
+      if (_svg == null) {
+        setState(() {
+          _error = error.toString();
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _saveImageReadingPosition(int page, int surah, int ayah) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_lastPageKey, page);
+    await prefs.setInt('${_lastPageKey}_surah', surah);
+    await prefs.setInt('${_lastPageKey}_ayah', ayah);
+  }
+
+  Future<void> _loadPageAyahMetadata(int page) async {
+    try {
+      final ayahs = await _loadAyahsForPage(page);
+      if (!mounted || page != _page) return;
+      setState(() => _pageAyahs = ayahs);
+    } catch (_) {
+      // Keep the Mushaf artwork readable if ayah metadata is unavailable.
     }
   }
 
