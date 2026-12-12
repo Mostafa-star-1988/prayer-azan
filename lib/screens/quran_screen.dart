@@ -2476,15 +2476,15 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
   }
 
   String _highlightAyah(String svg, int surah, int ayah) {
-    // Match the transparent ayah overlay independently of SVG attribute order
-    // and whether the path is self-closing or has an explicit closing tag.
-    final pathPattern = RegExp(r'<path\\b[^>]*>', caseSensitive: false);
+    // Match the transparent ayah overlay regardless of SVG attribute order.
+    final pathPattern = RegExp(r'<path\b[^>]*>', caseSensitive: false);
 
     String? readAttribute(String tag, String name) {
-      final match = RegExp(
-        '\\\\b$name\\\\s*=\\\\s*"([^"]*)"',
+      final pattern = RegExp(
+        '\\b\${RegExp.escape(name)}\\s*=\\s*"([^"]*)"',
         caseSensitive: false,
-      ).firstMatch(tag);
+      );
+      final match = pattern.firstMatch(tag);
       return match?.group(1);
     }
 
@@ -2505,7 +2505,7 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
       }
 
       var highlighted = tag;
-      final fillPattern = RegExp(r'\\bfill\\s*=\\s*"[^"]*"', caseSensitive: false);
+      final fillPattern = RegExp(r'\bfill\s*=\s*"[^"]*"', caseSensitive: false);
       if (fillPattern.hasMatch(highlighted)) {
         highlighted = highlighted.replaceFirst(fillPattern, 'fill="#E5C891"');
       } else {
@@ -2513,7 +2513,7 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
       }
 
       final opacityPattern = RegExp(
-        r'\\bfill-opacity\\s*=\\s*"[^"]*"',
+        r'\bfill-opacity\s*=\s*"[^"]*"',
         caseSensitive: false,
       );
       if (opacityPattern.hasMatch(highlighted)) {
@@ -2522,10 +2522,7 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
           'fill-opacity="0.48"',
         );
       } else {
-        highlighted = highlighted.replaceFirst(
-          '>',
-          ' fill-opacity="0.48">',
-        );
+        highlighted = highlighted.replaceFirst('>', ' fill-opacity="0.48">');
       }
       return highlighted;
     });
