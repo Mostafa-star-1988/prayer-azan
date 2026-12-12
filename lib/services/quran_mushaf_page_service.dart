@@ -30,6 +30,23 @@ class QuranMushafPageService {
     return await file.exists() && await file.length() > 1024;
   }
 
+  bool _cancelRequested = false;
+
+  Future<void> cancelDownloads() async {
+    _cancelRequested = true;
+  }
+
+  Future<void> downloadAllPages({
+    required void Function(int completed, int total) onProgress,
+  }) async {
+    _cancelRequested = false;
+    for (var page = 1; page <= 604; page++) {
+      if (_cancelRequested) break;
+      await getPageSvg(page);
+      onProgress(page, 604);
+    }
+  }
+
   Future<String> getPageSvg(int page, {bool forceRefresh = false}) async {
     final file = await _fileFor(page);
     if (!forceRefresh && await file.exists() && await file.length() > 1024) {
@@ -37,6 +54,9 @@ class QuranMushafPageService {
       if (cached.contains('<svg')) return cached;
     }
 
+    if (_cancelRequested) {
+      throw const _MushafDownloadCancelled();
+    }
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 20);
     try {
@@ -48,13 +68,19 @@ class QuranMushafPageService {
       final response = await request.close().timeout(
         const Duration(seconds: 45),
       );
+      if (_cancelRequested) {
+        await response.drain<void>();
+        throw const _MushafDownloadCancelled();
+      }
       if (response.statusCode != HttpStatus.ok) {
         await response.drain<void>();
         throw HttpException(
           'تعذر تحميل صفحة المصحف رقم $page (HTTP ${response.statusCode})',
         );
       }
-      final body = await response.transform(const SystemEncoding().decoder).join();
+      final bytes = await response.fold<List<int>>(<int>[], (all, chunk) => all..addAll(chunk));
+      if (_cancelRequested) throw const _MushafDownloadCancelled();
+      final body = String.fromCharCodes(bytes);
       if (!body.contains('<svg') || body.length < 1024) {
         throw const FormatException('ملف صفحة المصحف غير صالح');
       }
@@ -72,4 +98,8 @@ class QuranMushafPageService {
     final file = await _fileFor(page);
     if (await file.exists()) await file.delete();
   }
+}
+
+class _MushafDownloadCancelled implements Exception {
+  const _MushafDownloadCancelled();
 }
