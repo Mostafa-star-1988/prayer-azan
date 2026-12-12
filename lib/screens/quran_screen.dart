@@ -2257,6 +2257,18 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
     return null;
   }
 
+  Map<String, int>? _markerForAyah(int surah, int ayah) {
+    Map<String, int>? result;
+    for (final item in widget.pageMarkers) {
+      if (item['surah'] == surah && item['ayah']! <= ayah) {
+        if (result == null || item['page']! > result['page']!) {
+          result = item;
+        }
+      }
+    }
+    return result;
+  }
+
   _SurahInfo get _surah => widget.surahs[_activeSurah - 1];
 
   @override
@@ -2306,7 +2318,7 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
         _activeAyah = ayah;
         _page = page;
       });
-      _loadPage();
+      unawaited(_loadPage());
     });
   }
 
@@ -2320,13 +2332,18 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
       final svg = await QuranMushafPageService.instance.getPageSvg(_page);
       if (!mounted) return;
       final marker = _marker;
+      final activeMarker = _markerForAyah(_activeSurah, _activeAyah);
+      final activeBelongsToPage = activeMarker?['page'] == _page;
+      final targetSurah = activeBelongsToPage
+          ? _activeSurah
+          : (marker?['surah'] ?? _activeSurah);
+      final targetAyah = activeBelongsToPage
+          ? _activeAyah
+          : (marker?['ayah'] ?? _activeAyah);
       setState(() {
-        _svg = _highlightAyah(svg, marker == null ? _activeSurah : marker['surah']!,
-            marker == null ? _activeAyah : marker['ayah']!);
-        if (marker != null) {
-          _activeSurah = marker['surah']!;
-          _activeAyah = marker['ayah']!;
-        }
+        _activeSurah = targetSurah;
+        _activeAyah = targetAyah;
+        _svg = _highlightAyah(svg, targetSurah, targetAyah);
         _loading = false;
       });
       final prefs = await SharedPreferences.getInstance();
@@ -2361,8 +2378,14 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
   Future<void> _changePage(int delta) async {
     final next = (_page + delta).clamp(1, 604);
     if (next == _page) return;
+    final marker = widget.pageMarkers.firstWhere(
+      (item) => item['page'] == next,
+      orElse: () => widget.pageMarkers.first,
+    );
     setState(() {
       _page = next;
+      _activeSurah = marker['surah']!;
+      _activeAyah = marker['ayah']!;
       _showTranslation = false;
     });
     await _loadPage();
@@ -2395,7 +2418,15 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
     );
     controller.dispose();
     if (value == null || !mounted) return;
-    setState(() => _page = value);
+    final marker = widget.pageMarkers.firstWhere(
+      (item) => item['page'] == value,
+      orElse: () => widget.pageMarkers.first,
+    );
+    setState(() {
+      _page = value;
+      _activeSurah = marker['surah']!;
+      _activeAyah = marker['ayah']!;
+    });
     await _loadPage();
   }
 
