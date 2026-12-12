@@ -144,6 +144,23 @@ class QuranDownloadService {
     _activeClient = null;
   }
 
+  Future<void> downloadAyah({
+    required int surahNumber,
+    required int ayahNumber,
+    required String edition,
+    required void Function(QuranDownloadProgress progress) onProgress,
+  }) async {
+    _cancelRequested = false;
+    await _downloadSurahInternal(
+      surahNumber: surahNumber,
+      edition: edition,
+      onProgress: onProgress,
+      completedBefore: 0,
+      totalTracks: 1,
+      onlyAyah: ayahNumber,
+    );
+  }
+
   Future<void> downloadSurah({
     required int surahNumber,
     required String edition,
@@ -183,6 +200,7 @@ class QuranDownloadService {
     required void Function(QuranDownloadProgress progress) onProgress,
     required int completedBefore,
     required int totalTracks,
+    int? onlyAyah,
   }) async {
     if (surahNumber < 1 || surahNumber > 114) {
       throw ArgumentError('رقم السورة غير صحيح');
@@ -216,7 +234,7 @@ class QuranDownloadService {
       throw const FormatException('لا توجد روابط صوتية لهذه السورة');
     }
 
-    final total = totalTracks > 0 ? totalTracks : ayahs.length;
+    final total = onlyAyah != null ? 1 : (totalTracks > 0 ? totalTracks : ayahs.length);
     var completed = completedBefore;
     for (final raw in ayahs) {
       if (_cancelRequested) throw const _QuranDownloadCancelled();
@@ -224,6 +242,7 @@ class QuranDownloadService {
       final ayah = raw['numberInSurah'];
       final audio = raw['audio']?.toString();
       if (ayah is! int || audio == null || audio.isEmpty) continue;
+      if (onlyAyah != null && ayah != onlyAyah) continue;
 
       final existing = await getDownloadedAyahPath(
         edition: edition,
@@ -290,8 +309,10 @@ class QuranDownloadService {
         message: 'تم تنزيل الآية $ayah',
       ));
     }
-    _manifest[_completeKey(edition, surahNumber)] = 'true';
-    await _saveManifest();
+    if (onlyAyah == null) {
+      _manifest[_completeKey(edition, surahNumber)] = 'true';
+      await _saveManifest();
+    }
     return completed;
   }
 
