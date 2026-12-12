@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
@@ -80,7 +81,7 @@ class QuranMushafPageService {
       }
       final bytes = await response.fold<List<int>>(<int>[], (all, chunk) => all..addAll(chunk));
       if (_cancelRequested) throw const _MushafDownloadCancelled();
-      final body = String.fromCharCodes(bytes);
+      final body = utf8.decode(bytes, allowMalformed: false);
       if (!body.contains('<svg') || body.length < 1024) {
         throw const FormatException('ملف صفحة المصحف غير صالح');
       }
