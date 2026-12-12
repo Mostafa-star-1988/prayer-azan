@@ -791,6 +791,8 @@ class _QuranReaderScreenState
       ScrollController();
 
   List<_AyahInfo> _ayahs = [];
+  final Map<int, GlobalKey> _ayahKeys = {};
+  int? _currentMushafPage;
 
   bool _loading = true;
   bool _showTranslation = false;
@@ -899,6 +901,13 @@ class _QuranReaderScreenState
 
       setState(() {
         _ayahs = loaded;
+        _ayahKeys
+          ..clear()
+          ..addEntries(
+            loaded.map(
+              (ayah) => MapEntry(ayah.numberInSurah, GlobalKey()),
+            ),
+          );
         _loading = false;
       });
 
@@ -1176,15 +1185,50 @@ class _QuranReaderScreenState
         final ayah = extras['ayahNumber'];
 
         if (surah == widget.surahNumber && ayah is int) {
+          final matches = _ayahs.where((entry) => entry.numberInSurah == ayah);
+          if (matches.isEmpty) return;
+          final ayahInfo = matches.first;
+
           setState(() {
             _playingAyah = ayah;
             _selectedAyah = ayah;
+            _currentMushafPage = ayahInfo.page;
           });
+
+          _scrollToPlayingAyah(ayahInfo);
+          unawaited(_saveLastReading());
         }
       });
     } catch (e) {
       debugPrint('Quran audio listener error: $e');
     }
+  }
+
+  void _scrollToPlayingAyah(_AyahInfo ayah) {
+    if (_disposed || !mounted || _ayahs.isEmpty) return;
+
+    final pageChanged = _currentMushafPage != null &&
+        _currentMushafPage != ayah.page;
+    final target = pageChanged
+        ? _ayahs.firstWhere(
+            (item) => item.page == ayah.page,
+            orElse: () => ayah,
+          )
+        : ayah;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _disposed) return;
+      final targetContext = _ayahKeys[target.numberInSurah]?.currentContext;
+      if (targetContext == null) return;
+
+      Scrollable.ensureVisible(
+        targetContext,
+        duration: const Duration(milliseconds: 420),
+        curve: Curves.easeInOutCubic,
+        alignment: pageChanged ? 0.02 : 0.38,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
+      );
+    });
   }
 
   Future<void> _playSurah({
@@ -1319,6 +1363,7 @@ class _QuranReaderScreenState
       setState(() {
         _playing = false;
         _playingAyah = 0;
+        _currentMushafPage = null;
       });
     } catch (e) {
       if (!mounted) return;
@@ -1622,6 +1667,7 @@ class _QuranReaderScreenState
     );
 
     return GestureDetector(
+      key: _ayahKeys[ayah.numberInSurah],
       onTap: () {
         _selectAyah(ayah.numberInSurah);
       },
