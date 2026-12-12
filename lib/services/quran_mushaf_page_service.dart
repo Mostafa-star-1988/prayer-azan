@@ -42,7 +42,7 @@ class QuranMushafPageService {
   }) async {
     _cancelRequested = false;
     for (var page = 1; page <= 604; page++) {
-      if (_cancelRequested) break;
+      if (_cancelRequested) throw const _MushafDownloadCancelled();
       await getPageSvg(page);
       onProgress(page, 604);
     }
