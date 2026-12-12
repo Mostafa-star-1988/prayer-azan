@@ -2243,6 +2243,7 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
   String? _svg;
   String _reciter = 'مشاري العفاسي';
   String? _translation;
+  List<_AyahInfo> _pageAyahs = [];
   bool _showTranslation = false;
   double _zoom = 1;
   StreamSubscription<MediaItem?>? _mediaSubscription;
@@ -2330,6 +2331,7 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
     });
     try {
       final svg = await QuranMushafPageService.instance.getPageSvg(_page);
+      final pageAyahs = await _loadAyahsForPage(_page);
       if (!mounted) return;
       final marker = _marker;
       final activeMarker = _markerForAyah(_activeSurah, _activeAyah);
@@ -2344,6 +2346,7 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
         _activeSurah = targetSurah;
         _activeAyah = targetAyah;
         _svg = _highlightAyah(svg, targetSurah, targetAyah);
+        _pageAyahs = pageAyahs;
         _loading = false;
       });
       final prefs = await SharedPreferences.getInstance();
@@ -2355,6 +2358,50 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
         _loading = false;
       });
     }
+  }
+
+  Future<List<_AyahInfo>> _loadAyahsForPage(int page) async {
+    final markerIndex = widget.pageMarkers.indexWhere((item) => item['page'] == page);
+    if (markerIndex < 0) return [];
+    final first = widget.pageMarkers[markerIndex];
+    final startSurah = widget.surahs.firstWhere((s) => s.number == first['surah']);
+    final startGlobal = startSurah.start + first['ayah']! - 1;
+    var endGlobal = 6236;
+    if (markerIndex + 1 < widget.pageMarkers.length) {
+      final next = widget.pageMarkers[markerIndex + 1];
+      final nextSurah = widget.surahs.firstWhere((s) => s.number == next['surah']);
+      endGlobal = nextSurah.start + next['ayah']! - 1;
+    }
+    final lines = await _LocalQuranData.loadLines();
+    final result = <_AyahInfo>[];
+    for (var global = startGlobal; global < endGlobal && global < lines.length; global++) {
+      _SurahInfo? surah;
+      for (final candidate in widget.surahs) {
+        if (global >= candidate.start && global < candidate.start + candidate.ayahCount) {
+          surah = candidate;
+          break;
+        }
+      }
+      if (surah == null) continue;
+      final numberInSurah = global - surah.start + 1;
+      result.add(_AyahInfo(
+        number: global + 1,
+        surahNumber: surah.number,
+        numberInSurah: numberInSurah,
+        text: lines[global],
+        page: page,
+      ));
+    }
+    return result;
+  }
+
+  Future<void> _selectPageAyah(_AyahInfo ayah) async {
+    setState(() {
+      _activeSurah = ayah.surahNumber;
+      _activeAyah = ayah.numberInSurah;
+      _showTranslation = false;
+    });
+    await _loadPage();
   }
 
   String _highlightAyah(String svg, int surah, int ayah) {
@@ -2677,6 +2724,31 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
             LinearProgressIndicator(value: _downloadedPages / 604, color: _gold, backgroundColor: _paper),
           if (_downloadingAll)
             Text('تنزيل الصفحات: $_downloadedPages / 604', style: const TextStyle(color: _purple)),
+          if (_pageAyahs.isNotEmpty)
+            Container(
+              width: double.infinity,
+              color: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: _pageAyahs.map((ayah) {
+                    final active = ayah.surahNumber == _activeSurah &&
+                        ayah.numberInSurah == _activeAyah;
+                    final name = widget.surahs[ayah.surahNumber - 1].arabicName;
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      child: ChoiceChip(
+                        selected: active,
+                        label: Text('$name • ${ayah.numberInSurah}'),
+                        selectedColor: _gold.withValues(alpha: 0.55),
+                        onSelected: (_) => _selectPageAyah(ayah),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ),
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator(color: _purple))
