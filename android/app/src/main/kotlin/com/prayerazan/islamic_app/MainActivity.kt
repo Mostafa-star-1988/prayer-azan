@@ -9,14 +9,14 @@ import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import io.flutter.FlutterInjector
-import io.flutter.embedding.android.FlutterActivity
+import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-class MainActivity : FlutterActivity() {
+class MainActivity : AudioServiceActivity() {
 
     companion object {
         private const val TAG = "PRAYER_AZAN"
