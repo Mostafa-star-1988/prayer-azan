@@ -31,12 +31,29 @@ class QuranMushafPageService {
     return await file.exists() && await file.length() > 1024;
   }
 
-  /// Returns a previously cached page immediately, without network access.
+  // Keep a small in-memory window so page changes and screen re-entry
+  // do not repeatedly read and parse the same SVG from disk.
+  final Map<int, String> _memoryPages = <int, String>{};
+  final Map<int, Future<String>> _inFlight = <int, Future<String>>{};
+
+  void _remember(int page, String svg) {
+    _memoryPages.remove(page);
+    _memoryPages[page] = svg;
+    while (_memoryPages.length > 5) {
+      _memoryPages.remove(_memoryPages.keys.first);
+    }
+  }
+
+  /// Returns an already cached page without making a network request.
   Future<String?> getCachedPageSvg(int page) async {
+    final memory = _memoryPages[page];
+    if (memory != null) return memory;
     final file = await _fileFor(page);
     if (!await file.exists() || await file.length() <= 1024) return null;
     final cached = await file.readAsString();
-    return cached.contains('<svg') ? cached : null;
+    if (!cached.contains('<svg')) return null;
+    _remember(page, cached);
+    return cached;
   }
 
   bool _cancelRequested = false;
@@ -56,16 +73,49 @@ class QuranMushafPageService {
     }
   }
 
+  Future<void> prefetchPage(int page) async {
+    if (page < 1 || page > 604 || _cancelRequested) return;
+    try {
+      await getPageSvg(page);
+    } catch (_) {
+      // Prefetch is best-effort; it must never interrupt reading.
+    }
+  }
+
   Future<String> getPageSvg(int page, {bool forceRefresh = false}) async {
+    if (page < 1 || page > 604) {
+      throw RangeError.range(page, 1, 604, 'page');
+    }
+    if (!forceRefresh) {
+      final memory = _memoryPages[page];
+      if (memory != null) return memory;
+      final pending = _inFlight[page];
+      if (pending != null) return pending;
+    }
+
+    final future = _fetchAndCachePage(page, forceRefresh: forceRefresh);
+    _inFlight[page] = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_inFlight[page], future)) _inFlight.remove(page);
+    }
+  }
+
+  Future<String> _fetchAndCachePage(
+    int page, {
+    required bool forceRefresh,
+  }) async {
     final file = await _fileFor(page);
     if (!forceRefresh && await file.exists() && await file.length() > 1024) {
       final cached = await file.readAsString();
-      if (cached.contains('<svg')) return cached;
+      if (cached.contains('<svg')) {
+        _remember(page, cached);
+        return cached;
+      }
     }
 
-    if (_cancelRequested) {
-      throw const _MushafDownloadCancelled();
-    }
+    if (_cancelRequested) throw const _MushafDownloadCancelled();
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 20);
     try {
@@ -87,7 +137,10 @@ class QuranMushafPageService {
           'تعذر تحميل صفحة المصحف رقم $page (HTTP ${response.statusCode})',
         );
       }
-      final bytes = await response.fold<List<int>>(<int>[], (all, chunk) => all..addAll(chunk));
+      final bytes = await response.fold<List<int>>(
+        <int>[],
+        (all, chunk) => all..addAll(chunk),
+      );
       if (_cancelRequested) throw const _MushafDownloadCancelled();
       final body = utf8.decode(bytes, allowMalformed: false);
       if (!body.contains('<svg') || body.length < 1024) {
@@ -97,6 +150,7 @@ class QuranMushafPageService {
       await temp.writeAsString(body, flush: true);
       if (await file.exists()) await file.delete();
       await temp.rename(file.path);
+      _remember(page, body);
       return body;
     } finally {
       client.close(force: true);
