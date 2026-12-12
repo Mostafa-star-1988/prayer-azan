@@ -19,6 +19,19 @@ workflows:
           test -f pubspec.yaml
           test -d lib
 
+      - name: Bundle all 604 offline Mushaf pages
+        script: |
+          set -e
+          mkdir -p assets/mushaf_pages
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/quran-ws/quran-svg.git /tmp/quran-svg
+          cd /tmp/quran-svg
+          git sparse-checkout set mushafs/hafs/kfqc/svg
+          cd -
+          cp /tmp/quran-svg/mushafs/hafs/kfqc/svg/[0-9][0-9][0-9].svg assets/mushaf_pages/
+          COUNT=$(find assets/mushaf_pages -maxdepth 1 -type f -name '[0-9][0-9][0-9].svg' | wc -l | tr -d ' ')
+          echo "Bundled Mushaf pages: $COUNT"
+          test "$COUNT" -eq 604
+
       - name: Get Flutter packages
         script: |
           set -e
