@@ -1,10 +1,10 @@
-import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
-/// Caches one authentic Madani Mushaf SVG page at a time.
-/// Page SVGs are served by Al Furqan's documented Quran Text v2 API.
+/// Reads the complete Madani Mushaf from bundled app assets.
+/// All 604 Hafs pages are packaged at build time; reading never needs a network.
 class QuranMushafPageService {
   QuranMushafPageService._();
   static final QuranMushafPageService instance = QuranMushafPageService._();
@@ -26,10 +26,8 @@ class QuranMushafPageService {
     return File('${dir.path}/page_${page.toString().padLeft(3, '0')}.svg');
   }
 
-  Future<bool> isPageSaved(int page) async {
-    final file = await _fileFor(page);
-    return await file.exists() && await file.length() > 1024;
-  }
+  Future<bool> isPageSaved(int page) async =>
+      await getCachedPageSvg(page) != null;
 
   // Keep a small in-memory window so page changes and screen re-entry
   // do not repeatedly read and parse the same SVG from disk.
@@ -44,17 +42,33 @@ class QuranMushafPageService {
     }
   }
 
-  /// Returns an already cached page without making a network request.
+  /// Returns a bundled page (or its local disk copy) without network access.
   Future<String?> getCachedPageSvg(int page) async {
+    if (page < 1 || page > 604) {
+      throw RangeError.range(page, 1, 604, 'page');
+    }
     final memory = _memoryPages[page];
     if (memory != null) return memory;
     final file = await _fileFor(page);
-    if (!await file.exists() || await file.length() <= 1024) return null;
-    final cached = await file.readAsString();
-    if (!cached.contains('<svg')) return null;
-    _remember(page, cached);
-    return cached;
+    if (await file.exists() && await file.length() > 1024) {
+      final cached = await file.readAsString();
+      if (cached.contains('<svg')) {
+        _remember(page, cached);
+        return cached;
+      }
+    }
+    try {
+      final bundled = await rootBundle.loadString(_assetPath(page));
+      if (!bundled.contains('<svg') || bundled.length < 1024) return null;
+      _remember(page, bundled);
+      return bundled;
+    } catch (_) {
+      return null;
+    }
   }
+
+  String _assetPath(int page) =>
+      'assets/mushaf_pages/${page.toString().padLeft(3, '0')}.svg';
 
   bool _cancelRequested = false;
 
@@ -106,55 +120,19 @@ class QuranMushafPageService {
     int page, {
     required bool forceRefresh,
   }) async {
-    final file = await _fileFor(page);
-    if (!forceRefresh && await file.exists() && await file.length() > 1024) {
-      final cached = await file.readAsString();
-      if (cached.contains('<svg')) {
-        _remember(page, cached);
-        return cached;
-      }
-    }
-
     if (_cancelRequested) throw const _MushafDownloadCancelled();
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 20);
-    try {
-      final uri = Uri.parse(
-        'https://alfurqan.online/api/v1/quran-text/v2/page/$page',
-      );
-      final request = await client.getUrl(uri);
-      request.headers.set(HttpHeaders.acceptHeader, 'image/svg+xml');
-      final response = await request.close().timeout(
-        const Duration(seconds: 45),
-      );
-      if (_cancelRequested) {
-        await response.drain<void>();
-        throw const _MushafDownloadCancelled();
-      }
-      if (response.statusCode != HttpStatus.ok) {
-        await response.drain<void>();
-        throw HttpException(
-          'تعذر تحميل صفحة المصحف رقم $page (HTTP ${response.statusCode})',
-        );
-      }
-      final bytes = await response.fold<List<int>>(
-        <int>[],
-        (all, chunk) => all..addAll(chunk),
-      );
-      if (_cancelRequested) throw const _MushafDownloadCancelled();
-      final body = utf8.decode(bytes, allowMalformed: false);
-      if (!body.contains('<svg') || body.length < 1024) {
-        throw const FormatException('ملف صفحة المصحف غير صالح');
-      }
-      final temp = File('${file.path}.part');
-      await temp.writeAsString(body, flush: true);
-      if (await file.exists()) await file.delete();
-      await temp.rename(file.path);
-      _remember(page, body);
-      return body;
-    } finally {
-      client.close(force: true);
+    final file = await _fileFor(page);
+    final body = await rootBundle.loadString(_assetPath(page));
+    if (!body.contains('<svg') || body.length < 1024) {
+      throw FormatException('ملف صفحة المصحف رقم $page غير صالح');
     }
+    if (_cancelRequested) throw const _MushafDownloadCancelled();
+    final temp = File('${file.path}.part');
+    await temp.writeAsString(body, flush: true);
+    if (await file.exists()) await file.delete();
+    await temp.rename(file.path);
+    _remember(page, body);
+    return body;
   }
 
   Future<void> deleteCachedPage(int page) async {
