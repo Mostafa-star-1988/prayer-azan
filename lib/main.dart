@@ -55,7 +55,7 @@ Future<void> main() async {
     final session = await AudioSession.instance;
 
     await session.configure(
-      const AudioSessionConfiguration.speech(),
+      const AudioSessionConfiguration.music(),
     );
   } catch (error, stackTrace) {
     debugPrint('Audio session initialization error: $error');
