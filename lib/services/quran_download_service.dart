@@ -363,8 +363,11 @@ class QuranDownloadService {
     final prefix = '$edition|$surahNumber|';
     final keys = _manifest.keys.where((key) => key.startsWith(prefix) || key == _completeKey(edition, surahNumber)).toList();
     for (final key in keys) {
-      final file = File(_manifest[key]!);
-      if (await file.exists()) await file.delete();
+      final path = _manifest[key]!;
+      if (path != 'true') {
+        final file = File(path);
+        if (await file.exists()) await file.delete();
+      }
       _manifest.remove(key);
     }
     await _saveManifest();
