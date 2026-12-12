@@ -1,5 +1,5 @@
 flutter_launcher_icons:
   android: true
   ios: false
-  image_path: "assets/app_icon.png"
+  image_path: "assets/Golden Crescent Mosque Azan Icon.png"
   min_sdk_android: 21
