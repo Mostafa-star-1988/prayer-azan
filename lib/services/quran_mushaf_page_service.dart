@@ -31,6 +31,14 @@ class QuranMushafPageService {
     return await file.exists() && await file.length() > 1024;
   }
 
+  /// Returns a previously cached page immediately, without network access.
+  Future<String?> getCachedPageSvg(int page) async {
+    final file = await _fileFor(page);
+    if (!await file.exists() || await file.length() <= 1024) return null;
+    final cached = await file.readAsString();
+    return cached.contains('<svg') ? cached : null;
+  }
+
   bool _cancelRequested = false;
 
   Future<void> cancelDownloads() async {
