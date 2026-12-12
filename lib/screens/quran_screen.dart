@@ -2435,7 +2435,7 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
         final attrs = match.group(1)!;
         final classes = RegExp('\\bclass="([^"]*)"').firstMatch(attrs);
         if (classes != null) {
-          final updated = classes.group(1)!.split(RegExp(r'\\s+'));
+          final updated = classes.group(1)!.split(RegExp(r'\s+'));
           if (!updated.contains('is-active')) updated.add('is-active');
           return '<g${attrs.replaceFirst(classes.group(0)!, 'class="${updated.join(' ')}"')}>';
         }
