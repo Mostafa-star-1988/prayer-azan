@@ -27,10 +27,11 @@ class QuranDownloadProgress {
   double get fraction {
     if (totalTracks <= 0) return 0;
     final current = expectedBytes > 0
-        ? (currentBytes / expectedBytes).clamp(0.0, 1.0)
+        ? (currentBytes / expectedBytes).clamp(0.0, 1.0).toDouble()
         : 0.0;
     return ((completedTracks + current) / totalTracks)
-        .clamp(0.0, 1.0);
+        .clamp(0.0, 1.0)
+        .toDouble();
   }
 }
 
@@ -211,19 +212,26 @@ class QuranDownloadService {
     }
 
     final uri = Uri.parse('$_apiBase/surah/$surahNumber/$edition');
-    final apiClient = HttpClient()..connectionTimeout = const Duration(seconds: 20);
-    final HttpClientResponse response;
+    final apiClient = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 20);
+    late final String body;
     try {
-      final request = await apiClient.getUrl(uri).timeout(const Duration(seconds: 20));
-      response = await request.close().timeout(const Duration(seconds: 30));
+      final request = await apiClient
+          .getUrl(uri)
+          .timeout(const Duration(seconds: 20));
+      final response = await request
+          .close()
+          .timeout(const Duration(seconds: 30));
+      if (response.statusCode != HttpStatus.ok) {
+        await response.drain<void>();
+        throw HttpException(
+          'تعذر جلب قائمة آيات السورة (${response.statusCode})',
+        );
+      }
+      body = await utf8.decoder.bind(response).join();
     } finally {
       apiClient.close(force: true);
     }
-    if (response.statusCode != HttpStatus.ok) {
-      await response.drain<void>();
-      throw HttpException('تعذر جلب قائمة آيات السورة (${response.statusCode})');
-    }
-    final body = await utf8.decoder.bind(response).join();
     final decoded = jsonDecode(body);
     if (decoded is! Map || decoded['code'] != 200) {
       throw const FormatException('استجابة بيانات التلاوة غير صالحة');
@@ -377,8 +385,11 @@ class QuranDownloadService {
     await _ensureManifest();
     final keys = _manifest.keys.where((key) => key.startsWith('$edition|')).toList();
     for (final key in keys) {
-      final file = File(_manifest[key]!);
-      if (await file.exists()) await file.delete();
+      final path = _manifest[key]!;
+      if (path != 'true') {
+        final file = File(path);
+        if (await file.exists()) await file.delete();
+      }
       _manifest.remove(key);
     }
     await _saveManifest();
