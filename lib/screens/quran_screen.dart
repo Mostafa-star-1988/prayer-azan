@@ -1405,6 +1405,33 @@ class _QuranReaderScreenState
   // اختيار الآية
   // ----------------------------------------------------------
 
+  Future<void> _downloadAyahOffline(_AyahInfo ayah) async {
+    final edition = reciters[_selectedReciter];
+    if (edition == null) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('جارٍ تنزيل الآية ${ayah.numberInSurah}...')),
+    );
+
+    try {
+      await QuranDownloadService.instance.downloadAyah(
+        surahNumber: widget.surahNumber,
+        ayahNumber: ayah.numberInSurah,
+        edition: edition,
+        onProgress: (_) {},
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تم حفظ الآية ${ayah.numberInSurah} للاستماع دون إنترنت')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر تنزيل الآية: $error')),
+      );
+    }
+  }
+
   void _selectAyah(int number) {
     if (number < 1 || number > _ayahs.length) return;
 
@@ -1781,6 +1808,17 @@ class _QuranReaderScreenState
                         color: _quranPurple,
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton(
+                      tooltip: 'تنزيل الآية للاستماع دون إنترنت',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => _downloadAyahOffline(ayah),
+                      icon: const Icon(
+                        Icons.download_for_offline,
+                        color: _quranPurple,
+                        size: 20,
                       ),
                     ),
                   ],
