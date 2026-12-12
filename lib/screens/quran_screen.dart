@@ -793,6 +793,7 @@ class _QuranReaderScreenState
   List<_AyahInfo> _ayahs = [];
   final Map<int, GlobalKey> _ayahKeys = {};
   int? _currentMushafPage;
+  int? _lastAutoScrollPage;
 
   bool _loading = true;
   bool _showTranslation = false;
@@ -1207,8 +1208,9 @@ class _QuranReaderScreenState
   void _scrollToPlayingAyah(_AyahInfo ayah) {
     if (_disposed || !mounted || _ayahs.isEmpty) return;
 
-    final pageChanged = _currentMushafPage != null &&
-        _currentMushafPage != ayah.page;
+    final pageChanged = _lastAutoScrollPage != null &&
+        _lastAutoScrollPage != ayah.page;
+    _lastAutoScrollPage = ayah.page;
     final target = pageChanged
         ? _ayahs.firstWhere(
             (item) => item.page == ayah.page,
@@ -1364,6 +1366,7 @@ class _QuranReaderScreenState
         _playing = false;
         _playingAyah = 0;
         _currentMushafPage = null;
+        _lastAutoScrollPage = null;
       });
     } catch (e) {
       if (!mounted) return;
