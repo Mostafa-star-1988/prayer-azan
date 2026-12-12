@@ -30,8 +30,8 @@ Future<void> main() async {
       config: const AudioServiceConfig(
         androidNotificationChannelId: 'com.prayerazan.audio',
         androidNotificationChannelName: 'PRAYER AZAN - القرآن الكريم',
-        androidNotificationOngoing: false,
-        androidStopForegroundOnPause: true,
+        androidNotificationOngoing: true,
+        androidStopForegroundOnPause: false,
       ),
     );
   } catch (error, stackTrace) {
@@ -55,7 +55,7 @@ Future<void> main() async {
     final session = await AudioSession.instance;
 
     await session.configure(
-      const AudioSessionConfiguration.music(),
+      const AudioSessionConfiguration.speech(),
     );
   } catch (error, stackTrace) {
     debugPrint('Audio session initialization error: $error');
