@@ -120,7 +120,9 @@ class QuranDownloadService {
     final valid = <int>[];
     for (final number in found) {
       final paths = _manifest.entries
-          .where((entry) => entry.key.startsWith('$edition|$number|'))
+          .where((entry) =>
+              entry.key.startsWith('$edition|$number|') &&
+              !entry.key.endsWith('|complete'))
           .map((entry) => entry.value);
       var allValid = true;
       for (final path in paths) {
