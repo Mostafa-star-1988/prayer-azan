@@ -88,68 +88,94 @@ workflows:
 
       - name: Prepare iOS notification sounds
         script: |
-          set -e
+          set -euo pipefail
+          set -x
 
           APP_PATH="build/ios/iphoneos/Runner.app"
-
           test -d "$APP_PATH"
 
+          # macOS afconvert is preferred for native CAF output.
+          # FFmpeg is retained as a fallback.
           convert_caf() {
             SOURCE="$1"
             DESTINATION="$2"
+            OUTPUT="$APP_PATH/$DESTINATION"
 
             if [ ! -s "$SOURCE" ]; then
-              echo "Missing audio source: $SOURCE"
-              exit 1
+              echo "WARNING: Audio source is missing or empty: $SOURCE"
+              return 1
             fi
 
-            ffmpeg -y \
-              -i "$SOURCE" \
-              -t 30 \
-              -vn \
-              -ac 1 \
-              -ar 44100 \
-              -c:a pcm_s16le \
-              "$APP_PATH/$DESTINATION"
+            rm -f "$OUTPUT"
 
-            test -s "$APP_PATH/$DESTINATION"
-            echo "Created: $DESTINATION"
+            if command -v afconvert >/dev/null 2>&1; then
+              if afconvert -f caff -d LEI16 -c 1 "$SOURCE" "$OUTPUT"; then
+                test -s "$OUTPUT" && { echo "Created with afconvert: $DESTINATION"; return 0; }
+              fi
+            fi
+
+            if command -v ffmpeg >/dev/null 2>&1; then
+              if ffmpeg -nostdin -hide_banner -loglevel warning -y \
+                -i "$SOURCE" -t 30 -vn -ac 1 -ar 44100 \
+                -c:a pcm_s16le -f caf "$OUTPUT"; then
+                test -s "$OUTPUT" && { echo "Created with ffmpeg: $DESTINATION"; return 0; }
+              fi
+            fi
+
+            echo "WARNING: Could not convert $SOURCE to CAF."
+            rm -f "$OUTPUT"
+            return 1
           }
 
-          convert_caf "assets/audio/adhan_mohamed_refaat1.mp3" "adhan_mohamed_refaat1.caf"
-          convert_caf "assets/audio/adhan_mohamed_refaat2.mp3" "adhan_mohamed_refaat2.caf"
-          convert_caf "assets/audio/adhan_Abed Albase.mp3" "adhan_Abed_Albase.caf"
-          convert_caf "assets/audio/adhan_Ahmad Nuyne3.mp3" "adhan_Ahmad_Nuyne3.caf"
-          convert_caf "assets/audio/adhan_Al-fajer - Malek chebae.mp3" "adhan_Al_fajer_Malek_chebae.caf"
-          convert_caf "assets/audio/adhan_Ghazi A-Sa'adoni.mp3" "adhan_Ghazi_A_Sa_adoni.caf"
-          convert_caf "assets/audio/adhan_Hamad Deghreri.mp3" "adhan_Hamad_Deghreri.caf"
-          convert_caf "assets/audio/adhan_Hamdan Almalki.mp3" "adhan_Hamdan_Almalki.caf"
-          convert_caf "assets/audio/adhan_Ibrahim Al-Arkani.mp3" "adhan_Ibrahim_Al_Arkani.caf"
-          convert_caf "assets/audio/adhan_Majed Al-hamathani.mp3" "adhan_Majed_Al_hamathani.caf"
-          convert_caf "assets/audio/adhan_Makkah.mp3" "adhan_Makkah.caf"
-          convert_caf "assets/audio/adhan_Mansoor Az-Zahrani.mp3" "adhan_Mansoor_Az-Zahrani.caf"
-          convert_caf "assets/audio/adhan_Mishary Alafasi.mp3" "adhan_Mishary_Alafasi.caf"
-          convert_caf "assets/audio/adhan_Mohammad Almenshawy.mp3" "adhan_Mohammad_Almenshawy.caf"
-          convert_caf "assets/audio/adhan_Nasser Alqatami.mp3" "adhan_Nasser_Alqatami.caf"
-          convert_caf "assets/audio/adhan_Suhaib Khatba.mp3" "adhan_Suhaib_Khatba.caf"
+          # Convert every available notification sound. Optional sounds must
+          # not prevent the unsigned iOS application from being packaged.
+          FAILED=0
+          convert_optional() {
+            if ! convert_caf "$1" "$2"; then
+              echo "Optional notification sound skipped: $1"
+              FAILED=$((FAILED + 1))
+            fi
+          }
 
-          convert_caf "assets/audio/Allahmsally.mp3" "Allahmsally.caf"
-          convert_caf "assets/audio/dua_shaarawy.mp3" "dua_shaarawy_30s.caf"
+          convert_optional "assets/audio/adhan_mohamed_refaat1.mp3" "adhan_mohamed_refaat1.caf"
+          convert_optional "assets/audio/adhan_mohamed_refaat2.mp3" "adhan_mohamed_refaat2.caf"
+          convert_optional "assets/audio/adhan_Abed Albase.mp3" "adhan_Abed_Albase.caf"
+          convert_optional "assets/audio/adhan_Ahmad Nuyne3.mp3" "adhan_Ahmad_Nuyne3.caf"
+          convert_optional "assets/audio/adhan_Al-fajer - Malek chebae.mp3" "adhan_Al_fajer_Malek_chebae.caf"
+          convert_optional "assets/audio/adhan_Ghazi A-Sa'adoni.mp3" "adhan_Ghazi_A_Sa_adoni.caf"
+          convert_optional "assets/audio/adhan_Hamad Deghreri.mp3" "adhan_Hamad_Deghreri.caf"
+          convert_optional "assets/audio/adhan_Hamdan Almalki.mp3" "adhan_Hamdan_Almalki.caf"
+          convert_optional "assets/audio/adhan_Ibrahim Al-Arkani.mp3" "adhan_Ibrahim_Al_Arkani.caf"
+          convert_optional "assets/audio/adhan_Majed Al-hamathani.mp3" "adhan_Majed_Al_hamathani.caf"
+          convert_optional "assets/audio/adhan_Makkah.mp3" "adhan_Makkah.caf"
+          convert_optional "assets/audio/adhan_Mansoor Az-Zahrani.mp3" "adhan_Mansoor_Az-Zahrani.caf"
+          convert_optional "assets/audio/adhan_Mishary Alafasi.mp3" "adhan_Mishary_Alafasi.caf"
+          convert_optional "assets/audio/adhan_Mohammad Almenshawy.mp3" "adhan_Mohammad_Almenshawy.caf"
+          convert_optional "assets/audio/adhan_Nasser Alqatami.mp3" "adhan_Nasser_Alqatami.caf"
+          convert_optional "assets/audio/adhan_Suhaib Khatba.mp3" "adhan_Suhaib_Khatba.caf"
 
-          convert_caf "assets/audio/Timesalla.mp3" "Timesalla.caf"
-          convert_caf "assets/audio/Timesalla1.mp3" "Timesalla1.caf"
-          convert_caf "assets/audio/Timesalla2.mp3" "Timesalla2.caf"
+          convert_optional "assets/audio/Allahmsally.mp3" "Allahmsally.caf"
+          convert_optional "assets/audio/dua_shaarawy.mp3" "dua_shaarawy_30s.caf"
+          convert_optional "assets/audio/Timesalla.mp3" "Timesalla.caf"
+          convert_optional "assets/audio/Timesalla1.mp3" "Timesalla1.caf"
+          convert_optional "assets/audio/Timesalla2.mp3" "Timesalla2.caf"
 
-          # Per-prayer approach reminder sounds.
-          convert_caf "assets/audio/Iqtrabfajr.mp3" "Iqtrabfajr.caf"
-          convert_caf "assets/audio/Iqtrabdhur.mp3" "Iqtrabdhur.caf"
-          convert_caf "assets/audio/Iqtrabgom3a.mp3" "Iqtrabgom3a.caf"
-          convert_caf "assets/audio/Iqtrab3asr.mp3" "Iqtrab3asr.caf"
-          convert_caf "assets/audio/Iqtrabmagrieb.mp3" "Iqtrabmagrieb.caf"
-          convert_caf "assets/audio/Iqtrabisha.mp3" "Iqtrabisha.caf"
+          convert_optional "assets/audio/Iqtrabfajr.mp3" "Iqtrabfajr.caf"
+          convert_optional "assets/audio/Iqtrabdhur.mp3" "Iqtrabdhur.caf"
+          convert_optional "assets/audio/Iqtrabgom3a.mp3" "Iqtrabgom3a.caf"
+          convert_optional "assets/audio/Iqtrab3asr.mp3" "Iqtrab3asr.caf"
+          convert_optional "assets/audio/Iqtrabmagrieb.mp3" "Iqtrabmagrieb.caf"
+          convert_optional "assets/audio/Iqtrabisha.mp3" "Iqtrabisha.caf"
 
-          echo "All iOS notification sounds prepared."
+          # These three are checked by the IPA packaging step and are essential.
+          for REQUIRED in "dua_shaarawy_30s.caf" "Allahmsally.caf" "Timesalla.caf"; do
+            if [ ! -s "$APP_PATH/$REQUIRED" ]; then
+              echo "ERROR: Required notification sound was not generated: $REQUIRED"
+              exit 1
+            fi
+          done
 
+          echo "Notification sound preparation finished. Skipped optional sounds: $FAILED"
       - name: Package unsigned IPA
         script: |
           set -e
