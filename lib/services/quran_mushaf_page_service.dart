@@ -1,113 +1,113 @@
-import 'dart:io';
-
 import 'package:flutter/services.dart';
-import 'package:path_provider/path_provider.dart';
 
-/// Reads the complete Madani Mushaf from bundled app assets.
-/// All 604 Hafs pages are packaged at build time; reading never needs a network.
+/// Offline Madani Mushaf reader.
+///
+/// The 604 SVG pages are bundled into the app during the Codemagic build.
+/// Reading never performs HTTP requests and never copies bundled pages to disk.
 class QuranMushafPageService {
   QuranMushafPageService._();
   static final QuranMushafPageService instance = QuranMushafPageService._();
 
-  Future<Directory> _directory() async {
-    final docs = await getApplicationDocumentsDirectory();
-    final dir = Directory('${docs.path}/quran_mushaf_svg');
-    if (!await dir.exists()) {
-      await dir.create(recursive: true);
+  static const int totalPages = 604;
+
+  // Keep only the current page and a small number of nearby pages in memory.
+  // The original SVG files remain bundled locally in the installed app.
+  final Map<int, String> _memoryPages = <int, String>{};
+  final Map<int, Future<String>> _inFlight = <int, Future<String>>{};
+  bool _cancelRequested = false;
+
+  String _assetPath(int page) =>
+      'assets/mushaf_pages/${page.toString().padLeft(3, '0')}.svg';
+
+  void _validatePage(int page) {
+    if (page < 1 || page > totalPages) {
+      throw RangeError.range(page, 1, totalPages, 'page');
     }
-    return dir;
   }
 
-  Future<File> _fileFor(int page) async {
-    if (page < 1 || page > 604) {
-      throw RangeError.range(page, 1, 604, 'page');
+  void _remember(int page, String svg) {
+    _memoryPages.remove(page);
+    _memoryPages[page] = svg;
+    while (_memoryPages.length > 3) {
+      _memoryPages.remove(_memoryPages.keys.first);
     }
-    final dir = await _directory();
-    return File('${dir.path}/page_${page.toString().padLeft(3, '0')}.svg');
+  }
+
+  /// Loads a bundled page directly. No network or filesystem access is used.
+  Future<String?> getCachedPageSvg(int page) async {
+    _validatePage(page);
+    final memory = _memoryPages[page];
+    if (memory != null) return memory;
+
+    try {
+      final pending = _inFlight[page] ?? _loadBundledPage(page);
+      _inFlight[page] = pending;
+      final svg = await pending;
+      return svg;
+    } catch (_) {
+      return null;
+    } finally {
+      _inFlight.remove(page);
+    }
+  }
+
+  Future<String> _loadBundledPage(int page) async {
+    final svg = await rootBundle.loadString(_assetPath(page));
+    if (!svg.contains('<svg') || svg.length < 1024) {
+      throw FormatException('ملف صفحة المصحف رقم $page غير صالح');
+    }
+    _remember(page, svg);
+    return svg;
   }
 
   Future<bool> isPageSaved(int page) async =>
       await getCachedPageSvg(page) != null;
 
-  // Keep a small in-memory window so page changes and screen re-entry
-  // do not repeatedly read and parse the same SVG from disk.
-  final Map<int, String> _memoryPages = <int, String>{};
-  final Map<int, Future<String>> _inFlight = <int, Future<String>>{};
-
-  void _remember(int page, String svg) {
-    _memoryPages.remove(page);
-    _memoryPages[page] = svg;
-    while (_memoryPages.length > 5) {
-      _memoryPages.remove(_memoryPages.keys.first);
-    }
-  }
-
-  /// Returns a bundled page (or its local disk copy) without network access.
-  Future<String?> getCachedPageSvg(int page) async {
-    if (page < 1 || page > 604) {
-      throw RangeError.range(page, 1, 604, 'page');
-    }
-    final memory = _memoryPages[page];
-    if (memory != null) return memory;
-    final file = await _fileFor(page);
-    if (await file.exists() && await file.length() > 1024) {
-      final cached = await file.readAsString();
-      if (cached.contains('<svg')) {
-        _remember(page, cached);
-        return cached;
-      }
-    }
-    try {
-      final bundled = await rootBundle.loadString(_assetPath(page));
-      if (!bundled.contains('<svg') || bundled.length < 1024) return null;
-      _remember(page, bundled);
-      return bundled;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  String _assetPath(int page) =>
-      'assets/mushaf_pages/${page.toString().padLeft(3, '0')}.svg';
-
-  bool _cancelRequested = false;
-
   Future<void> cancelDownloads() async {
     _cancelRequested = true;
   }
 
+  /// Verifies all 604 bundled pages. This is an integrity check, not a
+  /// download: all pages are already included in the installed application.
   Future<void> downloadAllPages({
     required void Function(int completed, int total) onProgress,
   }) async {
     _cancelRequested = false;
-    for (var page = 1; page <= 604; page++) {
+    for (var page = 1; page <= totalPages; page++) {
       if (_cancelRequested) throw const _MushafDownloadCancelled();
-      await getPageSvg(page);
-      onProgress(page, 604);
+      try {
+        final svg = await rootBundle.loadString(_assetPath(page));
+        if (!svg.contains('<svg') || svg.length < 1024) {
+          throw FormatException('ملف صفحة المصحف رقم $page غير صالح');
+        }
+      } catch (error) {
+        throw StateError(
+          'صفحة المصحف رقم $page غير موجودة داخل التطبيق. '
+          'أعد البناء بعد تجهيز ملفات المصحف. التفاصيل: $error',
+        );
+      }
+      onProgress(page, totalPages);
     }
   }
 
   Future<void> prefetchPage(int page) async {
-    if (page < 1 || page > 604 || _cancelRequested) return;
+    if (page < 1 || page > totalPages || _cancelRequested) return;
     try {
       await getPageSvg(page);
     } catch (_) {
-      // Prefetch is best-effort; it must never interrupt reading.
+      // Prefetch is best-effort and must never interrupt reading.
     }
   }
 
   Future<String> getPageSvg(int page, {bool forceRefresh = false}) async {
-    if (page < 1 || page > 604) {
-      throw RangeError.range(page, 1, 604, 'page');
-    }
+    _validatePage(page);
     if (!forceRefresh) {
       final memory = _memoryPages[page];
       if (memory != null) return memory;
       final pending = _inFlight[page];
       if (pending != null) return pending;
     }
-
-    final future = _fetchAndCachePage(page, forceRefresh: forceRefresh);
+    final future = _loadBundledPage(page);
     _inFlight[page] = future;
     try {
       return await future;
@@ -116,28 +116,9 @@ class QuranMushafPageService {
     }
   }
 
-  Future<String> _fetchAndCachePage(
-    int page, {
-    required bool forceRefresh,
-  }) async {
-    if (_cancelRequested) throw const _MushafDownloadCancelled();
-    final file = await _fileFor(page);
-    final body = await rootBundle.loadString(_assetPath(page));
-    if (!body.contains('<svg') || body.length < 1024) {
-      throw FormatException('ملف صفحة المصحف رقم $page غير صالح');
-    }
-    if (_cancelRequested) throw const _MushafDownloadCancelled();
-    final temp = File('${file.path}.part');
-    await temp.writeAsString(body, flush: true);
-    if (await file.exists()) await file.delete();
-    await temp.rename(file.path);
-    _remember(page, body);
-    return body;
-  }
-
   Future<void> deleteCachedPage(int page) async {
-    final file = await _fileFor(page);
-    if (await file.exists()) await file.delete();
+    _validatePage(page);
+    _memoryPages.remove(page);
   }
 }
 
