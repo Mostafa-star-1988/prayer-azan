@@ -79,7 +79,7 @@ workflows:
           xcodebuild -version
 
           # Generate Flutter/Xcode configuration without asking Flutter to sign.
-          flutter build ios --release --config-only
+          flutter build ios --release --no-codesign --config-only
 
           test -d ios/Runner.xcworkspace
           test -f ios/Runner.xcodeproj/project.pbxproj
