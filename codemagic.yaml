@@ -71,7 +71,7 @@ workflows:
 
       - name: Build unsigned iOS application (with full diagnostics)
         script: |
-          set -o pipefail
+          set -euo pipefail
 
           echo "Flutter version:"
           flutter --version
@@ -82,17 +82,39 @@ workflows:
           echo "Building device app without Apple code signing..."
           flutter build ios --release --no-codesign --verbose 2>&1 | tee /tmp/prayer-azan-ios-build.log
 
-          APP_PATH="build/ios/iphoneos/Runner.app"
-          test -d "$APP_PATH"
-          echo "Unsigned Runner.app generated successfully."
+          echo "Searching for generated Runner.app..."
+          find build/ios -type d -name Runner.app -print || true
+
+          APP_PATH="$(find build/ios -type d -name Runner.app -print -quit)"
+          if [ -z "$APP_PATH" ] || [ ! -d "$APP_PATH" ]; then
+            echo "ERROR: Flutter build completed but Runner.app was not found."
+            echo "Contents of build/ios:"
+            find build/ios -maxdepth 5 -print 2>/dev/null || true
+            echo "Last build log lines:"
+            tail -n 160 /tmp/prayer-azan-ios-build.log || true
+            exit 1
+          fi
+
+          echo "Unsigned Runner.app generated at: $APP_PATH"
+          mkdir -p build/ios/iphoneos
+          if [ "$APP_PATH" != "build/ios/iphoneos/Runner.app" ]; then
+            rm -rf build/ios/iphoneos/Runner.app
+            cp -R "$APP_PATH" build/ios/iphoneos/Runner.app
+          fi
+          test -d build/ios/iphoneos/Runner.app
 
       - name: Prepare iOS notification sounds
         script: |
           set -euo pipefail
           set -x
 
-          APP_PATH="build/ios/iphoneos/Runner.app"
-          test -d "$APP_PATH"
+          APP_PATH="$(find build/ios -type d -name Runner.app -print -quit)"
+          if [ -z "$APP_PATH" ] || [ ! -d "$APP_PATH" ]; then
+            echo "ERROR: Runner.app not found. Build output tree:"
+            find build/ios -maxdepth 5 -print 2>/dev/null || true
+            exit 1
+          fi
+          echo "Using app bundle: $APP_PATH"
 
           # macOS afconvert is preferred for native CAF output.
           # FFmpeg is retained as a fallback.
