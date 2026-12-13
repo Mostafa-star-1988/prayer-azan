@@ -2351,7 +2351,9 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
   Future<void> _loadPage() async {
     final requestedPage = _page;
     setState(() {
-      _loading = _svg == null;
+      // Keep the current page visible while the next local SVG is prepared.
+      // The small progress mark is non-blocking when an old page is on screen.
+      _loading = true;
       _error = null;
       _translation = null;
     });
