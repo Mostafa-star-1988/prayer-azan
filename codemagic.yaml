@@ -69,10 +69,22 @@ workflows:
 
           ffmpeg -version
 
-      - name: Build unsigned iOS application
+      - name: Build unsigned iOS application (with full diagnostics)
         script: |
-          set -e
-          flutter build ios --release --no-codesign
+          set -o pipefail
+
+          echo "Flutter version:"
+          flutter --version
+
+          echo "Xcode version:"
+          xcodebuild -version
+
+          echo "Building device app without Apple code signing..."
+          flutter build ios --release --no-codesign --verbose 2>&1 | tee /tmp/prayer-azan-ios-build.log
+
+          APP_PATH="build/ios/iphoneos/Runner.app"
+          test -d "$APP_PATH"
+          echo "Unsigned Runner.app generated successfully."
 
       - name: Prepare iOS notification sounds
         script: |
@@ -168,6 +180,7 @@ workflows:
       - build/ios/ipa/*.ipa
       - build/ios/iphoneos/*.app
       - /tmp/xcodebuild_logs/*.log
+      - /tmp/prayer-azan-ios-build.log
 
   prayer-azan-android:
     name: PRAYER AZAN - Android
