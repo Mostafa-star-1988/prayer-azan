@@ -18,14 +18,13 @@ class AndroidAdhanScheduler {
   /// سبب آخر فشل في تحديث مواعيد الأذان.
   String? lastScheduleError;
 
-  static const String _duaEnabledKey = 'post_adhan_dua_enabled';  static const String _duaPathKey = 'post_adhan_dua_asset_path';
+  static const String _duaEnabledKey = 'post_adhan_dua_enabled';
+  static const String _duaPathKey = 'post_adhan_dua_asset_path';
 
   static const String _defaultDuaPath =
       'assets/audio/dua_shaarawy.mp3';
 
   static const int _daysToSchedule = 30;
-
-
 
   static const List<String> _prayerNames = [
     'الفجر',
