@@ -175,8 +175,8 @@ class QiblaScreen extends StatelessWidget {
 
     if (compassStream == null) {
       return Scaffold(
-        backgroundColor: _background,
-        appBar: _buildAppBar(),
+        backgroundColor: pageBackground,
+        appBar: _buildAppBar(palette),
         body: _buildMessage(
           icon: Icons.explore_off_rounded,
           title: 'البوصلة غير متاحة',
