@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import '../services/prayer_theme_service.dart';
 import 'package:flutter/services.dart';
 import 'package:adhan/adhan.dart';
 import 'package:http/http.dart' as http;
@@ -1769,12 +1770,15 @@ class _HomeScreenState extends State<HomeScreen>
 
   @override
   Widget build(BuildContext context) {
+    final palette = PrayerThemeService.instance.palette;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final pageBackground = isDark ? palette.darkBackground : palette.lightBackground;
     if (_isLoading) {
       return const Scaffold(
-        backgroundColor: _background,
+        backgroundColor: pageBackground,
         body: Center(
           child: CircularProgressIndicator(
-            color: _purple,
+            color: palette.primary,
           ),
         ),
       );
@@ -1783,9 +1787,9 @@ class _HomeScreenState extends State<HomeScreen>
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: _background,
+        backgroundColor: pageBackground,
         body: RefreshIndicator(
-          color: _purple,
+          color: palette.primary,
           onRefresh: _refreshSettings,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
