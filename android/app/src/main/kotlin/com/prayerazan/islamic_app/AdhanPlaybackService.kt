@@ -316,12 +316,17 @@ class AdhanPlaybackService : Service() {
             .setContentText(message)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentIntent(openPendingIntent)
+            // Show adhan controls on the lock screen when device privacy settings allow it.
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setCategory(Notification.CATEGORY_ALARM)
             .setOngoing(true)
+            .setAutoCancel(false)
             .setOnlyAlertOnce(true)
+            // One tap stops the current adhan and its scheduled dua.
             .addAction(
                 Notification.Action.Builder(
-                    android.R.drawable.ic_media_pause,
-                    "إيقاف التشغيل",
+                    android.R.drawable.ic_menu_close_clear_cancel,
+                    "إيقاف الأذان",
                     stopPendingIntent
                 ).build()
             )
