@@ -2,6 +2,7 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import '../services/prayer_theme_service.dart';
 import 'package:flutter_compass/flutter_compass.dart';
 import 'package:adhan/adhan.dart';
 
@@ -115,18 +116,18 @@ class QiblaScreen extends StatelessWidget {
   // APP BAR
   // =========================================================
 
-  PreferredSizeWidget _buildAppBar() {
+  PreferredSizeWidget _buildAppBar(PrayerThemePalette palette) {
     return AppBar(
-      backgroundColor: _background,
-      foregroundColor: _purple,
+      backgroundColor: palette.lightBackground,
+      foregroundColor: palette.primary,
       elevation: 0,
       centerTitle: true,
-      title: const Column(
+      title: Column(
         children: [
           Text(
             'اتجاه القبلة',
             style: TextStyle(
-              color: _darkText,
+              color: palette.primary,
               fontSize: 19,
               fontWeight: FontWeight.bold,
             ),
@@ -143,8 +144,8 @@ class QiblaScreen extends StatelessWidget {
           ),
         ],
       ),
-      iconTheme: const IconThemeData(
-        color: _purple,
+      iconTheme: IconThemeData(
+        color: palette.primary,
       ),
     );
   }
@@ -155,10 +156,13 @@ class QiblaScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = PrayerThemeService.instance.palette;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final pageBackground = isDark ? palette.darkBackground : palette.lightBackground;
     if (!hasValidCoordinates) {
       return Scaffold(
-        backgroundColor: _background,
-        appBar: _buildAppBar(),
+        backgroundColor: pageBackground,
+        appBar: _buildAppBar(palette),
         body: _buildMessage(
           icon: Icons.location_off_rounded,
           title: 'الموقع غير صحيح',
@@ -184,8 +188,8 @@ class QiblaScreen extends StatelessWidget {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: _background,
-        appBar: _buildAppBar(),
+        backgroundColor: pageBackground,
+        appBar: _buildAppBar(palette),
         body: StreamBuilder<CompassEvent>(
           stream: compassStream,
           builder: (context, snapshot) {
