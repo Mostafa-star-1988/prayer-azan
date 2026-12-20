@@ -10,6 +10,7 @@ import '../services/location_service.dart';
 import '../services/notification_service.dart';
 import '../services/prayer_audio_scheduler.dart';
 import '../services/settings_service.dart';
+import '../services/prayer_theme_service.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -1888,6 +1889,135 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Widget _buildAppearanceSection() {
+    final service = PrayerThemeService.instance;
+    final palette = service.palette;
+    return _buildCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            _tr('نظام الألوان', 'Color palette'),
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _purple),
+          ),
+          const SizedBox(height: 12),
+          AnimatedBuilder(
+            animation: service.paletteId,
+            builder: (context, child) => Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: PrayerThemePalette.palettes.map((item) {
+                final selected = service.paletteId.value == item.id;
+                return InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: _isSaving ? null : () async {
+                    await service.setPalette(item.id);
+                    if (mounted) setState(() {});
+                  },
+                  child: Container(
+                    width: 92,
+                    padding: const EdgeInsets.all(9),
+                    decoration: BoxDecoration(
+                      color: _card,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: selected ? item.primary : const Color(0xFFE7E0E5),
+                        width: selected ? 2 : 1,
+                      ),
+                    ),
+                    child: Column(
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            _themeDot(item.primary),
+                            const SizedBox(width: 5),
+                            _themeDot(item.accent),
+                          ],
+                        ),
+                        const SizedBox(height: 7),
+                        Text(
+                          _isArabic ? item.nameAr : item.nameEn,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: selected ? item.primary : _muted,
+                          ),
+                        ),
+                        if (selected)
+                          Icon(Icons.check_circle, size: 16, color: item.primary),
+                      ],
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+          const Divider(height: 28),
+          Text(
+            _tr('مظهر التطبيق', 'App appearance'),
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _purple),
+          ),
+          const SizedBox(height: 10),
+          AnimatedBuilder(
+            animation: service.mode,
+            builder: (context, child) => SegmentedButton<PrayerThemeMode>(
+              showSelectedIcon: true,
+              segments: [
+                ButtonSegment(
+                  value: PrayerThemeMode.system,
+                  label: Text(_tr('تلقائي', 'System')),
+                  icon: const Icon(Icons.brightness_auto_rounded),
+                ),
+                ButtonSegment(
+                  value: PrayerThemeMode.light,
+                  label: Text(_tr('فاتح', 'Light')),
+                  icon: const Icon(Icons.light_mode_rounded),
+                ),
+                ButtonSegment(
+                  value: PrayerThemeMode.dark,
+                  label: Text(_tr('داكن', 'Dark')),
+                  icon: const Icon(Icons.dark_mode_rounded),
+                ),
+              ],
+              selected: {service.mode.value},
+              onSelectionChanged: _isSaving ? null : (values) async {
+                await service.setMode(values.first);
+              },
+            ),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(13),
+            decoration: BoxDecoration(
+              color: palette.lightBackground,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: palette.primary.withValues(alpha: 0.18)),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.palette_outlined, color: palette.primary),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    _tr('يتم تطبيق اختيارك فوراً وحفظه تلقائياً.', 'Your choice is applied immediately and saved automatically.'),
+                    style: TextStyle(fontSize: 11, color: palette.primary, height: 1.5),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _themeDot(Color color) => Container(
+    width: 17,
+    height: 17,
+    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  );
+
   Widget _buildAboutSection() {
     return _buildCard(
       child: Row(
@@ -2106,6 +2236,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
               icon: Icons.language_rounded,
             ),
             _buildLanguageSection(),
+
+            _sectionHeading(
+              title: _tr('المظهر والثيم', 'Appearance and theme'),
+              subtitle: _tr('اختر ألوان وشكل التطبيق', 'Choose app colors and appearance'),
+              icon: Icons.palette_outlined,
+            ),
+            _buildAppearanceSection(),
 
             _sectionHeading(
               title: _tr(
