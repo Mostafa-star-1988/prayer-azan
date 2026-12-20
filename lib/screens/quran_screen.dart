@@ -34,6 +34,270 @@ const Color _quranSoftGold = Color(0xFFF5EBD8);
 const Color _quranText = Color(0xFF34233B);
 const Color _quranSecondaryText = Color(0xFF796D7D);
 
+
+// ============================================================
+// Tafsir editions and reader
+// ============================================================
+
+class _TafsirEdition {
+  final String identifier;
+  final String name;
+
+  const _TafsirEdition({
+    required this.identifier,
+    required this.name,
+  });
+}
+
+class _QuranTafsir {
+  static const String _baseUrl = 'https://api.alquran.cloud/v1';
+  static const String _preferenceKey = 'quran_selected_tafsir';
+  static List<_TafsirEdition>? _editions;
+  static final Map<String, String> _cache = {};
+
+  static Future<List<_TafsirEdition>> loadEditions() async {
+    if (_editions != null) return _editions!;
+
+    final uri = Uri.parse(
+      '$_baseUrl/edition?format=text&language=ar&type=tafsir',
+    );
+    final response = await http.get(uri).timeout(
+      const Duration(seconds: 20),
+    );
+    if (response.statusCode != 200) {
+      throw Exception('تعذر تحميل قائمة كتب التفسير');
+    }
+
+    final decoded = jsonDecode(response.body);
+    if (decoded['code'] != 200 || decoded['data'] is! List) {
+      throw Exception('استجابة قائمة التفسير غير صالحة');
+    }
+
+    final editions = <_TafsirEdition>[];
+    for (final item in decoded['data'] as List) {
+      if (item is! Map) continue;
+      final identifier = item['identifier']?.toString() ?? '';
+      final name = item['name']?.toString() ?? '';
+      if (identifier.isNotEmpty && name.isNotEmpty) {
+        editions.add(_TafsirEdition(
+          identifier: identifier,
+          name: name,
+        ));
+      }
+    }
+    if (editions.isEmpty) {
+      throw Exception('لم تتوفر كتب تفسير عربية من المصدر');
+    }
+
+    _editions = editions;
+    return editions;
+  }
+
+  static Future<String> loadAyah({
+    required int surah,
+    required int ayah,
+    required String edition,
+  }) async {
+    final key = '$edition:$surah:$ayah';
+    final cached = _cache[key];
+    if (cached != null) return cached;
+
+    final uri = Uri.parse(
+      '$_baseUrl/ayah/$surah:$ayah/$edition',
+    );
+    final response = await http.get(uri).timeout(
+      const Duration(seconds: 25),
+    );
+    if (response.statusCode != 200) {
+      throw Exception('تعذر تحميل تفسير الآية');
+    }
+
+    final decoded = jsonDecode(response.body);
+    if (decoded['code'] != 200) {
+      throw Exception('لم يرجع مصدر التفسير نصًا لهذه الآية');
+    }
+    final text = decoded['data']?['text']?.toString().trim() ?? '';
+    if (text.isEmpty) {
+      throw Exception('التفسير غير متاح لهذه الآية حاليًا');
+    }
+
+    _cache[key] = text;
+    return text;
+  }
+
+  static Future<void> show({
+    required BuildContext context,
+    required int surah,
+    required int ayah,
+    required String surahName,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    var editions = <_TafsirEdition>[];
+    var selected = prefs.getString(_preferenceKey);
+    String? tafsir;
+    String? error;
+    var loadingEditions = true;
+    var loadingTafsir = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: _quranCard,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          Future<void> loadSelected() async {
+            if (selected == null || selected!.isEmpty) return;
+            setSheetState(() {
+              loadingTafsir = true;
+              error = null;
+              tafsir = null;
+            });
+            try {
+              final result = await loadAyah(
+                surah: surah,
+                ayah: ayah,
+                edition: selected!,
+              );
+              if (!sheetContext.mounted) return;
+              setSheetState(() {
+                tafsir = result;
+                loadingTafsir = false;
+              });
+            } catch (e) {
+              if (!sheetContext.mounted) return;
+              setSheetState(() {
+                error = e.toString().replaceFirst('Exception: ', '');
+                loadingTafsir = false;
+              });
+            }
+          }
+
+          Future<void> initialize() async {
+            try {
+              final result = await loadEditions();
+              if (!sheetContext.mounted) return;
+              editions = result;
+              if (!editions.any((item) => item.identifier == selected)) {
+                selected = editions.first.identifier;
+              }
+              await prefs.setString(_preferenceKey, selected!);
+              setSheetState(() {
+                loadingEditions = false;
+              });
+              await loadSelected();
+            } catch (e) {
+              if (!sheetContext.mounted) return;
+              setSheetState(() {
+                loadingEditions = false;
+                error = e.toString().replaceFirst('Exception: ', '');
+              });
+            }
+          }
+
+          if (loadingEditions && editions.isEmpty) {
+            // Start loading once for this sheet; the future is guarded by this flag.
+            loadingEditions = false;
+            Future.microtask(initialize);
+          }
+
+          return SafeArea(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                18, 18, 18, 18 + MediaQuery.of(context).viewInsets.bottom,
+              ),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(context).size.height * 0.78,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'تفسير $surahName • الآية $ayah',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: _quranPurple,
+                        fontSize: 19,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    if (editions.isNotEmpty)
+                      DropdownButtonFormField<String>(
+                        value: selected,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'كتاب التفسير',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: editions.map((item) =>
+                          DropdownMenuItem<String>(
+                            value: item.identifier,
+                            child: Text(item.name,
+                              textDirection: TextDirection.rtl,
+                              overflow: TextOverflow.ellipsis),
+                          ),
+                        ).toList(),
+                        onChanged: (value) async {
+                          if (value == null) return;
+                          selected = value;
+                          await prefs.setString(_preferenceKey, value);
+                          await loadSelected();
+                        },
+                      ),
+                    const SizedBox(height: 14),
+                    if (loadingEditions || loadingTafsir)
+                      const Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Center(
+                          child: CircularProgressIndicator(color: _quranPurple),
+                        ),
+                      )
+                    else if (error != null)
+                      Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Text(error!, textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.redAccent)),
+                      )
+                    else if (tafsir != null)
+                      Flexible(
+                        child: SingleChildScrollView(
+                          child: SelectableText(
+                            tafsir!,
+                            textDirection: TextDirection.rtl,
+                            textAlign: TextAlign.justify,
+                            style: const TextStyle(
+                              color: _quranText,
+                              fontSize: 16,
+                              height: 1.9,
+                            ),
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'المصدر: Al Quran Cloud. يلزم اتصال بالإنترنت لتحميل التفسير لأول مرة.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: _quranSecondaryText,
+                        fontSize: 10,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
 // ============================================================
 // مفاتيح الحفظ
 // ============================================================
@@ -1975,6 +2239,19 @@ class _QuranReaderScreenState
                     : _quranPurple,
               ),
             ),
+            IconButton(
+              tooltip: 'تفسير الآية المحددة',
+              onPressed: () => _QuranTafsir.show(
+                context: context,
+                surah: widget.surahNumber,
+                ayah: _selectedAyah,
+                surahName: widget.surahName,
+              ),
+              icon: const Icon(
+                Icons.menu_book_rounded,
+                color: _quranPurple,
+              ),
+            ),
             const SizedBox(width: 5),
             OutlinedButton.icon(
               onPressed: _chooseReciter,
@@ -2869,6 +3146,13 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
                   _zoom = (_zoom + .1).clamp(.6, 2.5).toDouble())),
               _readerTool(icon: Icons.translate_rounded, label: 'الترجمة',
                 active: _showTranslation, onTap: _toggleTranslation),
+              _readerTool(icon: Icons.menu_book_rounded, label: 'التفسير',
+                onTap: () => _QuranTafsir.show(
+                  context: context,
+                  surah: _activeSurah,
+                  ayah: _activeAyah,
+                  surahName: _surah.arabicName,
+                )),
             ]),
         ),
         if (_downloadingAll) ...[
