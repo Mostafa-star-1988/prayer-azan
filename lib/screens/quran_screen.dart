@@ -750,7 +750,7 @@ class _QuranScreenState extends State<QuranScreen> {
         ),
       ),
       body: _loading
-          ? const Center(
+          ? Center(
               child: CircularProgressIndicator(
                 color: palette.primary,
               ),
