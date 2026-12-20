@@ -40,7 +40,7 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
 
   Future<void> _initialize() async {
     final prefs = await SharedPreferences.getInstance();
-    _adjustment = (prefs.getInt(_adjustmentKey) ?? 0).clamp(-2, 2);
+    _adjustment = (prefs.getInt(_adjustmentKey) ?? 0).clamp(-2, 2).toInt();
     try {
       final now = DateTime.now();
       final response = await http.get(
