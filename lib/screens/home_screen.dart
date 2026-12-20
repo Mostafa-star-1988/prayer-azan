@@ -25,6 +25,7 @@ import 'qibla_screen.dart';
 import 'quran_screen.dart';
 import 'settings_screen.dart';
 import 'imsakiah_screen.dart';
+import 'hijri_calendar_screen.dart';
 
 const Color _background = Color(0xFFF8F5EF);
 const Color _purple = Color(0xFF3A2543);
@@ -1511,6 +1512,14 @@ class _HomeScreenState extends State<HomeScreen>
             mainAxisSpacing: 11,
             childAspectRatio: 1.32,
             children: [
+              _buildServiceCard(
+                title: 'التقويم الهجري',
+                subtitle: 'الشهور والأيام والمناسبات الإسلامية',
+                icon: Icons.calendar_month_rounded,
+                onTap: () => unawaited(
+                  _openScreen(const HijriCalendarScreen()),
+                ),
+              ),
               _buildServiceCard(
                 title: 'إمساكية رمضان',
                 subtitle: 'جدول الشهر ومواعيد الإمساك والإفطار',
