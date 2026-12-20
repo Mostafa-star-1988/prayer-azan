@@ -2,6 +2,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../services/prayer_theme_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/adhkar_data.dart';
@@ -844,10 +845,13 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = PrayerThemeService.instance.palette;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final pageBackground = isDark ? palette.darkBackground : palette.lightBackground;
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-      backgroundColor: _pageBackground,
+      backgroundColor: pageBackground,
       appBar: AppBar(
         title: const Text(
           'الأذكار',
@@ -856,7 +860,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
           ),
         ),
         centerTitle: true,
-        backgroundColor: _primaryGreen,
+        backgroundColor: palette.primary,
         foregroundColor: Colors.white,
         elevation: 0,
         titleTextStyle: const TextStyle(
