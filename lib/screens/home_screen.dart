@@ -1774,7 +1774,7 @@ class _HomeScreenState extends State<HomeScreen>
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final pageBackground = isDark ? palette.darkBackground : palette.lightBackground;
     if (_isLoading) {
-      return const Scaffold(
+      return Scaffold(
         backgroundColor: pageBackground,
         body: Center(
           child: CircularProgressIndicator(
