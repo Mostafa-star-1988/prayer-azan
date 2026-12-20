@@ -974,7 +974,16 @@ class NotificationService {
       );
     }
 
-    final voiceIndex = await _getAdhanVoiceIndex();
+    final prayerId = switch (prayerName) {
+      'الفجر' => 'fajr',
+      'الظهر' => 'dhuhr',
+      'العصر' => 'asr',
+      'المغرب' => 'maghrib',
+      'العشاء' => 'isha',
+      _ => 'fajr',
+    };
+    final voiceIndex =
+        await PrayerAdhanVoiceSettings.loadForPrayer(prayerId);
 
     await _notifications.show(
       id,
