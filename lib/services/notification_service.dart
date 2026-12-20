@@ -8,6 +8,7 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../models/prayer_settings.dart';
 import 'prayer_service.dart';
+import 'prayer_adhan_voice_settings.dart';
 
 class NotificationService {
   final FlutterLocalNotificationsPlugin _notifications =
@@ -93,9 +94,6 @@ class NotificationService {
       ios: 'adhan_Suhaib_Khatba.caf',
     ),
   ];
-
-  static const String _adhanVoicePreferenceKey =
-      'adhan_voice_index';
 
   static const String _postAdhanDuaEnabledKey =
       'post_adhan_dua_enabled';
@@ -277,14 +275,6 @@ class NotificationService {
   // اختيار صوت الأذان
   // =========================================================
 
-  Future<int> _getAdhanVoiceIndex() async {
-    final preferences = await SharedPreferences.getInstance();
-
-    final index =
-        preferences.getInt(_adhanVoicePreferenceKey) ?? 0;
-
-    return index.clamp(0, _adhanSounds.length - 1).toInt();
-  }
 
   String _adhanAndroidChannelId(int index) {
     return '${_baseChannelId}_adhan_$index';
@@ -357,7 +347,7 @@ class NotificationService {
     final duaEnabled =
         preferences.getBool(_postAdhanDuaEnabledKey) ?? false;
 
-    final voiceIndex = await _getAdhanVoiceIndex();
+    final voiceIndexes = await PrayerAdhanVoiceSettings.loadAll();
 
     for (int day = 0; day < _daysToSchedule; day++) {
       final date = DateTime(
@@ -376,7 +366,7 @@ class NotificationService {
         date: date,
         settings: settings,
         postAdhanDuaEnabled: duaEnabled,
-        adhanVoiceIndex: voiceIndex,
+        adhanVoiceIndexes: voiceIndexes,
       );
     }
 
@@ -731,7 +721,7 @@ class NotificationService {
     required DateTime date,
     required PrayerSettings settings,
     required bool postAdhanDuaEnabled,
-    required int adhanVoiceIndex,
+    required Map<String, int> adhanVoiceIndexes,
   }) async {
     final now = tz.TZDateTime.now(tz.local);
 
@@ -757,6 +747,9 @@ class NotificationService {
 
       final scheduledTime =
           tz.TZDateTime.from(prayerTime, tz.local);
+
+      final prayerId = PrayerAdhanVoiceSettings.prayers[i]['id']!;
+      final adhanVoiceIndex = adhanVoiceIndexes[prayerId] ?? 0;
 
       // إشعار موعد الصلاة.
       // الأذان الفعلي في Android تشغله خدمة Android الأصلية.
