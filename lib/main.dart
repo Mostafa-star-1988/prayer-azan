@@ -9,6 +9,7 @@ import 'screens/home_screen.dart';
 import 'services/quran_audio_handler.dart';
 import 'services/app_language_service.dart';
 import 'services/settings_service.dart';
+import 'services/prayer_theme_service.dart';
 import 'services/android_adhan_service.dart';
 import 'services/android_adhan_scheduler.dart';
 
@@ -156,42 +157,70 @@ class _PrayerAzanAppState extends State<PrayerAzanApp>
     return ValueListenableBuilder<Locale>(
       valueListenable: AppLanguageService.localeNotifier,
       builder: (context, locale, child) {
-        return MaterialApp(
-          debugShowCheckedModeBanner: false,
-          title: 'PRAYER AZAN',
-          locale: locale,
-
-          supportedLocales: const [
-            Locale('ar'),
-            Locale('en'),
-          ],
-
-          localizationsDelegates: const [
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-
-          theme: ThemeData(
-            useMaterial3: true,
-            primaryColor: PrayerAzanApp.primaryPurple,
-            scaffoldBackgroundColor:
-                PrayerAzanApp.backgroundIvory,
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: PrayerAzanApp.primaryPurple,
-              primary: PrayerAzanApp.primaryPurple,
-              secondary: PrayerAzanApp.accentGold,
-              surface: PrayerAzanApp.backgroundIvory,
-            ),
-            appBarTheme: const AppBarTheme(
-              backgroundColor: PrayerAzanApp.primaryPurple,
-              foregroundColor: Colors.white,
-              centerTitle: true,
-              elevation: 0,
-            ),
-          ),
-
-          home: const HomeScreen(),
+        return AnimatedBuilder(
+          animation: Listenable.merge([
+            PrayerThemeService.instance.paletteId,
+            PrayerThemeService.instance.mode,
+          ]),
+          builder: (context, child) {
+            final palette = PrayerThemeService.instance.palette;
+            final lightScheme = ColorScheme.fromSeed(
+              seedColor: palette.primary,
+              brightness: Brightness.light,
+              primary: palette.primary,
+              secondary: palette.accent,
+              surface: palette.lightBackground,
+            );
+            final darkScheme = ColorScheme.fromSeed(
+              seedColor: palette.primary,
+              brightness: Brightness.dark,
+              primary: palette.accent,
+              secondary: palette.accent,
+              surface: palette.darkBackground,
+            );
+            return MaterialApp(
+              debugShowCheckedModeBanner: false,
+              title: 'PRAYER AZAN',
+              locale: locale,
+              supportedLocales: const [Locale('ar'), Locale('en')],
+              localizationsDelegates: const [
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              themeMode: switch (PrayerThemeService.instance.mode.value) {
+                PrayerThemeMode.light => ThemeMode.light,
+                PrayerThemeMode.dark => ThemeMode.dark,
+                PrayerThemeMode.system => ThemeMode.system,
+              },
+              theme: ThemeData(
+                useMaterial3: true,
+                colorScheme: lightScheme,
+                primaryColor: palette.primary,
+                scaffoldBackgroundColor: palette.lightBackground,
+                appBarTheme: AppBarTheme(
+                  backgroundColor: palette.primary,
+                  foregroundColor: Colors.white,
+                  centerTitle: true,
+                  elevation: 0,
+                ),
+              ),
+              darkTheme: ThemeData(
+                useMaterial3: true,
+                brightness: Brightness.dark,
+                colorScheme: darkScheme,
+                scaffoldBackgroundColor: palette.darkBackground,
+                appBarTheme: AppBarTheme(
+                  backgroundColor: palette.darkBackground,
+                  foregroundColor: Colors.white,
+                  centerTitle: true,
+                  elevation: 0,
+                ),
+                cardColor: const Color(0xFF211D27),
+              ),
+              home: const HomeScreen(),
+            );
+          },
         );
       },
     );
