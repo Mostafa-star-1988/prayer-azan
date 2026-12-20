@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/prayer_settings.dart';
 import 'android_adhan_service.dart';
 import 'prayer_service.dart';
+import 'prayer_adhan_voice_settings.dart';
 
 class AndroidAdhanScheduler {
   AndroidAdhanScheduler._();
@@ -17,33 +18,14 @@ class AndroidAdhanScheduler {
   /// سبب آخر فشل في تحديث مواعيد الأذان.
   String? lastScheduleError;
 
-  static const String _voicePreferenceKey = 'adhan_voice_index';
-  static const String _duaEnabledKey = 'post_adhan_dua_enabled';
-  static const String _duaPathKey = 'post_adhan_dua_asset_path';
+  static const String _duaEnabledKey = 'post_adhan_dua_enabled';  static const String _duaPathKey = 'post_adhan_dua_asset_path';
 
   static const String _defaultDuaPath =
       'assets/audio/dua_shaarawy.mp3';
 
   static const int _daysToSchedule = 30;
 
-  static const List<String> _adhanVoices = [
-    'assets/audio/adhan_mohamed_refaat1.mp3',
-    'assets/audio/adhan_mohamed_refaat2.mp3',
-    'assets/audio/adhan_Abed Albase.mp3',
-    'assets/audio/adhan_Ahmad Nuyne3.mp3',
-    'assets/audio/adhan_Al-fajer - Malek chebae.mp3',
-    "assets/audio/adhan_Ghazi A-Sa'adoni.mp3",
-    'assets/audio/adhan_Hamad Deghreri.mp3',
-    'assets/audio/adhan_Hamdan Almalki.mp3',
-    'assets/audio/adhan_Ibrahim Al-Arkani.mp3',
-    'assets/audio/adhan_Majed Al-hamathani.mp3',
-    'assets/audio/adhan_Makkah.mp3',
-    'assets/audio/adhan_Mansoor Az-Zahrani.mp3',
-    'assets/audio/adhan_Mishary Alafasi.mp3',
-    'assets/audio/adhan_Mohammad Almenshawy.mp3',
-    'assets/audio/adhan_Nasser Alqatami.mp3',
-    'assets/audio/adhan_Suhaib Khatba.mp3',
-  ];
+
 
   static const List<String> _prayerNames = [
     'الفجر',
@@ -77,14 +59,8 @@ class AndroidAdhanScheduler {
       final preferences =
           await SharedPreferences.getInstance();
 
-      final savedIndex =
-          preferences.getInt(_voicePreferenceKey) ?? 0;
-
-      final voiceIndex = savedIndex
-          .clamp(0, _adhanVoices.length - 1)
-          .toInt();
-
-      final selectedAsset = _adhanVoices[voiceIndex];
+      final voiceIndexes =
+          await PrayerAdhanVoiceSettings.loadAll();
 
       final duaEnabled =
           preferences.getBool(_duaEnabledKey) ?? false;
@@ -134,12 +110,17 @@ class AndroidAdhanScheduler {
 
           final alarmId =
               1000 + (dayOffset * 10) + prayerIndex;
+          final prayerId = PrayerAdhanVoiceSettings.prayers[prayerIndex]['id']!;
+          final voiceIndex = voiceIndexes[prayerId] ?? 0;
+          final selectedAsset =
+              PrayerAdhanVoiceSettings.voices[voiceIndex]['file']!;
 
           alarms.add({
             'id': alarmId,
             'timeMillis':
                 prayerTime.millisecondsSinceEpoch,
             'assetPath': selectedAsset,
+            'prayerId': prayerId,
             'duaEnabled': duaEnabled,
             if (duaAssetPath != null)
               'duaAssetPath': duaAssetPath,
