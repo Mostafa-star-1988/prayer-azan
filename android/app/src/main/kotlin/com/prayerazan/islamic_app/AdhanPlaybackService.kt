@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 
 class AdhanPlaybackService : Service() {
 
@@ -29,11 +30,14 @@ class AdhanPlaybackService : Service() {
 
     private var duaRunnable: Runnable? = null
 
+    // Keep the CPU awake during the four-minute post-adhan delay.
+    private var duaDelayWakeLock: PowerManager.WakeLock? = null
+
     companion object {
         private const val CHANNEL_ID = "prayer_azan_full_adhan"
         private const val NOTIFICATION_ID = 7310
 
-        private const val DUA_DELAY_MS = 0L
+        private const val DUA_DELAY_MS = 4L * 60L * 1000L
 
         const val ACTION_STOP =
             "com.prayerazan.islamic_app.ACTION_STOP_ADHAN"
@@ -194,7 +198,11 @@ class AdhanPlaybackService : Service() {
 
         cancelPendingDua()
 
+        acquireDuaDelayWakeLock()
+
         val runnable = Runnable {
+
+            releaseDuaDelayWakeLock()
 
             if (activeSequence != sequenceId) {
                 return@Runnable
@@ -227,6 +235,41 @@ class AdhanPlaybackService : Service() {
         }
 
         duaRunnable = null
+        releaseDuaDelayWakeLock()
+    }
+
+    private fun acquireDuaDelayWakeLock() {
+        releaseDuaDelayWakeLock()
+
+        try {
+            val powerManager =
+                getSystemService(Context.POWER_SERVICE) as PowerManager
+
+            val wakeLock = powerManager.newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK,
+                "$packageName:AdhanDuaDelay"
+            ).apply {
+                setReferenceCounted(false)
+                acquire(DUA_DELAY_MS + 30_000L)
+            }
+
+            duaDelayWakeLock = wakeLock
+        } catch (error: Exception) {
+            error.printStackTrace()
+        }
+    }
+
+    private fun releaseDuaDelayWakeLock() {
+        val wakeLock = duaDelayWakeLock
+        duaDelayWakeLock = null
+
+        try {
+            if (wakeLock?.isHeld == true) {
+                wakeLock.release()
+            }
+        } catch (error: Exception) {
+            error.printStackTrace()
+        }
     }
 
     private fun createNotification(
