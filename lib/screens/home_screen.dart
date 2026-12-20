@@ -5,6 +5,7 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import '../services/prayer_theme_service.dart';
+import '../services/prayer_adhan_voice_settings.dart';
 import 'package:flutter/services.dart';
 import 'package:adhan/adhan.dart';
 import 'package:http/http.dart' as http;
@@ -70,6 +71,7 @@ class _HomeScreenState extends State<HomeScreen>
   Future<void>? _notificationsInitializationFuture;
 
   int _selectedAdhanVoiceIndex = 0;
+  Map<String, int> _selectedPrayerVoiceIndexes = <String, int>{};
 
   final Set<String> _audioTriggeredEvents = <String>{};
 
@@ -275,11 +277,15 @@ class _HomeScreenState extends State<HomeScreen>
 
       final savedIndex =
           preferences.getInt(_adhanVoicePreferenceKey) ?? 0;
+      final prayerVoiceIndexes =
+          await PrayerAdhanVoiceSettings.loadAll();
 
+      if (!mounted) return;
       setState(() {
         _selectedAdhanVoiceIndex = savedIndex
             .clamp(0, _adhanVoices.length - 1)
             .toInt();
+        _selectedPrayerVoiceIndexes = prayerVoiceIndexes;
       });
     } catch (error) {
       debugPrint('Audio preferences error: $error');
@@ -319,13 +325,6 @@ class _HomeScreenState extends State<HomeScreen>
 
         final now = DateTime.now();
 
-        final voiceIndex = _selectedAdhanVoiceIndex
-            .clamp(0, _adhanVoices.length - 1)
-            .toInt();
-
-        final selectedVoice = _adhanVoices[voiceIndex];
-        final adhanPath = selectedVoice['file']!;
-
         for (final prayerName in _obligatoryPrayerNames) {
           if (!mounted) break;
 
@@ -335,6 +334,13 @@ class _HomeScreenState extends State<HomeScreen>
           if (prayerTime == null || prayerId == null) {
             continue;
           }
+
+          final voiceIndex = (_selectedPrayerVoiceIndexes[prayerId] ??
+                  _selectedAdhanVoiceIndex)
+              .clamp(0, _adhanVoices.length - 1)
+              .toInt();
+          final selectedVoice = _adhanVoices[voiceIndex];
+          final adhanPath = selectedVoice['file']!;
 
           final difference = now.difference(prayerTime);
 
