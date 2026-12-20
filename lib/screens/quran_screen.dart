@@ -3215,7 +3215,7 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
                         child: CircularProgressIndicator(
                           strokeWidth: 2, color: _gold))),
                   ]))),
-        )),
+        ),
         if (_showTranslation)
           Container(width: double.infinity,
             margin: const EdgeInsets.fromLTRB(11, 0, 11, 7),
