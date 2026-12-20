@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
+import '../services/prayer_theme_service.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -731,10 +732,13 @@ class _QuranScreenState extends State<QuranScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = PrayerThemeService.instance.palette;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final pageBackground = isDark ? palette.darkBackground : palette.lightBackground;
     return Scaffold(
-      backgroundColor: _quranBackground,
+      backgroundColor: pageBackground,
       appBar: AppBar(
-        backgroundColor: _quranPurple,
+        backgroundColor: palette.primary,
         foregroundColor: Colors.white,
         elevation: 0,
         centerTitle: true,
@@ -748,7 +752,7 @@ class _QuranScreenState extends State<QuranScreen> {
       body: _loading
           ? const Center(
               child: CircularProgressIndicator(
-                color: _quranPurple,
+                color: palette.primary,
               ),
             )
           : _error != null
