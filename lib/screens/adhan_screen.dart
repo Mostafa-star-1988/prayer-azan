@@ -7,6 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/android_adhan_scheduler.dart';
 import '../services/settings_service.dart';
+import '../services/prayer_adhan_voice_settings.dart';
+import '../services/notification_service.dart';
 
 class AdhanScreen extends StatefulWidget {
   const AdhanScreen({super.key});
@@ -20,8 +22,6 @@ class _AdhanScreenState extends State<AdhanScreen> {
   static const Color lightPurple = Color(0xFF523559);
   static const Color accentGold = Color(0xFFE5C891);
   static const Color backgroundIvory = Color(0xFFF8F5EF);
-
-  static const String _voicePreferenceKey = 'adhan_voice_index';
 
   static const String _duaAssetPath =
       'assets/audio/dua_shaarawy.mp3';
@@ -98,6 +98,9 @@ class _AdhanScreenState extends State<AdhanScreen> {
   ];
 
   int _selectedVoice = 0;
+  String _selectedPrayerId = 'fajr';
+  Map<String, int> _prayerVoiceIndexes = <String, int>{};
+  bool _isSavingVoice = false;
 
   bool _isPlaying = false;
   bool _isLoading = true;
@@ -137,16 +140,14 @@ class _AdhanScreenState extends State<AdhanScreen> {
       final preferences = await SharedPreferences.getInstance();
 
       final savedIndex =
-          preferences.getInt(_voicePreferenceKey) ?? 0;
+          preferences.getInt(PrayerAdhanVoiceSettings.legacyPreferenceKey) ?? 0;
+      final voiceIndexes = await PrayerAdhanVoiceSettings.loadAll();
 
       if (!mounted) return;
 
       setState(() {
-        _selectedVoice =
-            savedIndex >= 0 && savedIndex < _voices.length
-                ? savedIndex
-                : 0;
-
+        _prayerVoiceIndexes = voiceIndexes;
+        _selectedVoice = voiceIndexes[_selectedPrayerId] ?? savedIndex;
         _isLoading = false;
       });
     } catch (error) {
@@ -163,70 +164,55 @@ class _AdhanScreenState extends State<AdhanScreen> {
   // حفظ اختيار المؤذن وتحديث منبهات Android
 
   Future<void> _saveSelectedVoice(int index) async {
-    if (index < 0 || index >= _voices.length) return;
+    if (index < 0 || index >= _voices.length || _isSavingVoice) return;
 
     setState(() {
       _selectedVoice = index;
+      _isSavingVoice = true;
     });
 
     try {
-      final preferences = await SharedPreferences.getInstance();
-
-      final saved = await preferences.setInt(
-        _voicePreferenceKey,
+      final saved = await PrayerAdhanVoiceSettings.saveForPrayer(
+        _selectedPrayerId,
         index,
       );
-
-      if (!saved) {
-        throw Exception('Could not save selected adhan voice.');
-      }
-
-      // تحديث المنبهات حتى تستخدم الصوت الجديد.
-      if (defaultTargetPlatform == TargetPlatform.android) {
-        try {
-          final settings =
-              await SettingsService().loadSettings();
-
-          final scheduled =
-              await AndroidAdhanScheduler.instance
-                  .scheduleNextTwoDays(
-            settings: settings,
-          );
-
-          debugPrint(
-            scheduled
-                ? 'PRAYER AZAN: Prayer alarms updated with the selected adhan voice.'
-                : 'PRAYER AZAN: Could not update prayer alarms after changing the adhan voice.',
-          );
-
-          if (!scheduled && mounted) {
-            final reason =
-                AndroidAdhanScheduler.instance.lastScheduleError;
-            _showMessage(
-              reason == null
-                  ? 'تم حفظ الصوت، لكن تعذر تحديث مواعيد الأذان.'
-                  : 'تم حفظ الصوت، لكن تعذر تحديث المواعيد.\\nالسبب: $reason',
-            );
-          }
-        } catch (error, stackTrace) {
-          debugPrint(
-            'PRAYER AZAN: Error refreshing alarms after voice change: $error',
-          );
-          debugPrintStack(stackTrace: stackTrace);
-
-          if (mounted) {
-            _showMessage(
-              'تم حفظ الصوت، لكن تعذر تحديث المواعيد.\\nالسبب: $error',
-            );
-          }
-        }
-      }
-    } catch (error) {
-      debugPrint('Save adhan voice error: $error');
+      if (!saved) throw Exception('تعذر حفظ صوت الصلاة المحددة.');
 
       if (!mounted) return;
+      setState(() {
+        _prayerVoiceIndexes = {
+          ..._prayerVoiceIndexes,
+          _selectedPrayerId: index,
+        };
+      });
 
-      _showMessage('تعذر حفظ اختيار المؤذن');
+      // Refresh both Android native alarms and iOS scheduled notifications.
+      final settings = await SettingsService().loadSettings();
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        final scheduled = await AndroidAdhanScheduler.instance
+            .scheduleNextTwoDays(settings: settings);
+        if (!scheduled) {
+          final reason = AndroidAdhanScheduler.instance.lastScheduleError;
+          _showMessage(
+            reason == null
+                ? 'تم حفظ الصوت، لكن تعذر تحديث مواعيد الأذان.'
+                : 'تم حفظ الصوت، لكن تعذر تحديث المواعيد. السبب: $reason',
+          );
+        } else {
+          _showMessage('تم حفظ صوت صلاة ${PrayerAdhanVoiceSettings.prayers.firstWhere((p) => p['id'] == _selectedPrayerId)['name']} بنجاح.');
+        }
+      } else {
+        await NotificationService().schedulePrayerNotifications(
+          settings: settings,
+        );
+        _showMessage('تم حفظ الصوت وتحديث مواعيد الصلاة.');
+      }
+    } catch (error, stackTrace) {
+      debugPrint('Save per-prayer adhan voice error: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      if (mounted) _showMessage('تعذر تحديث صوت الصلاة: $error');
+    } finally {
+      if (mounted) setState(() => _isSavingVoice = false);
     }
   }
 
@@ -444,7 +430,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
           ),
           SizedBox(height: 8),
           Text(
-            'اختر صوت المؤذن المفضل لديك',
+            'خصص صوت الأذان لكل صلاة بشكل مستقل',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: Colors.white70,
@@ -472,11 +458,46 @@ class _AdhanScreenState extends State<AdhanScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'أصوات المؤذنين',
+            'اختر الصلاة أولاً',
             style: TextStyle(
               color: primaryPurple,
               fontSize: 18,
               fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(
+            value: _selectedPrayerId,
+            decoration: InputDecoration(
+              filled: true,
+              fillColor: backgroundIvory,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide.none,
+              ),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            ),
+            items: PrayerAdhanVoiceSettings.prayers.map((prayer) {
+              return DropdownMenuItem<String>(
+                value: prayer['id'],
+                child: Text(prayer['name']!),
+              );
+            }).toList(),
+            onChanged: _isSavingVoice ? null : (value) {
+              if (value == null) return;
+              setState(() {
+                _selectedPrayerId = value;
+                _selectedVoice = _prayerVoiceIndexes[value] ?? _selectedVoice;
+              });
+            },
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'صوت ${PrayerAdhanVoiceSettings.prayers.firstWhere((p) => p['id'] == _selectedPrayerId)['name']}',
+            style: const TextStyle(
+              color: primaryPurple,
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
             ),
           ),
           const SizedBox(height: 8),
@@ -517,7 +538,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
                     : isActive
                         ? 'إيقاف الأذان'
                         : 'استماع للأذان',
-                onPressed: _isStartingPreview
+                onPressed: (_isStartingPreview || _isSavingVoice)
                     ? null
                     : () => _toggleVoicePreview(index),
                 icon: _loadingVoiceIndex == index
@@ -541,7 +562,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
                         size: 30,
                       ),
               ),
-              onChanged: _isStartingPreview
+              onChanged: (_isStartingPreview || _isSavingVoice)
                   ? null
                   : (value) {
                       if (value != null) {
