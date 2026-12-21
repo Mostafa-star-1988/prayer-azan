@@ -164,17 +164,14 @@ class _AdhanScreenState extends State<AdhanScreen> {
 
   // حفظ اختيار المؤذن وتحديث منبهات Android
 
-  Future<void> _saveSelectedVoice(int index) async {
+  Future<void> _saveSelectedVoice(String prayerId, int index) async {
     if (index < 0 || index >= _voices.length || _isSavingVoice) return;
 
-    setState(() {
-      _selectedVoice = index;
-      _isSavingVoice = true;
-    });
+    setState(() => _isSavingVoice = true);
 
     try {
       final saved = await PrayerAdhanVoiceSettings.saveForPrayer(
-        _selectedPrayerId,
+        prayerId,
         index,
       );
       if (!saved) throw Exception('تعذر حفظ صوت الصلاة المحددة.');
@@ -183,11 +180,10 @@ class _AdhanScreenState extends State<AdhanScreen> {
       setState(() {
         _prayerVoiceIndexes = {
           ..._prayerVoiceIndexes,
-          _selectedPrayerId: index,
+          prayerId: index,
         };
       });
 
-      // Refresh both Android native alarms and iOS scheduled notifications.
       final settings = await SettingsService().loadSettings();
       if (defaultTargetPlatform == TargetPlatform.android) {
         final scheduled = await AndroidAdhanScheduler.instance
@@ -200,7 +196,9 @@ class _AdhanScreenState extends State<AdhanScreen> {
                 : 'تم حفظ الصوت، لكن تعذر تحديث المواعيد. السبب: $reason',
           );
         } else {
-          _showMessage('تم حفظ صوت صلاة ${PrayerAdhanVoiceSettings.prayers.firstWhere((p) => p['id'] == _selectedPrayerId)['name']} بنجاح.');
+          final prayerName = PrayerAdhanVoiceSettings.prayers
+              .firstWhere((prayer) => prayer['id'] == prayerId)['name'];
+          _showMessage('تم حفظ صوت أذان $prayerName بنجاح.');
         }
       } else {
         await NotificationService().schedulePrayerNotifications(
@@ -446,134 +444,163 @@ class _AdhanScreenState extends State<AdhanScreen> {
   // قائمة أصوات المؤذنين
 
   Widget _buildVoiceSelection() {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: accentGold.withValues(alpha: 0.65),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'اختر مؤذناً مستقلاً لكل صلاة',
+          style: TextStyle(
+            color: primaryPurple,
+            fontSize: 19,
+            fontWeight: FontWeight.bold,
+          ),
         ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'اختر الصلاة أولاً',
-            style: TextStyle(
-              color: primaryPurple,
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
+        SizedBox(height: 8),
+        Text(
+          'اختيار صوت صلاة لا يغيّر أصوات الصلوات الأخرى. استخدم زر التشغيل لمعاينة الصوت قبل اختياره.',
+          style: TextStyle(
+            color: Colors.black54,
+            height: 1.5,
           ),
-          SizedBox(height: 10),
-          DropdownButtonFormField<String>(
-            value: _selectedPrayerId,
-            decoration: InputDecoration(
-              filled: true,
-              fillColor: backgroundIvory,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide.none,
+        ),
+        SizedBox(height: 14),
+        ...PrayerAdhanVoiceSettings.prayers.map((prayer) {
+          final prayerId = prayer['id']!;
+          final selectedIndex = (_prayerVoiceIndexes[prayerId] ?? 0)
+              .clamp(0, _voices.length - 1)
+              .toInt();
+          final selectedVoice = _voices[selectedIndex];
+          final isActive = _activeVoiceIndex == selectedIndex &&
+              _previewType == 'adhan_preview' &&
+              _isPlaying;
+
+          return Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: accentGold.withValues(alpha: 0.65),
               ),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            ),
-            items: PrayerAdhanVoiceSettings.prayers.map((prayer) {
-              return DropdownMenuItem<String>(
-                value: prayer['id'],
-                child: Text(prayer['name']!),
-              );
-            }).toList(),
-            onChanged: _isSavingVoice ? null : (value) {
-              if (value == null) return;
-              setState(() {
-                _selectedPrayerId = value;
-                _selectedVoice = _prayerVoiceIndexes[value] ?? _selectedVoice;
-              });
-            },
-          ),
-          SizedBox(height: 12),
-          Text(
-            'صوت ${PrayerAdhanVoiceSettings.prayers.firstWhere((p) => p['id'] == _selectedPrayerId)['name']}',
-            style: TextStyle(
-              color: primaryPurple,
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          SizedBox(height: 8),
-          Text(
-            '${_voices.length} صوتاً متاحاً',
-            style: TextStyle(
-              color: Colors.black54,
-              fontSize: 12,
-            ),
-          ),
-          SizedBox(height: 12),
-          ...List.generate(_voices.length, (index) {
-            final selected = _selectedVoice == index;
-
-            final isActive =
-                _activeVoiceIndex == index &&
-                _previewType == 'adhan_preview' &&
-                _isPlaying;
-
-            return RadioListTile<int>(
-              value: index,
-              groupValue: _selectedVoice,
-              activeColor: primaryPurple,
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              title: Text(
-                _voices[index]['name']!,
-                style: TextStyle(
-                  color: primaryPurple,
-                  fontWeight: selected
-                      ? FontWeight.bold
-                      : FontWeight.normal,
+              boxShadow: [
+                BoxShadow(
+                  color: primaryPurple.withValues(alpha: 0.05),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
                 ),
-              ),
-              secondary: IconButton(
-                tooltip: _loadingVoiceIndex == index
-                    ? 'جارٍ تحميل الأذان'
-                    : isActive
-                        ? 'إيقاف الأذان'
-                        : 'استماع للأذان',
-                onPressed: (_isStartingPreview || _isSavingVoice)
-                    ? null
-                    : () => _toggleVoicePreview(index),
-                icon: _loadingVoiceIndex == index
-                    ? SizedBox(
-                        width: 22,
-                        height: 22,
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: accentGold.withValues(alpha: 0.22),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        Icons.mosque_rounded,
+                        color: primaryPurple,
+                      ),
+                    ),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        prayer['name']!,
+                        style: TextStyle(
+                          color: primaryPurple,
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    if (_isSavingVoice)
+                      SizedBox(
+                        width: 18,
+                        height: 18,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
                           color: primaryPurple,
                         ),
                       )
-                    : Icon(
-                        isActive
-                            ? Icons.stop_circle_rounded
-                            : Icons.play_circle_fill_rounded,
-                        color: isActive
-                            ? Colors.redAccent
-                            : (selected
-                                ? accentGold
-                                : primaryPurple),
-                        size: 30,
+                    else
+                      Icon(
+                        Icons.check_circle_rounded,
+                        color: PrayerThemeService.instance.accent,
+                        size: 20,
                       ),
-              ),
-              onChanged: (_isStartingPreview || _isSavingVoice)
-                  ? null
-                  : (value) {
-                      if (value != null) {
-                        _saveSelectedVoice(value);
-                      }
-                    },
-            );
-          }),
-        ],
-      ),
+                  ],
+                ),
+                SizedBox(height: 12),
+                DropdownButtonFormField<int>(
+                  value: selectedIndex,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: 'المؤذن',
+                    filled: true,
+                    fillColor: backgroundIvory,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                  ),
+                  items: List.generate(_voices.length, (index) {
+                    return DropdownMenuItem<int>(
+                      value: index,
+                      child: Text(
+                        _voices[index]['name']!,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    );
+                  }),
+                  onChanged: _isSavingVoice
+                      ? null
+                      : (value) {
+                          if (value != null) {
+                            _saveSelectedVoice(prayerId, value);
+                          }
+                        },
+                ),
+                SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: (_isStartingPreview || _isSavingVoice)
+                        ? null
+                        : () => _toggleVoicePreview(selectedIndex),
+                    icon: Icon(
+                      isActive
+                          ? Icons.stop_circle_rounded
+                          : Icons.play_circle_fill_rounded,
+                      color: isActive ? Colors.redAccent : primaryPurple,
+                    ),
+                    label: Text(
+                      isActive ? 'إيقاف المعاينة' : 'استمع للصوت المختار',
+                      style: TextStyle(color: primaryPurple),
+                    ),
+                  ),
+                ),
+                Text(
+                  'الصوت الحالي: ${selectedVoice['name']}',
+                  style: TextStyle(
+                    color: Colors.black54,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          );
+        }),
+      ],
     );
   }
 
