@@ -9,6 +9,7 @@ import '../services/android_adhan_scheduler.dart';
 import '../services/settings_service.dart';
 import '../services/prayer_adhan_voice_settings.dart';
 import '../services/notification_service.dart';
+import '../services/prayer_theme_service.dart';
 
 class AdhanScreen extends StatefulWidget {
   const AdhanScreen({super.key});
@@ -18,10 +19,10 @@ class AdhanScreen extends StatefulWidget {
 }
 
 class _AdhanScreenState extends State<AdhanScreen> {
-  static const Color primaryPurple = Color(0xFF3A2543);
-  static const Color lightPurple = Color(0xFF523559);
-  static const Color accentGold = Color(0xFFE5C891);
-  static const Color backgroundIvory = Color(0xFFF8F5EF);
+  Color get primaryPurple => PrayerThemeService.instance.primary;
+  Color get lightPurple => Color.lerp(PrayerThemeService.instance.primary, Colors.white, 0.16)!;
+  Color get accentGold => PrayerThemeService.instance.accent;
+  Color get backgroundIvory => PrayerThemeService.instance.background;
 
   static const String _duaAssetPath =
       'assets/audio/dua_shaarawy.mp3';
@@ -362,7 +363,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
       child: Scaffold(
         backgroundColor: backgroundIvory,
         appBar: AppBar(
-          title: const Text(
+          title: Text(
             'إعدادات الأذان',
             style: TextStyle(
               fontWeight: FontWeight.bold,
@@ -373,7 +374,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
           centerTitle: true,
         ),
         body: _isLoading
-            ? const Center(
+            ? Center(
                 child: CircularProgressIndicator(
                   color: primaryPurple,
                 ),
@@ -383,11 +384,11 @@ class _AdhanScreenState extends State<AdhanScreen> {
                   padding: const EdgeInsets.all(20),
                   children: [
                     _buildHeader(),
-                    const SizedBox(height: 24),
+                    SizedBox(height: 24),
                     _buildVoiceSelection(),
-                    const SizedBox(height: 20),
+                    SizedBox(height: 20),
                     _buildDuaSection(),
-                    const SizedBox(height: 20),
+                    SizedBox(height: 20),
                     _buildInformation(),
                   ],
                 ),
@@ -412,7 +413,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
         ),
         borderRadius: BorderRadius.circular(22),
       ),
-      child: const Column(
+      child: Column(
         children: [
           Icon(
             Icons.mosque_rounded,
@@ -457,7 +458,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'اختر الصلاة أولاً',
             style: TextStyle(
               color: primaryPurple,
@@ -465,7 +466,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
               fontWeight: FontWeight.bold,
             ),
           ),
-          const SizedBox(height: 10),
+          SizedBox(height: 10),
           DropdownButtonFormField<String>(
             value: _selectedPrayerId,
             decoration: InputDecoration(
@@ -491,24 +492,24 @@ class _AdhanScreenState extends State<AdhanScreen> {
               });
             },
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: 12),
           Text(
             'صوت ${PrayerAdhanVoiceSettings.prayers.firstWhere((p) => p['id'] == _selectedPrayerId)['name']}',
-            style: const TextStyle(
+            style: TextStyle(
               color: primaryPurple,
               fontSize: 16,
               fontWeight: FontWeight.w800,
             ),
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: 8),
           Text(
             '${_voices.length} صوتاً متاحاً',
-            style: const TextStyle(
+            style: TextStyle(
               color: Colors.black54,
               fontSize: 12,
             ),
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: 12),
           ...List.generate(_voices.length, (index) {
             final selected = _selectedVoice == index;
 
@@ -542,7 +543,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
                     ? null
                     : () => _toggleVoicePreview(index),
                 icon: _loadingVoiceIndex == index
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 22,
                         height: 22,
                         child: CircularProgressIndicator(
@@ -593,13 +594,13 @@ class _AdhanScreenState extends State<AdhanScreen> {
       ),
       child: Column(
         children: [
-          const Icon(
+          Icon(
             Icons.volunteer_activism_rounded,
             color: primaryPurple,
             size: 35,
           ),
-          const SizedBox(height: 10),
-          const Text(
+          SizedBox(height: 10),
+          Text(
             'دعاء الشيخ الشعراوي',
             style: TextStyle(
               color: primaryPurple,
@@ -607,14 +608,14 @@ class _AdhanScreenState extends State<AdhanScreen> {
               fontWeight: FontWeight.bold,
             ),
           ),
-          const SizedBox(height: 8),
-          const Text(
+          SizedBox(height: 8),
+          Text(
             'معاينة ملف الدعاء بعد الأذان',
             style: TextStyle(
               color: Colors.black54,
             ),
           ),
-          const SizedBox(height: 15),
+          SizedBox(height: 15),
           ElevatedButton.icon(
             onPressed: _isStartingPreview
                 ? null
@@ -657,7 +658,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
         color: accentGold.withValues(alpha: 0.18),
         borderRadius: BorderRadius.circular(16),
       ),
-      child: const Row(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
