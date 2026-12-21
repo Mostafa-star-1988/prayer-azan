@@ -654,7 +654,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                         minHeight: 7,
                         backgroundColor: const Color(0xFFE8DDE9),
                         valueColor:
-                            const AlwaysStoppedAnimation<Color>(
+                            AlwaysStoppedAnimation<Color>(
                           _primaryGreen,
                         ),
                       ),
