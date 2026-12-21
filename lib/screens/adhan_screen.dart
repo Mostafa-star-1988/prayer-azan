@@ -403,7 +403,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
     return Container(
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           colors: [
             primaryPurple,
             lightPurple,
