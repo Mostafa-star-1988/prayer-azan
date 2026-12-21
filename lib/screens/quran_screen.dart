@@ -2622,7 +2622,7 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
         _activeAyah = ayah;
         _page = page;
         if (!pageChanged && _baseSvg != null) {
-          _svg = _highlightAyah(_baseSvg!, surah, ayah);
+          unawaited(_refreshCurrentAyahHighlight(surah, ayah));
         }
       });
       if (pageChanged) unawaited(_loadPage());
@@ -2657,7 +2657,7 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
           _activeSurah = targetSurah;
           _activeAyah = targetAyah;
           _baseSvg = cachedSvg;
-          _svg = _highlightAyah(cachedSvg, targetSurah, targetAyah);
+          _svg = await _highlightAyah(cachedSvg, targetSurah, targetAyah);
           _loading = false;
         });
       }
@@ -2677,7 +2677,7 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
         _activeSurah = targetSurah;
         _activeAyah = targetAyah;
         _baseSvg = svg;
-        _svg = _highlightAyah(svg, targetSurah, targetAyah);
+        _svg = await _highlightAyah(svg, targetSurah, targetAyah);
         _loading = false;
       });
 
@@ -2765,7 +2765,18 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
     await _loadPage();
   }
 
-  String _highlightAyah(String svg, int surah, int ayah) {
+  Future<String> _highlightAyah(String svg, int surah, int ayah) async {
+    try {
+      return await QuranMushafPageService.instance.getHighlightedPageSvg(
+        _page, surah, ayah,
+      );
+    } catch (_) {
+      return svg;
+    }
+  }
+
+  /* Legacy marker-highlighting implementation retained for reference.
+  String _legacyHighlightAyah(String svg, int surah, int ayah) {
     // Match the transparent ayah overlay regardless of SVG attribute order.
     final pathPattern = RegExp(r'<path\b[^>]*>', caseSensitive: false);
 
@@ -2816,6 +2827,17 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
       }
       return highlighted;
     });
+  }
+  */
+
+  Future<void> _refreshCurrentAyahHighlight(int surah, int ayah) async {
+    final base = _baseSvg;
+    final page = _page;
+    if (base == null) return;
+    final highlighted = await QuranMushafPageService.instance
+        .getHighlightedPageSvg(page, surah, ayah);
+    if (!mounted || page != _page) return;
+    setState(() => _svg = highlighted);
   }
 
   void _handlePageSwipe(DragEndDetails details) {
