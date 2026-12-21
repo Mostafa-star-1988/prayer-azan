@@ -2520,6 +2520,7 @@ class QuranImageMushafScreen extends StatefulWidget {
 class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
   static const _bookmarkKey = 'quran_image_bookmark_page';
   static const _lastPageKey = 'quran_image_last_page';
+  static const _imageReciterPreferenceKey = 'quran_image_mushaf_reciter';
   static const _purple = Color(0xFF3A2543);
   static const _gold = Color(0xFFE5C891);
   static const _paper = Color(0xFFF8F5EF);
@@ -2582,7 +2583,7 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
   Future<void> _initializeReader() async {
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
-    final savedReciter = prefs.getString(_reciterKey);
+    final savedReciter = prefs.getString(_imageReciterPreferenceKey);
     final savedPage = prefs.getInt(_lastPageKey);
     setState(() {
       if (savedReciter != null && reciters.containsKey(savedReciter)) {
@@ -2961,7 +2962,7 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
     await _stopAudio();
     setState(() => _reciter = chosen);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_reciterKey, chosen);
+    await prefs.setString(_imageReciterPreferenceKey, chosen);
   }
 
   Future<void> _playAyah() async {
@@ -3141,6 +3142,28 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
                 minHeight: 3, backgroundColor: Colors.white24,
                 valueColor: const AlwaysStoppedAnimation<Color>(_gold))),
           ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(11, 0, 11, 7),
+          child: SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _loadingAudio ? null : _chooseReciter,
+              icon: const Icon(Icons.record_voice_over_rounded, size: 19),
+              label: Text(
+                'المقرئ: $_reciter  •  تغيير المقرئ',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: _purple,
+                side: const BorderSide(color: _gold),
+                backgroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                textStyle: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
         ),
         Container(
           margin: const EdgeInsets.fromLTRB(11, 10, 11, 6),
