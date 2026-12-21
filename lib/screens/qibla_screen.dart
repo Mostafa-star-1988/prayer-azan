@@ -11,13 +11,13 @@ import 'package:adhan/adhan.dart';
 // نفس ألوان الشاشة الرئيسية
 // =============================================================
 
-const Color _background = Color(0xFFF8F5EF);
-const Color _purple = Color(0xFF3A2543);
-const Color _purpleLight = Color(0xFF523559);
-const Color _gold = Color(0xFFE5C891);
-const Color _darkText = Color(0xFF34233B);
-const Color _mutedText = Color(0xFF847581);
-const Color _cardWhite = Color(0xFFFFFDFA);
+Color get _background => PrayerThemeService.instance.background;
+Color get _purple => PrayerThemeService.instance.primary;
+Color get _purpleLight => Color.lerp(PrayerThemeService.instance.primary, Colors.white, 0.16)!;
+Color get _gold => PrayerThemeService.instance.accent;
+Color get _darkText => PrayerThemeService.instance.primaryText;
+Color get _mutedText => PrayerThemeService.instance.secondaryText;
+Color get _cardWhite => PrayerThemeService.instance.cardBackground;
 
 class QiblaScreen extends StatelessWidget {
   final Coordinates coordinates;
@@ -245,7 +245,7 @@ class QiblaScreen extends StatelessWidget {
 
                   const SizedBox(height: 5),
 
-                  const Row(
+                  Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(
@@ -267,7 +267,7 @@ class QiblaScreen extends StatelessWidget {
 
                   const SizedBox(height: 8),
 
-                  const Text(
+                  Text(
                     'حرّك هاتفك لمعرفة الاتجاه الصحيح للقبلة',
                     textAlign: TextAlign.center,
                     style: TextStyle(
@@ -290,7 +290,7 @@ class QiblaScreen extends StatelessWidget {
                     ),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(28),
-                      gradient: const LinearGradient(
+                      gradient: LinearGradient(
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                         colors: [
@@ -308,7 +308,7 @@ class QiblaScreen extends StatelessWidget {
                     ),
                     child: Column(
                       children: [
-                        const Row(
+                        Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Icon(
@@ -341,7 +341,7 @@ class QiblaScreen extends StatelessWidget {
                         Text(
                           '${qiblaDirection.toStringAsFixed(1)}°',
                           textDirection: TextDirection.ltr,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: _gold,
                             fontSize: 39,
                             fontWeight: FontWeight.bold,
@@ -351,7 +351,7 @@ class QiblaScreen extends StatelessWidget {
 
                         const SizedBox(height: 5),
 
-                        const Text(
+                        Text(
                           'زاوية القبلة من الشمال الجغرافي',
                           style: TextStyle(
                             color: Color(0xFFD8CBD8),
@@ -408,7 +408,7 @@ class QiblaScreen extends StatelessWidget {
                     ),
                     child: Column(
                       children: [
-                        const Row(
+                        Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Icon(
@@ -433,7 +433,7 @@ class QiblaScreen extends StatelessWidget {
                         Text(
                           '${relativeDirection.toStringAsFixed(1)}°',
                           textDirection: TextDirection.ltr,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: _purple,
                             fontSize: 29,
                             fontWeight: FontWeight.bold,
@@ -442,7 +442,7 @@ class QiblaScreen extends StatelessWidget {
 
                         const SizedBox(height: 7),
 
-                        const Text(
+                        Text(
                           'حرّك الهاتف حتى يتجه السهم نحو القبلة.',
                           textAlign: TextAlign.center,
                           style: TextStyle(
@@ -469,7 +469,7 @@ class QiblaScreen extends StatelessWidget {
                         color: const Color(0xFFEAE3E7),
                       ),
                     ),
-                    child: const Row(
+                    child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Icon(
@@ -496,7 +496,7 @@ class QiblaScreen extends StatelessWidget {
 
                   const SizedBox(height: 11),
 
-                  const Text(
+                  Text(
                     'ملاحظة: تعتمد قراءة الاتجاه على حساس الهاتف المغناطيسي، وقد تختلف قليلًا عن الشمال الجغرافي. المسافة المعروضة تقريبية.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
@@ -615,7 +615,7 @@ class QiblaScreen extends StatelessWidget {
                     // Qibla arrow.
                     Transform.rotate(
                       angle: qiblaDirection * pi / 180,
-                      child: const Icon(
+                      child: Icon(
                         Icons.navigation_rounded,
                         size: 112,
                         color: _purple,
@@ -704,7 +704,7 @@ class QiblaScreen extends StatelessWidget {
           Text(
             title,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               color: _mutedText,
               fontSize: 11,
             ),
@@ -717,7 +717,7 @@ class QiblaScreen extends StatelessWidget {
             child: Text(
               value,
               textDirection: TextDirection.ltr,
-              style: const TextStyle(
+              style: TextStyle(
                 color: _darkText,
                 fontSize: 17,
                 fontWeight: FontWeight.bold,
@@ -764,7 +764,7 @@ class QiblaScreen extends StatelessWidget {
             Text(
               title,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 color: _darkText,
                 fontSize: 21,
                 fontWeight: FontWeight.bold,
@@ -776,7 +776,7 @@ class QiblaScreen extends StatelessWidget {
             Text(
               message,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 color: _mutedText,
                 fontSize: 14,
                 height: 1.7,
@@ -786,7 +786,7 @@ class QiblaScreen extends StatelessWidget {
             if (showProgress) ...[
               const SizedBox(height: 25),
 
-              const CircularProgressIndicator(
+              CircularProgressIndicator(
                 color: _purple,
               ),
             ],
