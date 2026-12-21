@@ -248,7 +248,6 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
-  @override
   void _onPrayerThemeChanged() {
     if (mounted) setState(() {});
   }
