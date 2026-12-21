@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../services/prayer_theme_service.dart';
 
 class HadithScreen extends StatefulWidget {
   const HadithScreen({super.key});
@@ -13,14 +14,14 @@ class HadithScreen extends StatefulWidget {
 
 class _HadithScreenState extends State<HadithScreen> {
   // ألوان هوية PRAYER AZAN المطابقة للشاشة الرئيسية.
-  static const Color mainGreen = Color(0xFF3A2543);
-  static const Color lightGreen = Color(0xFFF0EAF2);
-  static const Color _background = Color(0xFFF8F5EF);
-  static const Color _purpleLight = Color(0xFF523559);
-  static const Color _gold = Color(0xFFE5C891);
-  static const Color _darkText = Color(0xFF34233B);
-  static const Color _mutedText = Color(0xFF847581);
-  static const Color _cardWhite = Color(0xFFFFFDFA);
+  Color get mainGreen => PrayerThemeService.instance.primary;
+  Color get lightGreen => PrayerThemeService.instance.softPrimary;
+  Color get _background => PrayerThemeService.instance.background;
+  Color get _purpleLight => Color.lerp(PrayerThemeService.instance.primary, Colors.white, 0.16)!;
+  Color get _gold => PrayerThemeService.instance.accent;
+  Color get _darkText => PrayerThemeService.instance.primaryText;
+  Color get _mutedText => PrayerThemeService.instance.secondaryText;
+  Color get _cardWhite => PrayerThemeService.instance.cardBackground;
 
   static const String _favoritesKey = 'hadith_favorites';
   static const String _favoritesV2Key = 'hadith_favorites_v2';
@@ -357,14 +358,14 @@ class _HadithScreenState extends State<HadithScreen> {
                   color: const Color(0xFFFFEEEE),
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.error_outline_rounded,
                   size: 32,
                   color: Colors.redAccent,
                 ),
               ),
-              const SizedBox(height: 16),
-              const Text(
+              SizedBox(height: 16),
+              Text(
                 'تعذر تحميل المفضلة المحفوظة.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
@@ -373,11 +374,11 @@ class _HadithScreenState extends State<HadithScreen> {
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(height: 16),
+              SizedBox(height: 16),
               ElevatedButton.icon(
                 onPressed: _retryLoadingFavorites,
-                icon: const Icon(Icons.refresh_rounded),
-                label: const Text('إعادة المحاولة'),
+                icon: Icon(Icons.refresh_rounded),
+                label: Text('إعادة المحاولة'),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: mainGreen,
                   foregroundColor: Colors.white,
@@ -422,17 +423,17 @@ class _HadithScreenState extends State<HadithScreen> {
                 color: lightGreen,
                 borderRadius: BorderRadius.circular(24),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.menu_book_rounded,
                 size: 38,
                 color: mainGreen,
               ),
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: 16),
             Text(
               message,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 color: _darkText,
                 fontSize: 15,
                 height: 1.6,
@@ -441,7 +442,7 @@ class _HadithScreenState extends State<HadithScreen> {
             ),
             if (searchText.isNotEmpty ||
                 selectedCategory != 'الكل') ...[
-              const SizedBox(height: 12),
+              SizedBox(height: 12),
               TextButton(
                 onPressed: () {
                   searchController.clear();
@@ -453,7 +454,7 @@ class _HadithScreenState extends State<HadithScreen> {
                 style: TextButton.styleFrom(
                   foregroundColor: mainGreen,
                 ),
-                child: const Text('مسح عوامل التصفية'),
+                child: Text('مسح عوامل التصفية'),
               ),
             ],
           ],
@@ -495,17 +496,17 @@ class _HadithScreenState extends State<HadithScreen> {
                     color: lightGreen,
                     borderRadius: BorderRadius.circular(13),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.menu_book_rounded,
                     color: mainGreen,
                     size: 21,
                   ),
                 ),
-                const SizedBox(width: 10),
+                SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     hadith['category']!,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: mainGreen,
                       fontSize: 13,
                       fontWeight: FontWeight.bold,
@@ -530,7 +531,7 @@ class _HadithScreenState extends State<HadithScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 13),
+            SizedBox(height: 13),
             Container(
               padding: const EdgeInsets.symmetric(
                 horizontal: 14,
@@ -544,7 +545,7 @@ class _HadithScreenState extends State<HadithScreen> {
                 text,
                 textAlign: TextAlign.center,
                 textDirection: TextDirection.rtl,
-                style: const TextStyle(
+                style: TextStyle(
                   color: _darkText,
                   fontSize: 20,
                   height: 1.9,
@@ -552,21 +553,21 @@ class _HadithScreenState extends State<HadithScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 14),
+            SizedBox(height: 14),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(
+                Icon(
                   Icons.menu_book_outlined,
                   size: 16,
                   color: _gold,
                 ),
-                const SizedBox(width: 7),
+                SizedBox(width: 7),
                 Expanded(
                   child: Text(
                     'المصدر: ${hadith['source']}',
                     textAlign: TextAlign.right,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: _mutedText,
                       fontSize: 12,
                       height: 1.6,
@@ -643,7 +644,7 @@ class _HadithScreenState extends State<HadithScreen> {
             Container(
               width: double.infinity,
               padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 color: mainGreen,
                 borderRadius: BorderRadius.vertical(
                   bottom: Radius.circular(26),
@@ -652,7 +653,7 @@ class _HadithScreenState extends State<HadithScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text(
+                  Text(
                     'اقرأ وتدبّر من السنة النبوية',
                     textAlign: TextAlign.center,
                     style: TextStyle(
@@ -661,21 +662,21 @@ class _HadithScreenState extends State<HadithScreen> {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  const SizedBox(height: 14),
+                  SizedBox(height: 14),
                   TextField(
                     controller: searchController,
                     textDirection: TextDirection.rtl,
-                    style: const TextStyle(color: _darkText),
+                    style: TextStyle(color: _darkText),
                     decoration: InputDecoration(
                       hintText: 'ابحث عن حديث...',
-                      hintStyle: const TextStyle(color: _mutedText),
-                      prefixIcon: const Icon(
+                      hintStyle: TextStyle(color: _mutedText),
+                      prefixIcon: Icon(
                         Icons.search_rounded,
                         color: mainGreen,
                       ),
                       suffixIcon: IconButton(
                         tooltip: 'مسح البحث',
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.close_rounded,
                           color: _mutedText,
                         ),
@@ -697,7 +698,7 @@ class _HadithScreenState extends State<HadithScreen> {
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(16),
-                        borderSide: const BorderSide(
+                        borderSide: BorderSide(
                           color: _gold,
                           width: 1.4,
                         ),
@@ -712,7 +713,7 @@ class _HadithScreenState extends State<HadithScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 13),
+            SizedBox(height: 13),
             SizedBox(
               height: 43,
               child: ListView(
@@ -751,7 +752,7 @@ class _HadithScreenState extends State<HadithScreen> {
                 }).toList(),
               ),
             ),
-            const SizedBox(height: 7),
+            SizedBox(height: 7),
             if (_favoritesSaveFailed)
               Container(
                 margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
@@ -780,14 +781,14 @@ class _HadithScreenState extends State<HadithScreen> {
                       style: TextButton.styleFrom(
                         foregroundColor: mainGreen,
                       ),
-                      child: const Text('إعادة الحفظ'),
+                      child: Text('إعادة الحفظ'),
                     ),
                   ],
                 ),
               ),
             Expanded(
               child: _favoritesLoading
-                  ? const Center(
+                  ? Center(
                       child: CircularProgressIndicator(
                         color: mainGreen,
                       ),
