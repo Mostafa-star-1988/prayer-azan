@@ -2342,7 +2342,7 @@ class _QuranReaderScreenState
                 ? null
                 : _playSelectedAyah,
             icon: _loadingAudio
-                ? const SizedBox(
+                ? SizedBox(
                     width: 20,
                     height: 20,
                     child: CircularProgressIndicator(
