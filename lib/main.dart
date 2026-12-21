@@ -24,6 +24,15 @@ Future<void> main() async {
     debugPrintStack(stackTrace: stackTrace);
   }
 
+  // تحميل الثيم المحفوظ قبل بناء الصفحة الرئيسية حتى يظهر
+  // نفس اللون والوضع المختار منذ أول إطار للتطبيق.
+  try {
+    await PrayerThemeService.instance.load();
+  } catch (error, stackTrace) {
+    debugPrint('Theme initialization error: $error');
+    debugPrintStack(stackTrace: stackTrace);
+  }
+
   // تهيئة مشغل القرآن.
   try {
     QuranAudioHandler.instance = await AudioService.init(
