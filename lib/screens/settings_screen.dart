@@ -542,7 +542,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
           colors: [_purple, Color(0xFF503B58)],
@@ -582,13 +582,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         color: _gold.withValues(alpha: 0.45),
                       ),
                     ),
-                    child: const Icon(Icons.tune_rounded, color: _gold),
+                    child: Icon(Icons.tune_rounded, color: _gold),
                   ),
-                  const SizedBox(width: 12),
+                  SizedBox(width: 12),
                   Expanded(
                     child: Text(
                       _tr('خصص تجربتك', 'Customize your experience'),
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: Colors.white,
                         fontSize: 21,
                         fontWeight: FontWeight.w800,
@@ -604,7 +604,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       color: Colors.white.withValues(alpha: 0.10),
                       borderRadius: BorderRadius.circular(30),
                     ),
-                    child: const Text(
+                    child: Text(
                       'PRAYER AZAN',
                       style: TextStyle(
                         color: _gold,
@@ -616,7 +616,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 15),
+              SizedBox(height: 15),
               Text(
                 _tr(
                   'اضبط مواقيت الصلاة والأصوات والتنبيهات بالطريقة المناسبة لك.',
@@ -628,14 +628,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   height: 1.7,
                 ),
               ),
-              const SizedBox(height: 17),
+              SizedBox(height: 17),
               Row(
                 children: [
                   _heroTag(
                     Icons.location_on_outlined,
                     _cityLabel(_settings.cityName),
                   ),
-                  const SizedBox(width: 8),
+                  SizedBox(width: 8),
                   _heroTag(
                     Icons.notifications_active_outlined,
                     _settings.automaticIqamaEnabled
@@ -666,13 +666,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(icon, color: _gold, size: 14),
-            const SizedBox(width: 6),
+            SizedBox(width: 6),
             Flexible(
               child: Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   color: Colors.white,
                   fontSize: 11,
                 ),
@@ -702,23 +702,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             child: Icon(icon, color: _gold, size: 21),
           ),
-          const SizedBox(width: 11),
+          SizedBox(width: 11),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: _purple,
                     fontSize: 16,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                const SizedBox(height: 3),
+                SizedBox(height: 3),
                 Text(
                   subtitle,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: _muted,
                     fontSize: 11,
                   ),
@@ -770,7 +770,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }) {
     return InputDecoration(
       labelText: label,
-      labelStyle: const TextStyle(
+      labelStyle: TextStyle(
         color: _muted,
         fontSize: 13,
       ),
@@ -793,7 +793,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(15),
-        borderSide: const BorderSide(
+        borderSide: BorderSide(
           color: _purple,
           width: 1.4,
         ),
@@ -819,11 +819,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(icon, color: _purple, size: 18),
-          const SizedBox(width: 8),
+          SizedBox(width: 8),
           Expanded(
             child: Text(
               text,
-              style: const TextStyle(
+              style: TextStyle(
                 color: _purple,
                 fontSize: 11,
                 height: 1.65,
@@ -859,7 +859,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       title: Text(
         title,
-        style: const TextStyle(
+        style: TextStyle(
           color: _purple,
           fontSize: 13,
           fontWeight: FontWeight.w800,
@@ -869,7 +869,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         padding: const EdgeInsets.only(top: 4),
         child: Text(
           subtitle,
-          style: const TextStyle(
+          style: TextStyle(
             color: _muted,
             fontSize: 11,
             height: 1.45,
@@ -888,11 +888,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Row(
       children: [
         Icon(icon, color: _purple, size: 18),
-        const SizedBox(width: 8),
+        SizedBox(width: 8),
         Expanded(
           child: Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               color: _purple,
               fontSize: 12,
               fontWeight: FontWeight.w700,
@@ -901,7 +901,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         Text(
           value,
-          style: const TextStyle(
+          style: TextStyle(
             color: _purple,
             fontSize: 12,
             fontWeight: FontWeight.w800,
@@ -970,23 +970,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               child: Icon(icon, color: _purple, size: 20),
             ),
-            const SizedBox(width: 11),
+            SizedBox(width: 11),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: _purple,
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  SizedBox(height: 4),
                   Text(
                     _formatTime(time),
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: _muted,
                       fontSize: 12,
                     ),
@@ -994,7 +994,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
               ),
             ),
-            const Icon(
+            Icon(
               Icons.edit_calendar_outlined,
               color: _purple,
               size: 19,
@@ -1021,31 +1021,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   color: _softPurple,
                   borderRadius: BorderRadius.circular(13),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.language_rounded,
                   color: _purple,
                 ),
               ),
-              const SizedBox(width: 12),
+              SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       _tr('لغة التطبيق', 'App language'),
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: _purple,
                         fontSize: 14,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    SizedBox(height: 4),
                     Text(
                       _tr(
                         'اختر اللغة التي تريد استخدامها في التطبيق.',
                         'Choose the language you want to use in the app.',
                       ),
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: _muted,
                         fontSize: 11,
                       ),
@@ -1055,13 +1055,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: 12),
           RadioListTile<String>(
             contentPadding: EdgeInsets.zero,
             value: 'ar',
             groupValue: AppLanguageService.currentLocale.languageCode,
             activeColor: _purple,
-            title: const Text(
+            title: Text(
               'العربية',
               style: TextStyle(
                 color: _purple,
@@ -1069,7 +1069,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 fontWeight: FontWeight.w700,
               ),
             ),
-            subtitle: const Text(
+            subtitle: Text(
               'Arabic',
               style: TextStyle(color: _muted, fontSize: 11),
             ),
@@ -1084,7 +1084,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             value: 'en',
             groupValue: AppLanguageService.currentLocale.languageCode,
             activeColor: _purple,
-            title: const Text(
+            title: Text(
               'English',
               style: TextStyle(
                 color: _purple,
@@ -1092,7 +1092,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 fontWeight: FontWeight.w700,
               ),
             ),
-            subtitle: const Text(
+            subtitle: Text(
               'English language',
               style: TextStyle(color: _muted, fontSize: 11),
             ),
@@ -1150,7 +1150,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             }).toList(),
             onChanged: _isSaving ? null : _selectCity,
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(13),
             decoration: BoxDecoration(
@@ -1159,29 +1159,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             child: Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.my_location_rounded,
                   color: _purple,
                   size: 22,
                 ),
-                const SizedBox(width: 10),
+                SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         _cityLabel(_settings.cityName),
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: _purple,
                           fontWeight: FontWeight.w800,
                           fontSize: 13,
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      SizedBox(height: 4),
                       Text(
                         '${_settings.latitude.toStringAsFixed(4)}, ${_settings.longitude.toStringAsFixed(4)}',
                         textDirection: TextDirection.ltr,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: _muted,
                           fontSize: 11,
                         ),
@@ -1190,7 +1190,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
                 if (_isLocating)
-                  const SizedBox(
+                  SizedBox(
                     width: 20,
                     height: 20,
                     child: CircularProgressIndicator(
@@ -1205,7 +1205,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       'Detect my current location',
                     ),
                     onPressed: _isSaving ? null : _useCurrentLocation,
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.gps_fixed_rounded,
                       color: _purple,
                     ),
@@ -1213,7 +1213,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 15),
+          SizedBox(height: 15),
           DropdownButtonFormField<String>(
             value: calculationMethod,
             isExpanded: true,
@@ -1268,7 +1268,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     }
                   },
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: 12),
           DropdownButtonFormField<String>(
             value: madhab,
             isExpanded: true,
@@ -1297,7 +1297,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     }
                   },
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: 12),
           _note(
             _tr(
               'اختيار المدينة أو استخدام الموقع الحالي يغيّر إحداثيات حساب المواقيت. احفظ التعديلات لتحديث المواقيت والتنبيهات.',
@@ -1330,7 +1330,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               setState(() => _postAdhanDuaEnabled = value);
             },
           ),
-          const Divider(height: 24, color: _softPurple),
+          Divider(height: 24, color: _softPurple),
           Row(
             children: [
               Container(
@@ -1340,26 +1340,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   color: _softGold,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.music_note_rounded,
                   color: _purple,
                 ),
               ),
-              const SizedBox(width: 11),
+              SizedBox(width: 11),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       _tr('ملف الدعاء', 'Dua audio file'),
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: _purple,
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    const Text(
+                    SizedBox(height: 4),
+                    Text(
                       'dua_shaarawy.mp3',
                       style: TextStyle(color: _muted, fontSize: 11),
                     ),
@@ -1374,7 +1374,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: 12),
           _note(
             _tr(
               'يتم استخدام ملف الدعاء الموجود في assets/audio/dua_shaarawy.mp3. اختيار المؤذن الأساسي يتم من قسم الأذان في التطبيق.',
@@ -1423,7 +1423,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Divider(height: 24, color: _softPurple),
+                  Divider(height: 24, color: _softPurple),
                   _valueRow(
                     title: _tr('التنبيه قبل الصلاة', 'Remind before prayer'),
                     value: _tr('$minutes دقيقة', '$minutes minutes'),
@@ -1448,21 +1448,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     children: [
                       Text(
                         _tr('دقيقة واحدة', '1 minute'),
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: _muted,
                           fontSize: 10,
                         ),
                       ),
                       Text(
                         _tr('60 دقيقة', '60 minutes'),
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: _muted,
                           fontSize: 10,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 14),
+                  SizedBox(height: 14),
                   DropdownButtonFormField<String>(
                     value: soundValue,
                     isExpanded: true,
@@ -1496,7 +1496,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       }
                     },
                   ),
-                  const SizedBox(height: 12),
+                  SizedBox(height: 12),
                   _note(
                     _tr(
                       'في يوم الجمعة يظهر تنبيه اقتراب صلاة الجمعة بدلاً من تنبيه الظهر، وفق آلية التنبيهات الموجودة في التطبيق.',
@@ -1567,7 +1567,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Divider(height: 24, color: _softPurple),
+                  Divider(height: 24, color: _softPurple),
                   _valueRow(
                     title: _tr('المدة بعد الأذان', 'Delay after Adhan'),
                     value: _tr('$delay دقيقة', '$delay minutes'),
@@ -1602,31 +1602,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       'This is an estimated time calculated by adding the delay to Adhan time. It does not replace the official Iqama time set by the mosque.',
                     ),
                   ),
-                  const SizedBox(height: 17),
+                  SizedBox(height: 17),
                   Text(
                     _tr(
                       'تنبيه قد قامت الصلاة',
                       'Qad Qamatis-Salah reminder',
                     ),
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: _purple,
                       fontSize: 14,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
-                  const SizedBox(height: 5),
+                  SizedBox(height: 5),
                   Text(
                     _tr(
                       'اختر التسجيل الصوتي وحدد موعد التنبيه قبل الإقامة المحسوبة.',
                       'Choose the audio recording and set when the reminder should play before the estimated Iqama time.',
                     ),
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: _muted,
                       fontSize: 11,
                       height: 1.5,
                     ),
                   ),
-                  const SizedBox(height: 13),
+                  SizedBox(height: 13),
                   DropdownButtonFormField<String>(
                     value: selectedSound,
                     isExpanded: true,
@@ -1642,7 +1642,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     }).toList(),
                     onChanged: _selectIqamaSound,
                   ),
-                  const SizedBox(height: 10),
+                  SizedBox(height: 10),
                   OutlinedButton.icon(
                     onPressed: _isSaving ? null : _previewIqamaSound,
                     icon: Icon(
@@ -1660,14 +1660,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: _purple,
-                      side: const BorderSide(color: _purple),
+                      side: BorderSide(color: _purple),
                       minimumSize: const Size(double.infinity, 47),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 18),
+                  SizedBox(height: 18),
                   _valueRow(
                     title: _tr(
                       'التنبيه قبل موعد الإقامة',
@@ -1706,7 +1706,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           'مدة التأخير دقيقة واحدة؛ لذلك لا توجد مدة فاصلة قبل الإقامة.',
                           'The delay is one minute, so there is no separate interval before Iqama.',
                         ),
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: _muted,
                           fontSize: 11,
                           height: 1.5,
@@ -1774,14 +1774,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   !_settings.prophetReminderEnabled || _isSaving,
               child: Column(
                 children: [
-                  const Divider(height: 24, color: _softPurple),
+                  Divider(height: 24, color: _softPurple),
                   _timeButton(
                     title: _tr('بداية التذكير', 'Reminder start time'),
                     time: _settings.prophetReminderStartTime,
                     icon: Icons.play_circle_outline_rounded,
                     onTap: _selectProphetStartTime,
                   ),
-                  const SizedBox(height: 17),
+                  SizedBox(height: 17),
                   _valueRow(
                     title: _tr(
                       'الفاصل بين التذكيرات',
@@ -1810,21 +1810,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     children: [
                       Text(
                         _tr('دقيقة واحدة', '1 minute'),
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: _muted,
                           fontSize: 10,
                         ),
                       ),
                       Text(
                         _tr('24 ساعة', '24 hours'),
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: _muted,
                           fontSize: 10,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  SizedBox(height: 12),
                   _note(
                     _tr(
                       'يتم جدولة عدد محدود من التذكيرات مسبقاً لمراعاة قيود إشعارات iPhone. اختيار فاصل قصير لا يضمن إشعاراً كل دقيقة طوال اليوم.',
@@ -1870,7 +1870,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   !_settings.nightPrayerReminderEnabled || _isSaving,
               child: Column(
                 children: [
-                  const Divider(height: 24, color: _softPurple),
+                  Divider(height: 24, color: _softPurple),
                   _timeButton(
                     title: _tr(
                       'موعد تذكير قيام الليل',
@@ -1900,7 +1900,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             _tr('نظام الألوان', 'Color palette'),
             style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _purple),
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: 12),
           AnimatedBuilder(
             animation: service.paletteId,
             builder: (context, child) => Wrap(
@@ -1931,11 +1931,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             _themeDot(item.primary),
-                            const SizedBox(width: 5),
+                            SizedBox(width: 5),
                             _themeDot(item.accent),
                           ],
                         ),
-                        const SizedBox(height: 7),
+                        SizedBox(height: 7),
                         Text(
                           _isArabic ? item.nameAr : item.nameEn,
                           style: TextStyle(
@@ -1953,12 +1953,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               }).toList(),
             ),
           ),
-          const Divider(height: 28),
+          Divider(height: 28),
           Text(
             _tr('مظهر التطبيق', 'App appearance'),
             style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _purple),
           ),
-          const SizedBox(height: 10),
+          SizedBox(height: 10),
           AnimatedBuilder(
             animation: service.mode,
             builder: (context, child) => SegmentedButton<PrayerThemeMode>(
@@ -1967,17 +1967,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ButtonSegment(
                   value: PrayerThemeMode.system,
                   label: Text(_tr('تلقائي', 'System')),
-                  icon: const Icon(Icons.brightness_auto_rounded),
+                  icon: Icon(Icons.brightness_auto_rounded),
                 ),
                 ButtonSegment(
                   value: PrayerThemeMode.light,
                   label: Text(_tr('فاتح', 'Light')),
-                  icon: const Icon(Icons.light_mode_rounded),
+                  icon: Icon(Icons.light_mode_rounded),
                 ),
                 ButtonSegment(
                   value: PrayerThemeMode.dark,
                   label: Text(_tr('داكن', 'Dark')),
-                  icon: const Icon(Icons.dark_mode_rounded),
+                  icon: Icon(Icons.dark_mode_rounded),
                 ),
               ],
               selected: {service.mode.value},
@@ -1986,7 +1986,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
             ),
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(13),
             decoration: BoxDecoration(
@@ -1997,7 +1997,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: Row(
               children: [
                 Icon(Icons.palette_outlined, color: palette.primary),
-                const SizedBox(width: 10),
+                SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     _tr('يتم تطبيق اختيارك فوراً وحفظه تلقائياً.', 'Your choice is applied immediately and saved automatically.'),
@@ -2029,18 +2029,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
               color: _purple,
               borderRadius: BorderRadius.circular(16),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.mosque_rounded,
               color: _gold,
               size: 28,
             ),
           ),
-          const SizedBox(width: 13),
+          SizedBox(width: 13),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'PRAYER AZAN',
                   style: TextStyle(
                     color: _purple,
@@ -2049,13 +2049,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     letterSpacing: 0.4,
                   ),
                 ),
-                const SizedBox(height: 5),
+                SizedBox(height: 5),
                 Text(
                   _tr(
                     'مواقيت الصلاة والأذان والقرآن والأذكار والتذكيرات في مكان واحد.',
                     'Prayer times, Adhan, Quran, Azkar and reminders in one place.',
                   ),
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: _muted,
                     fontSize: 11,
                     height: 1.55,
@@ -2091,7 +2091,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onPressed:
                 _isSaving || _isLoading ? null : _saveSettings,
             icon: _isSaving
-                ? const SizedBox(
+                ? SizedBox(
                     width: 19,
                     height: 19,
                     child: CircularProgressIndicator(
@@ -2099,12 +2099,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       color: Colors.white,
                     ),
                   )
-                : const Icon(Icons.check_circle_outline_rounded),
+                : Icon(Icons.check_circle_outline_rounded),
             label: Text(
               _isSaving
                   ? _tr('جارٍ حفظ الإعدادات...', 'Saving settings...')
                   : _tr('حفظ التغييرات', 'Save changes'),
-              style: const TextStyle(
+              style: TextStyle(
                 fontWeight: FontWeight.w800,
                 fontSize: 14,
               ),
@@ -2126,7 +2126,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _buildLoadingScreen() {
-    return const Scaffold(
+    return Scaffold(
       backgroundColor: _ivory,
       body: Center(
         child: CircularProgressIndicator(color: _purple),
@@ -2151,24 +2151,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
+                Icon(
                   Icons.error_outline_rounded,
                   color: _purple,
                   size: 48,
                 ),
-                const SizedBox(height: 12),
+                SizedBox(height: 12),
                 Text(
                   _tr(
                     'تعذر تحميل الإعدادات',
                     'Could not load settings',
                   ),
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: _purple,
                     fontWeight: FontWeight.bold,
                     fontSize: 17,
                   ),
                 ),
-                const SizedBox(height: 8),
+                SizedBox(height: 8),
                 Text(
                   _tr(
                     'تحقق من الاتصال وحاول مرة أخرى.',
@@ -2177,7 +2177,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   textAlign: TextAlign.center,
                   style: TextStyle(color: _muted),
                 ),
-                const SizedBox(height: 18),
+                SizedBox(height: 18),
                 ElevatedButton.icon(
                   onPressed: () {
                     setState(() {
@@ -2186,7 +2186,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     });
                     _loadSettings();
                   },
-                  icon: const Icon(Icons.refresh_rounded),
+                  icon: Icon(Icons.refresh_rounded),
                   label: Text(_tr('إعادة المحاولة', 'Retry')),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: _purple,
@@ -2214,7 +2214,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           centerTitle: true,
           title: Text(
             _tr('الإعدادات', 'Settings'),
-            style: const TextStyle(
+            style: TextStyle(
               color: _purple,
               fontSize: 18,
               fontWeight: FontWeight.w900,
@@ -2266,7 +2266,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               icon: Icons.volume_up_rounded,
             ),
             _buildAdhanSection(),
-            const SizedBox(height: 12),
+            SizedBox(height: 12),
             _buildApproachSection(),
 
             _sectionHeading(
@@ -2288,7 +2288,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               icon: Icons.favorite_outline_rounded,
             ),
             _buildProphetReminderSection(),
-            const SizedBox(height: 12),
+            SizedBox(height: 12),
             _buildNightPrayerSection(),
 
             _sectionHeading(
@@ -2301,7 +2301,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             _buildAboutSection(),
 
-            const SizedBox(height: 16),
+            SizedBox(height: 16),
           ],
         ),
         bottomNavigationBar: _buildSaveButton(),
