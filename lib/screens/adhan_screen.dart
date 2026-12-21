@@ -3,7 +3,6 @@ import 'dart:async';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/android_adhan_scheduler.dart';
 import '../services/settings_service.dart';
@@ -98,8 +97,6 @@ class _AdhanScreenState extends State<AdhanScreen> {
     },
   ];
 
-  int _selectedVoice = 0;
-  String _selectedPrayerId = 'fajr';
   Map<String, int> _prayerVoiceIndexes = <String, int>{};
   bool _isSavingVoice = false;
 
@@ -138,17 +135,12 @@ class _AdhanScreenState extends State<AdhanScreen> {
 
   Future<void> _loadPreferences() async {
     try {
-      final preferences = await SharedPreferences.getInstance();
-
-      final savedIndex =
-          preferences.getInt(PrayerAdhanVoiceSettings.legacyPreferenceKey) ?? 0;
       final voiceIndexes = await PrayerAdhanVoiceSettings.loadAll();
 
       if (!mounted) return;
 
       setState(() {
         _prayerVoiceIndexes = voiceIndexes;
-        _selectedVoice = voiceIndexes[_selectedPrayerId] ?? savedIndex;
         _isLoading = false;
       });
     } catch (error) {
