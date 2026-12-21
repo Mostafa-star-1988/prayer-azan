@@ -1956,7 +1956,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const Divider(height: 28),
           Text(
             _tr('مظهر التطبيق', 'App appearance'),
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _purple),
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _purple),
           ),
           const SizedBox(height: 10),
           AnimatedBuilder(
@@ -2175,7 +2175,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     'Check your connection and try again.',
                   ),
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: _muted),
+                  style: TextStyle(color: _muted),
                 ),
                 const SizedBox(height: 18),
                 ElevatedButton.icon(
