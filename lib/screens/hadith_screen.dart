@@ -603,7 +603,7 @@ class _HadithScreenState extends State<HadithScreen> {
           foregroundColor: const Color(0xFFFFF9F0),
           title: Column(
             mainAxisSize: MainAxisSize.min,
-            children: const [
+            children: [
               Text(
                 'الأحاديث النبوية',
                 style: TextStyle(
@@ -767,7 +767,7 @@ class _HadithScreenState extends State<HadithScreen> {
                 ),
                 child: Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
                         'تعذر حفظ آخر تعديل للمفضلة.',
                         style: TextStyle(
