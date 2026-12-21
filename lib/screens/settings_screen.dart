@@ -35,13 +35,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _isPreviewing = false;
   bool _hasLoadError = false;
 
-  static const Color _purple = Color(0xFF3A2543);
-  static const Color _ivory = Color(0xFFF8F5EF);
-  static const Color _gold = Color(0xFFE5C891);
-  static const Color _card = Color(0xFFFFFDFA);
-  static const Color _muted = Color(0xFF827785);
-  static const Color _softPurple = Color(0xFFEDE6EF);
-  static const Color _softGold = Color(0xFFF5EEDC);
+  Color get _purple => PrayerThemeService.instance.primary;
+  Color get _ivory => PrayerThemeService.instance.background;
+  Color get _gold => PrayerThemeService.instance.accent;
+  Color get _card => PrayerThemeService.instance.cardBackground;
+  Color get _muted => PrayerThemeService.instance.secondaryText;
+  Color get _softPurple => PrayerThemeService.instance.softPrimary;
+  Color get _softGold => PrayerThemeService.instance.softAccent;
 
   static const String _duaAssetPath = 'assets/audio/dua_shaarawy.mp3';
 
@@ -1898,7 +1898,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         children: [
           Text(
             _tr('نظام الألوان', 'Color palette'),
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _purple),
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _purple),
           ),
           const SizedBox(height: 12),
           AnimatedBuilder(
@@ -2220,7 +2220,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               fontWeight: FontWeight.w900,
             ),
           ),
-          iconTheme: const IconThemeData(color: _purple),
+          iconTheme: IconThemeData(color: _purple),
         ),
         body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
