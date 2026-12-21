@@ -2632,8 +2632,6 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
   Future<void> _loadPage() async {
     final requestedPage = _page;
     setState(() {
-      // Keep the current page visible while the next local SVG is prepared.
-      // The small progress mark is non-blocking when an old page is on screen.
       _loading = true;
       _error = null;
       _translation = null;
@@ -2641,29 +2639,9 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
 
     try {
       final service = QuranMushafPageService.instance;
-      final cachedSvg = await service.getCachedPageSvg(requestedPage);
+      final svg = await service.getPageSvg(requestedPage);
       if (!mounted || requestedPage != _page) return;
-      if (cachedSvg != null) {
-        final marker = _marker;
-        final activeMarker = _markerForAyah(_activeSurah, _activeAyah);
-        final activeBelongsToPage = activeMarker?['page'] == requestedPage;
-        final targetSurah = activeBelongsToPage
-            ? _activeSurah
-            : (marker?['surah'] ?? _activeSurah);
-        final targetAyah = activeBelongsToPage
-            ? _activeAyah
-            : (marker?['ayah'] ?? _activeAyah);
-        setState(() {
-          _activeSurah = targetSurah;
-          _activeAyah = targetAyah;
-          _baseSvg = cachedSvg;
-          _svg = await _highlightAyah(cachedSvg, targetSurah, targetAyah);
-          _loading = false;
-        });
-      }
 
-      final svg = cachedSvg ?? await service.getPageSvg(requestedPage);
-      if (!mounted || requestedPage != _page) return;
       final marker = _marker;
       final activeMarker = _markerForAyah(_activeSurah, _activeAyah);
       final activeBelongsToPage = activeMarker?['page'] == requestedPage;
@@ -2673,28 +2651,31 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
       final targetAyah = activeBelongsToPage
           ? _activeAyah
           : (marker?['ayah'] ?? _activeAyah);
+
+      final highlightedSvg = await service.getHighlightedPageSvg(
+        requestedPage, targetSurah, targetAyah,
+      );
+      if (!mounted || requestedPage != _page) return;
+
       setState(() {
         _activeSurah = targetSurah;
         _activeAyah = targetAyah;
         _baseSvg = svg;
-        _svg = await _highlightAyah(svg, targetSurah, targetAyah);
+        _svg = highlightedSvg;
         _loading = false;
+        _error = null;
       });
 
       unawaited(_saveImageReadingPosition(requestedPage, targetSurah, targetAyah));
       unawaited(_loadPageAyahMetadata(requestedPage));
-      // Warm the pages on either side while the user reads this page.
       unawaited(service.prefetchPage(requestedPage - 1));
       unawaited(service.prefetchPage(requestedPage + 1));
     } catch (error) {
       if (!mounted || requestedPage != _page) return;
-      // Keep Quran reading available when an optional scanned SVG is absent.
       List<_AyahInfo> fallbackAyahs = const <_AyahInfo>[];
       try {
         fallbackAyahs = await _loadAyahsForPage(requestedPage);
-      } catch (_) {
-        // The error panel remains available if page metadata is missing too.
-      }
+      } catch (_) {}
       if (!mounted || requestedPage != _page) return;
       setState(() {
         _pageAyahs = fallbackAyahs;
@@ -2834,10 +2815,12 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
     final base = _baseSvg;
     final page = _page;
     if (base == null) return;
-    final highlighted = await QuranMushafPageService.instance
-        .getHighlightedPageSvg(page, surah, ayah);
-    if (!mounted || page != _page) return;
-    setState(() => _svg = highlighted);
+    try {
+      final highlighted = await QuranMushafPageService.instance
+          .getHighlightedPageSvg(page, surah, ayah);
+      if (!mounted || page != _page) return;
+      setState(() => _svg = highlighted);
+    } catch (_) {}
   }
 
   void _handlePageSwipe(DragEndDetails details) {
