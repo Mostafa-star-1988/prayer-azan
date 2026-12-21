@@ -27,13 +27,7 @@ import 'settings_screen.dart';
 import 'imsakiah_screen.dart';
 import 'hijri_calendar_screen.dart';
 
-Color get _background {
-  final palette = PrayerThemeService.instance.palette;
-  return ThemeData.estimateBrightnessForColor(palette.lightBackground) ==
-          Brightness.dark
-      ? palette.darkBackground
-      : palette.lightBackground;
-}
+Color get _background => PrayerThemeService.instance.background;
 
 Color get _purple => PrayerThemeService.instance.palette.primary;
 Color get _purpleLight =>
