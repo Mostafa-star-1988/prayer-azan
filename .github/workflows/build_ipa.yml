@@ -30,30 +30,36 @@ jobs:
       - name: Generate iOS platform
         run: flutter create --platforms=ios --org com.prayerazan .
 
-      - name: Bundle and validate all 604 offline Mushaf pages
+      - name: Bundle and validate all 604 offline Mushaf pages and ayah maps
         run: |
           set -euo pipefail
           SOURCE_DIR="$RUNNER_TEMP/quran-svg"
           SOURCE_COMMIT="ad3dfc17a2853635e3ed566ebce9f6d3cad8d478"
           rm -rf "$SOURCE_DIR"
-          mkdir -p assets/mushaf_pages
+          mkdir -p assets/mushaf_pages assets/mushaf_polygons
           git init "$SOURCE_DIR"
           git -C "$SOURCE_DIR" remote add origin https://github.com/quran-ws/quran-svg.git
           git -C "$SOURCE_DIR" fetch --depth 1 --filter=blob:none origin "$SOURCE_COMMIT"
           git -C "$SOURCE_DIR" sparse-checkout init --cone
-          git -C "$SOURCE_DIR" sparse-checkout set mushafs/hafs/kfqc/svg
+          git -C "$SOURCE_DIR" sparse-checkout set mushafs/hafs/kfqc/svg mushafs/hafs/kfqc/json
           git -C "$SOURCE_DIR" checkout --detach FETCH_HEAD
           cp "$SOURCE_DIR"/mushafs/hafs/kfqc/svg/[0-9][0-9][0-9].svg assets/mushaf_pages/
-          COUNT=$(find assets/mushaf_pages -maxdepth 1 -type f -name '[0-9][0-9][0-9].svg' | wc -l | tr -d ' ')
-          echo "Verified Mushaf SVG pages: $COUNT"
-          test "$COUNT" -eq 604
+          cp "$SOURCE_DIR"/mushafs/hafs/kfqc/json/[0-9][0-9][0-9].json assets/mushaf_polygons/
+          SVG_COUNT=$(find assets/mushaf_pages -maxdepth 1 -type f -name '[0-9][0-9][0-9].svg' | wc -l | tr -d ' ')
+          JSON_COUNT=$(find assets/mushaf_polygons -maxdepth 1 -type f -name '[0-9][0-9][0-9].json' | wc -l | tr -d ' ')
+          echo "Verified SVG pages: $SVG_COUNT; ayah maps: $JSON_COUNT"
+          test "$SVG_COUNT" -eq 604
+          test "$JSON_COUNT" -eq 604
           for PAGE in $(seq -w 1 604); do
-            FILE="assets/mushaf_pages/${PAGE}.svg"
-            test -s "$FILE"
-            grep -q '<svg' "$FILE"
+            SVG="assets/mushaf_pages/${PAGE}.svg"
+            JSON="assets/mushaf_polygons/${PAGE}.json"
+            test -s "$SVG"
+            test -s "$JSON"
+            grep -q '<svg' "$SVG"
+            python3 -m json.tool "$JSON" >/dev/null
           done
-          echo "All 604 Madani Mushaf pages are present and readable."
-          du -sh assets/mushaf_pages
+          echo "All 604 offline pages and 604 ayah maps are valid."
+          du -sh assets/mushaf_pages assets/mushaf_polygons
 
       - name: Get dependencies
         run: flutter pub get
