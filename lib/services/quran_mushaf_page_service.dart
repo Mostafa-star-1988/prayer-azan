@@ -106,9 +106,9 @@ class QuranMushafPageService {
     if (values.length < 6 || values.length.isOdd) return '';
     final pairs = <String>[];
     for (var i = 0; i < values.length; i += 2) {
-      pairs.add('\${values[i]} \${values[i + 1]}');
+      pairs.add('${values[i]} ${values[i + 1]}');
     }
-    return 'M \${pairs.join(' L ')} Z';
+    return 'M ${pairs.join(' L ')} Z';
   }
 
   Future<bool> isPageSaved(int page) async =>
