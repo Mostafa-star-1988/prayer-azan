@@ -230,6 +230,8 @@ class _HomeScreenState extends State<HomeScreen>
     super.initState();
 
     WidgetsBinding.instance.addObserver(this);
+    PrayerThemeService.instance.paletteId.addListener(_onPrayerThemeChanged);
+    PrayerThemeService.instance.mode.addListener(_onPrayerThemeChanged);
 
     _initializeHome();
     _startCountdownTimer();
@@ -247,8 +249,15 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   @override
+  void _onPrayerThemeChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    PrayerThemeService.instance.paletteId.removeListener(_onPrayerThemeChanged);
+    PrayerThemeService.instance.mode.removeListener(_onPrayerThemeChanged);
     _countdownTimer?.cancel();
     super.dispose();
   }
