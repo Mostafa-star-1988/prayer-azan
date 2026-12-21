@@ -27,8 +27,35 @@ jobs:
         run: |
           flutter create --platforms=ios --org com.prayerazan .
 
+      - name: Bundle and validate all 604 offline Mushaf pages
+        run: |
+          set -euo pipefail
+          SOURCE_DIR="$RUNNER_TEMP/quran-svg"
+          SOURCE_COMMIT="ad3dfc17a2853635e3ed566ebce9f6d3cad8d478"
+          rm -rf "$SOURCE_DIR"
+          mkdir -p assets/mushaf_pages
+          git init "$SOURCE_DIR"
+          git -C "$SOURCE_DIR" remote add origin https://github.com/quran-ws/quran-svg.git
+          git -C "$SOURCE_DIR" fetch --depth 1 --filter=blob:none origin "$SOURCE_COMMIT"
+          git -C "$SOURCE_DIR" sparse-checkout init --cone
+          git -C "$SOURCE_DIR" sparse-checkout set mushafs/hafs/kfqc/svg
+          git -C "$SOURCE_DIR" checkout --detach FETCH_HEAD
+          cp "$SOURCE_DIR"/mushafs/hafs/kfqc/svg/[0-9][0-9][0-9].svg assets/mushaf_pages/
+          COUNT=$(find assets/mushaf_pages -maxdepth 1 -type f -name '[0-9][0-9][0-9].svg' | wc -l | tr -d ' ')
+          echo "Verified Mushaf SVG pages: $COUNT"
+          test "$COUNT" -eq 604
+          for PAGE in $(seq -w 1 604); do
+            FILE="assets/mushaf_pages/${PAGE}.svg"
+            test -s "$FILE"
+            grep -q '<svg' "$FILE"
+          done
+          echo "All 604 offline pages are present."
+
       - name: Get Flutter dependencies
         run: flutter pub get
+
+      - name: Generate Flutter iOS build configuration
+        run: flutter build ios --release --no-codesign --config-only
 
       - name: Install CocoaPods
         run: |
