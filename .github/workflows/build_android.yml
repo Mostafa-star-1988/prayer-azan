@@ -46,21 +46,31 @@ jobs:
           test -f android/app/src/main/res/mipmap-hdpi/ic_launcher.png
           test -f android/app/src/main/res/values/styles.xml
 
-      - name: Build release APK
-        run: flutter build apk --release --verbose
+      # Build only 64-bit ARM: avoids bundling unused ARM32 and x86 libraries.
+      - name: Build compact ARM64 release APK
+        run: flutter build apk --release --target-platform android-arm64 --verbose
 
-      - name: Verify APK
+      - name: Verify APK contents and size
         run: |
           set -euo pipefail
           APK="build/app/outputs/flutter-apk/app-release.apk"
           test -s "$APK"
-          ls -lh "$APK"
+          unzip -t "$APK"
+          echo "APK size:"
+          du -h "$APK"
+          echo "Native libraries included:"
+          unzip -Z1 "$APK" | grep '^lib/' | sort -u
+          unzip -Z1 "$APK" | grep -q '^lib/arm64-v8a/'
+          if unzip -Z1 "$APK" | grep -Eq '^lib/(armeabi-v7a|x86|x86_64)/'; then
+            echo "Unexpected non-ARM64 native libraries found"
+            exit 1
+          fi
           file "$APK"
 
-      - name: Upload Android APK
+      - name: Upload compact Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: PRAYER-AZAN-Android-APK
+          name: PRAYER-AZAN-Android-ARM64-APK
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
