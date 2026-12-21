@@ -68,7 +68,18 @@ class PrayerThemeService {
 
   PrayerThemePalette get palette => PrayerThemePalette.getById(paletteId.value);
 
-  bool get isDark => mode.value == PrayerThemeMode.dark;
+  Brightness get effectiveBrightness {
+    switch (mode.value) {
+      case PrayerThemeMode.light:
+        return Brightness.light;
+      case PrayerThemeMode.dark:
+        return Brightness.dark;
+      case PrayerThemeMode.system:
+        return WidgetsBinding.instance.platformDispatcher.platformBrightness;
+    }
+  }
+
+  bool get isDark => effectiveBrightness == Brightness.dark;
 
   Color get primary => palette.primary;
   Color get accent => palette.accent;
