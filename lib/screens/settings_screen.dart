@@ -11,6 +11,8 @@ import '../services/notification_service.dart';
 import '../services/prayer_audio_scheduler.dart';
 import '../services/settings_service.dart';
 import '../services/prayer_theme_service.dart';
+import '../services/android_adhan_service.dart';
+import '../services/android_adhan_scheduler.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -19,7 +21,7 @@ class SettingsScreen extends StatefulWidget {
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
+class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObserver {
   final SettingsService _settingsService = SettingsService();
   final LocationService _locationService = LocationService();
   final NotificationService _notificationService = NotificationService();
@@ -34,6 +36,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _isLocating = false;
   bool _isPreviewing = false;
   bool _hasLoadError = false;
+  bool _exactAlarmAllowed = false;
+  bool _checkingExactAlarm = false;
+  bool _requestingExactAlarm = false;
 
   Color get _purple => PrayerThemeService.instance.primary;
   Color get _ivory => PrayerThemeService.instance.background;
@@ -118,6 +123,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refreshExactAlarmPermission();
 
     _previewCompleteSubscription =
         _previewPlayer.onPlayerComplete.listen((_) {
@@ -130,9 +137,207 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _previewCompleteSubscription?.cancel();
     _previewPlayer.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshExactAlarmPermission();
+    }
+  }
+
+  Future<void> _refreshExactAlarmPermission() async {
+    if (defaultTargetPlatform != TargetPlatform.android || !mounted) return;
+    if (_checkingExactAlarm) return;
+    _checkingExactAlarm = true;
+    try {
+      final allowed =
+          await AndroidAdhanService.instance.canScheduleExactAlarms();
+      if (!mounted) return;
+      setState(() => _exactAlarmAllowed = allowed);
+      if (allowed) {
+        final scheduled =
+            await AndroidAdhanScheduler.instance.scheduleNextTwoDays(
+          settings: _settings,
+        );
+        if (!scheduled) {
+          debugPrint(
+            'PRAYER AZAN: Exact alarm permission is granted, '
+            'but rescheduling failed: '
+            '${AndroidAdhanScheduler.instance.lastScheduleError}',
+          );
+        }
+      }
+    } finally {
+      _checkingExactAlarm = false;
+    }
+  }
+
+  Future<void> _requestExactAlarmPermission() async {
+    if (_requestingExactAlarm) return;
+    setState(() => _requestingExactAlarm = true);
+    try {
+      final allowed =
+          await AndroidAdhanScheduler.instance.requestPermission();
+      if (!mounted) return;
+      if (allowed) {
+        setState(() => _exactAlarmAllowed = true);
+        final scheduled =
+            await AndroidAdhanScheduler.instance.scheduleNextTwoDays(
+          settings: _settings,
+        );
+        if (mounted) {
+          _showMessage(
+            scheduled
+                ? _tr(
+                    'تم تفعيل المنبهات الدقيقة وجدولة مواقيت الصلاة.',
+                    'Exact alarms enabled and prayer times scheduled.',
+                  )
+                : _tr(
+                    'تم منح الصلاحية، لكن تعذرت جدولة الأذان. حاول حفظ الإعدادات.',
+                    'Permission granted, but prayer alarms could not be scheduled. Try saving settings.',
+                  ),
+            isError: !scheduled,
+          );
+        }
+      } else if (mounted) {
+        _showMessage(
+          _tr(
+            'فعّل خيار السماح بالمنبهات الدقيقة من صفحة إعدادات Android، ثم ارجع للتطبيق.',
+            'Enable Allow setting alarms and reminders in Android settings, then return to the app.',
+          ),
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _requestingExactAlarm = false);
+    }
+  }
+
+  Widget _buildExactAlarmSection() {
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      return const SizedBox.shrink();
+    }
+
+    final allowed = _exactAlarmAllowed;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: _card,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: allowed
+              ? Colors.green.withValues(alpha: 0.30)
+              : _gold.withValues(alpha: 0.65),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: (allowed ? Colors.green : _gold)
+                      .withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: Icon(
+                  allowed
+                      ? Icons.alarm_on_rounded
+                      : Icons.alarm_off_rounded,
+                  color: allowed ? Colors.green : _purple,
+                ),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _tr(
+                        'المنبهات الدقيقة للأذان',
+                        'Exact alarms for Adhan',
+                      ),
+                      style: TextStyle(
+                        color: _purple,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      allowed
+                          ? _tr(
+                              'الصلاحية مفعّلة — يمكن جدولة الأذان في موعده المحدد.',
+                              'Permission enabled — Adhan can be scheduled at its exact time.',
+                            )
+                          : _tr(
+                              'الصلاحية مطلوبة حتى لا يتأخر الأذان بسبب توفير البطارية.',
+                              'Required to prevent Adhan delays caused by battery restrictions.',
+                            ),
+                      style: TextStyle(
+                        color: _muted,
+                        fontSize: 11,
+                        height: 1.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                allowed ? Icons.check_circle_rounded : Icons.warning_amber_rounded,
+                color: allowed ? Colors.green : Colors.orange,
+              ),
+            ],
+          ),
+          const SizedBox(height: 13),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: _requestingExactAlarm
+                  ? null
+                  : allowed
+                      ? _refreshExactAlarmPermission
+                      : _requestExactAlarmPermission,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _purple,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              icon: _requestingExactAlarm || _checkingExactAlarm
+                  ? const SizedBox(
+                      width: 17,
+                      height: 17,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Icon(
+                      allowed
+                          ? Icons.refresh_rounded
+                          : Icons.settings_rounded,
+                    ),
+              label: Text(
+                allowed
+                    ? _tr('التحقق من الصلاحية', 'Check permission')
+                    : _tr('تفعيل المنبهات الدقيقة', 'Enable exact alarms'),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _loadSettings() async {
@@ -2243,6 +2448,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
               icon: Icons.palette_outlined,
             ),
             _buildAppearanceSection(),
+
+            _sectionHeading(
+              title: _tr('دقة مواعيد الأذان', 'Adhan timing accuracy'),
+              subtitle: _tr(
+                'اسمح للتطبيق بتشغيل الأذان في موعده بدقة',
+                'Allow the app to play Adhan at its exact scheduled time',
+              ),
+              icon: Icons.alarm_rounded,
+            ),
+            _buildExactAlarmSection(),
 
             _sectionHeading(
               title: _tr(
