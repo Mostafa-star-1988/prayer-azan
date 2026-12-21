@@ -2688,12 +2688,19 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
       unawaited(service.prefetchPage(requestedPage + 1));
     } catch (error) {
       if (!mounted || requestedPage != _page) return;
-      if (_svg == null) {
-        setState(() {
-          _error = error.toString();
-          _loading = false;
-        });
+      // Keep Quran reading available when an optional scanned SVG is absent.
+      List<_AyahInfo> fallbackAyahs = const <_AyahInfo>[];
+      try {
+        fallbackAyahs = await _loadAyahsForPage(requestedPage);
+      } catch (_) {
+        // The error panel remains available if page metadata is missing too.
       }
+      if (!mounted || requestedPage != _page) return;
+      setState(() {
+        _pageAyahs = fallbackAyahs;
+        _error = error.toString();
+        _loading = false;
+      });
     }
   }
 
@@ -3187,8 +3194,55 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
           child: _loading && _svg == null
             ? const Center(child: CircularProgressIndicator(color: _purple))
             : _error != null && _svg == null
-              ? Center(child: Text('تعذر فتح صفحة المصحف محليًا\n$_error',
-                  textAlign: TextAlign.center))
+              ? _pageAyahs.isNotEmpty
+                ? Container(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFFEFA),
+                      borderRadius: BorderRadius.circular(13),
+                      border: Border.all(color: const Color(0xFFD7C39A)),
+                    ),
+                    child: ListView(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18, vertical: 20,
+                      ),
+                      children: [
+                        const Text(
+                          'عرض نصّي للصفحة',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: _purple, fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          _pageAyahs.map((ayah) {
+                            final selected = ayah.surahNumber == _activeSurah &&
+                                ayah.numberInSurah == _activeAyah;
+                            return selected
+                                ? '【${ayah.text} ۞】'
+                                : '${ayah.text} ۞';
+                          }).join('  '),
+                          textAlign: TextAlign.justify,
+                          textDirection: TextDirection.rtl,
+                          style: const TextStyle(
+                            color: _quranText, fontSize: 23, height: 2.0,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'تعذر تحميل صورة الصفحة؛ يمكنك متابعة القراءة بالنص.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: _purple.withValues(alpha: .7), fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : Center(child: Text(
+                    'تعذر فتح صفحة المصحف أو بيانات آياتها.\n$_error',
+                    textAlign: TextAlign.center,
+                  ))
               : GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onHorizontalDragEnd: _handlePageSwipe,
