@@ -35,6 +35,31 @@ jobs:
           flutter --version
           java -version
 
+      - name: Bundle and validate all 604 offline Mushaf pages
+        run: |
+          set -euo pipefail
+          SOURCE_DIR="$RUNNER_TEMP/quran-svg"
+          SOURCE_COMMIT="ad3dfc17a2853635e3ed566ebce9f6d3cad8d478"
+          rm -rf "$SOURCE_DIR"
+          mkdir -p assets/mushaf_pages
+          git init "$SOURCE_DIR"
+          git -C "$SOURCE_DIR" remote add origin https://github.com/quran-ws/quran-svg.git
+          git -C "$SOURCE_DIR" fetch --depth 1 --filter=blob:none origin "$SOURCE_COMMIT"
+          git -C "$SOURCE_DIR" sparse-checkout init --cone
+          git -C "$SOURCE_DIR" sparse-checkout set mushafs/hafs/kfqc/svg
+          git -C "$SOURCE_DIR" checkout --detach FETCH_HEAD
+          cp "$SOURCE_DIR"/mushafs/hafs/kfqc/svg/[0-9][0-9][0-9].svg assets/mushaf_pages/
+          COUNT=$(find assets/mushaf_pages -maxdepth 1 -type f -name '[0-9][0-9][0-9].svg' | wc -l | tr -d ' ')
+          echo "Verified Mushaf SVG pages: $COUNT"
+          test "$COUNT" -eq 604
+          for PAGE in $(seq -w 1 604); do
+            FILE="assets/mushaf_pages/${PAGE}.svg"
+            test -s "$FILE"
+            grep -q '<svg' "$FILE"
+          done
+          echo "All 604 Madani Mushaf pages are present and readable."
+          du -sh assets/mushaf_pages
+
       - name: Get dependencies
         run: flutter pub get
 
@@ -46,31 +71,40 @@ jobs:
           test -f android/app/src/main/res/mipmap-hdpi/ic_launcher.png
           test -f android/app/src/main/res/values/styles.xml
 
-      # Build only 64-bit ARM: avoids bundling unused ARM32 and x86 libraries.
-      - name: Build compact ARM64 release APK
-        run: flutter build apk --release --target-platform android-arm64 --verbose
+      # Split APKs preserve support for 32-bit ARM, 64-bit ARM and x86_64
+      # while avoiding a single oversized universal APK.
+      - name: Build split Android APKs
+        run: flutter build apk --release --split-per-abi --verbose
 
-      - name: Verify APK contents and size
+      - name: Build Android App Bundle
+        run: flutter build appbundle --release --verbose
+
+      - name: Verify Mushaf assets and Android packages
         run: |
           set -euo pipefail
-          APK="build/app/outputs/flutter-apk/app-release.apk"
-          test -s "$APK"
-          unzip -t "$APK"
-          echo "APK size:"
-          du -h "$APK"
-          echo "Native libraries included:"
-          unzip -Z1 "$APK" | grep '^lib/' | sort -u
-          unzip -Z1 "$APK" | grep -q '^lib/arm64-v8a/'
-          if unzip -Z1 "$APK" | grep -Eq '^lib/(armeabi-v7a|x86|x86_64)/'; then
-            echo "Unexpected non-ARM64 native libraries found"
-            exit 1
-          fi
-          file "$APK"
+          test "$(find assets/mushaf_pages -maxdepth 1 -type f -name '[0-9][0-9][0-9].svg' | wc -l | tr -d ' ')" -eq 604
+          APK_DIR="build/app/outputs/flutter-apk"
+          for ABI in armeabi-v7a arm64-v8a x86_64; do
+            APK="$APK_DIR/app-$ABI-release.apk"
+            test -s "$APK"
+            unzip -t "$APK"
+            unzip -Z1 "$APK" | grep -q "^lib/$ABI/"
+            echo "$ABI APK:"
+            du -h "$APK"
+          done
+          AAB="build/app/outputs/bundle/release/app-release.aab"
+          test -s "$AAB"
+          unzip -t "$AAB"
+          echo "Android App Bundle:"
+          du -h "$AAB"
 
-      - name: Upload compact Android APK
+      - name: Upload Android packages
         uses: actions/upload-artifact@v4
         with:
-          name: PRAYER-AZAN-Android-ARM64-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: PRAYER-AZAN-Android-APKs-and-AAB
+          path: |
+            build/app/outputs/flutter-apk/app-*-release.apk
+            build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 14
+          compression-level: 0
