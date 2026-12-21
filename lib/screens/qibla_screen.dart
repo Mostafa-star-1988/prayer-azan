@@ -564,7 +564,7 @@ class QiblaScreen extends StatelessWidget {
                     ),
 
                     // Cardinal directions.
-                    const Positioned(
+                    Positioned(
                       top: 15,
                       child: Text(
                         'شمال',
