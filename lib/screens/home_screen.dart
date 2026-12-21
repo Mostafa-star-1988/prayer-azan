@@ -1038,7 +1038,7 @@ class _HomeScreenState extends State<HomeScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'PRAYER AZAN',
                   style: TextStyle(
                     color: _darkText,
@@ -1217,7 +1217,7 @@ class _HomeScreenState extends State<HomeScreen>
                   size: 19,
                 ),
                 const SizedBox(width: 7),
-                const Text(
+                Text(
                   'الصلاة القادمة',
                   style: TextStyle(
                     color: _gold,
@@ -1626,7 +1626,7 @@ class _HomeScreenState extends State<HomeScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          const Row(
+          Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
@@ -1646,7 +1646,7 @@ class _HomeScreenState extends State<HomeScreen>
             ],
           ),
           const SizedBox(height: 15),
-          const Text(
+          Text(
             'فَإِنَّ مَعَ الْعُسْرِ يُسْرًا',
             textAlign: TextAlign.center,
             style: TextStyle(
@@ -1657,7 +1657,7 @@ class _HomeScreenState extends State<HomeScreen>
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'سورة الشرح - الآية ٥',
             style: TextStyle(
               color: _mutedText,
@@ -1778,7 +1778,7 @@ class _HomeScreenState extends State<HomeScreen>
             color: _gold,
           ),
           const SizedBox(height: 14),
-          const Text(
+          Text(
             'PRAYER AZAN',
             textAlign: TextAlign.center,
             style: TextStyle(
@@ -1789,7 +1789,7 @@ class _HomeScreenState extends State<HomeScreen>
             ),
           ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'Designed & Developed by Mostafa Mohamed',
             textAlign: TextAlign.center,
             style: TextStyle(
@@ -1799,7 +1799,7 @@ class _HomeScreenState extends State<HomeScreen>
             ),
           ),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             '© 2026 Mostafa Mohamed. All Rights Reserved.',
             textAlign: TextAlign.center,
             style: TextStyle(
