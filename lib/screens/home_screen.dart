@@ -1010,7 +1010,7 @@ class _HomeScreenState extends State<HomeScreen>
         if (subtitle != null)
           Text(
             subtitle,
-            style: const TextStyle(
+            style: TextStyle(
               color: _mutedText,
               fontSize: 11,
             ),
@@ -1060,7 +1060,7 @@ class _HomeScreenState extends State<HomeScreen>
                       child: Text(
                         location.isEmpty ? 'حدد موقعك' : location,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: _mutedText,
                           fontSize: 12,
                         ),
@@ -1084,7 +1084,7 @@ class _HomeScreenState extends State<HomeScreen>
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.access_time_rounded,
                       size: 16,
                       color: _purple,
@@ -1092,7 +1092,7 @@ class _HomeScreenState extends State<HomeScreen>
                     const SizedBox(width: 6),
                     Text(
                       _formatCurrentTime(),
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: _purple,
                         fontSize: 17,
                         fontWeight: FontWeight.bold,
@@ -1106,7 +1106,7 @@ class _HomeScreenState extends State<HomeScreen>
                 const SizedBox(height: 5),
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.calendar_month_outlined,
                       size: 14,
                       color: _mutedText,
@@ -1116,7 +1116,7 @@ class _HomeScreenState extends State<HomeScreen>
                       child: Text(
                         _formatGregorianDate(),
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: _mutedText,
                           fontSize: 11,
                         ),
@@ -1127,7 +1127,7 @@ class _HomeScreenState extends State<HomeScreen>
                 const SizedBox(height: 4),
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.nights_stay_outlined,
                       size: 14,
                       color: _purple,
@@ -1137,7 +1137,7 @@ class _HomeScreenState extends State<HomeScreen>
                       child: Text(
                         _hijriDateText,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: _purple,
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
@@ -1168,7 +1168,7 @@ class _HomeScreenState extends State<HomeScreen>
                   ),
                 );
               },
-              icon: const Icon(
+              icon: Icon(
                 Icons.tune_rounded,
                 color: _darkText,
               ),
@@ -1190,7 +1190,7 @@ class _HomeScreenState extends State<HomeScreen>
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(28),
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
@@ -1211,7 +1211,7 @@ class _HomeScreenState extends State<HomeScreen>
             right: 24,
             child: Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.volume_up_rounded,
                   color: _gold,
                   size: 19,
@@ -1233,7 +1233,7 @@ class _HomeScreenState extends State<HomeScreen>
             right: 24,
             child: Text(
               _nextPrayerName.isEmpty ? 'غير متاح' : _nextPrayerName,
-              style: const TextStyle(
+              style: TextStyle(
                 color: Color(0xFFFFF9F0),
                 fontSize: 29,
                 fontWeight: FontWeight.bold,
@@ -1245,7 +1245,7 @@ class _HomeScreenState extends State<HomeScreen>
             left: 24,
             child: Text(
               _formatTime(_nextPrayerTime),
-              style: const TextStyle(
+              style: TextStyle(
                 color: Color(0xFFFFF9F0),
                 fontSize: 25,
                 fontWeight: FontWeight.w600,
@@ -1259,7 +1259,7 @@ class _HomeScreenState extends State<HomeScreen>
             child: Text(
               _formatCountdown(),
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 color: Color(0xFFFFF9F0),
                 fontSize: 43,
                 fontWeight: FontWeight.w500,
@@ -1306,14 +1306,14 @@ class _HomeScreenState extends State<HomeScreen>
               children: [
                 Text(
                   _previousPrayerLabel(),
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: Color(0xFFD8CBD8),
                     fontSize: 10,
                   ),
                 ),
                 Text(
                   _nextPrayerLabel(),
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: Color(0xFFD8CBD8),
                     fontSize: 10,
                   ),
@@ -1493,7 +1493,7 @@ class _HomeScreenState extends State<HomeScreen>
               const SizedBox(height: 12),
               Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   color: _darkText,
                   fontSize: 14,
                   fontWeight: FontWeight.bold,
@@ -1503,7 +1503,7 @@ class _HomeScreenState extends State<HomeScreen>
                 const SizedBox(height: 4),
                 Text(
                   subtitle,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: _mutedText,
                     fontSize: 10,
                   ),
@@ -1675,7 +1675,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   Widget _buildBottomNavigation() {
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: _cardWhite,
         border: Border(
           top: BorderSide(
@@ -1860,7 +1860,7 @@ class _HomeScreenState extends State<HomeScreen>
                   child: Text(
                     _locationMessage!,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: _mutedText,
                       fontSize: 12,
                     ),
