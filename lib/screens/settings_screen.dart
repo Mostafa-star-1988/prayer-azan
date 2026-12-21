@@ -418,7 +418,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _isArabic ? TextDirection.rtl : TextDirection.ltr,
           child: Theme(
             data: Theme.of(context).copyWith(
-              colorScheme: const ColorScheme.light(
+              colorScheme: ColorScheme.light(
                 primary: _purple,
                 onPrimary: Colors.white,
                 surface: _ivory,
