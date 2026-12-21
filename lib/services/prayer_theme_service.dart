@@ -68,6 +68,22 @@ class PrayerThemeService {
 
   PrayerThemePalette get palette => PrayerThemePalette.getById(paletteId.value);
 
+  bool get isDark => mode.value == PrayerThemeMode.dark;
+
+  Color get primary => palette.primary;
+  Color get accent => palette.accent;
+  Color get background => isDark ? palette.darkBackground : palette.lightBackground;
+  Color get cardBackground =>
+      isDark ? const Color(0xFF211D27) : const Color(0xFFFFFDFA);
+  Color get primaryText =>
+      isDark ? const Color(0xFFF4EFF6) : const Color(0xFF34233B);
+  Color get secondaryText =>
+      isDark ? const Color(0xFFB9AFBF) : const Color(0xFF847581);
+  Color get softPrimary =>
+      Color.alphaBlend(primary.withValues(alpha: 0.10), background);
+  Color get softAccent =>
+      Color.alphaBlend(accent.withValues(alpha: 0.16), background);
+
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
     final savedPalette = prefs.getString(_paletteKey) ?? 'royal';
