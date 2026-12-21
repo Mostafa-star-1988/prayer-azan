@@ -27,13 +27,37 @@ import 'settings_screen.dart';
 import 'imsakiah_screen.dart';
 import 'hijri_calendar_screen.dart';
 
-const Color _background = Color(0xFFF8F5EF);
-const Color _purple = Color(0xFF3A2543);
-const Color _purpleLight = Color(0xFF523559);
-const Color _gold = Color(0xFFE5C891);
-const Color _darkText = Color(0xFF34233B);
-const Color _mutedText = Color(0xFF847581);
-const Color _cardWhite = Color(0xFFFFFDFA);
+Color get _background {
+  final palette = PrayerThemeService.instance.palette;
+  return ThemeData.estimateBrightnessForColor(palette.lightBackground) ==
+          Brightness.dark
+      ? palette.darkBackground
+      : palette.lightBackground;
+}
+
+Color get _purple => PrayerThemeService.instance.palette.primary;
+Color get _purpleLight =>
+    Color.lerp(PrayerThemeService.instance.palette.primary, Colors.white, 0.16)!;
+Color get _gold => PrayerThemeService.instance.palette.accent;
+Color get _darkText => ThemeData.estimateBrightnessForColor(
+      Theme.of(_homeThemeContext).scaffoldBackgroundColor,
+    ) == Brightness.dark
+        ? const Color(0xFFF4EFF6)
+        : const Color(0xFF34233B);
+Color get _mutedText => ThemeData.estimateBrightnessForColor(
+      Theme.of(_homeThemeContext).scaffoldBackgroundColor,
+    ) == Brightness.dark
+        ? const Color(0xFFB9AFBF)
+        : const Color(0xFF847581);
+Color get _cardWhite => ThemeData.estimateBrightnessForColor(
+      Theme.of(_homeThemeContext).scaffoldBackgroundColor,
+    ) == Brightness.dark
+        ? const Color(0xFF211D27)
+        : const Color(0xFFFFFDFA);
+
+// The active BuildContext is updated on every homepage rebuild so text and
+// card colors follow the selected palette and light/dark appearance.
+late BuildContext _homeThemeContext;
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -977,7 +1001,7 @@ class _HomeScreenState extends State<HomeScreen>
       children: [
         Text(
           title,
-          style: const TextStyle(
+          style: TextStyle(
             color: _darkText,
             fontSize: 19,
             fontWeight: FontWeight.bold,
@@ -1026,7 +1050,7 @@ class _HomeScreenState extends State<HomeScreen>
                 const SizedBox(height: 5),
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.location_on_outlined,
                       size: 15,
                       color: _mutedText,
@@ -1131,7 +1155,7 @@ class _HomeScreenState extends State<HomeScreen>
               color: _cardWhite,
               borderRadius: BorderRadius.circular(15),
               border: Border.all(
-                color: const Color(0xFFEAE3E7),
+                color: _mutedText.withValues(alpha: 0.22),
               ),
             ),
             child: IconButton(
@@ -1269,7 +1293,7 @@ class _HomeScreenState extends State<HomeScreen>
                 minHeight: 3,
                 backgroundColor: const Color(0xFF654D69),
                 valueColor:
-                    const AlwaysStoppedAnimation<Color>(_gold),
+                    AlwaysStoppedAnimation<Color>(_gold),
               ),
             ),
           ),
@@ -1342,7 +1366,7 @@ class _HomeScreenState extends State<HomeScreen>
         border: isNext
             ? null
             : Border.all(
-                color: const Color(0xFFE8E0E4),
+                color: _mutedText.withValues(alpha: 0.24),
               ),
       ),
       child: Column(
@@ -1382,7 +1406,7 @@ class _HomeScreenState extends State<HomeScreen>
             Container(
               width: 4,
               height: 4,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 color: _gold,
                 shape: BoxShape.circle,
               ),
@@ -1794,6 +1818,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   @override
   Widget build(BuildContext context) {
+    _homeThemeContext = context;
     final palette = PrayerThemeService.instance.palette;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final pageBackground = isDark ? palette.darkBackground : palette.lightBackground;
