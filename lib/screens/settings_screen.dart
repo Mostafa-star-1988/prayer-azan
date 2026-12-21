@@ -153,25 +153,36 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
   Future<void> _refreshExactAlarmPermission() async {
     if (defaultTargetPlatform != TargetPlatform.android || !mounted) return;
     if (_checkingExactAlarm) return;
+
     _checkingExactAlarm = true;
     try {
       final allowed =
           await AndroidAdhanService.instance.canScheduleExactAlarms();
       if (!mounted) return;
+
       setState(() => _exactAlarmAllowed = allowed);
-      if (allowed) {
-        final scheduled =
-            await AndroidAdhanScheduler.instance.scheduleNextTwoDays(
-          settings: _settings,
+      if (!allowed) return;
+
+      // Always schedule from persisted settings, never from the temporary
+      // default PrayerSettings that exists before the settings screen loads.
+      final latestSettings = await _settingsService.loadSettings();
+      if (!mounted) return;
+      _settings = latestSettings;
+
+      final scheduled =
+          await AndroidAdhanScheduler.instance.scheduleNextTwoDays(
+        settings: latestSettings,
+      );
+      if (!scheduled) {
+        debugPrint(
+          'PRAYER AZAN: Exact alarm permission is granted, '
+          'but rescheduling failed: '
+          '${AndroidAdhanScheduler.instance.lastScheduleError}',
         );
-        if (!scheduled) {
-          debugPrint(
-            'PRAYER AZAN: Exact alarm permission is granted, '
-            'but rescheduling failed: '
-            '${AndroidAdhanScheduler.instance.lastScheduleError}',
-          );
-        }
       }
+    } catch (error, stackTrace) {
+      debugPrint('PRAYER AZAN: Exact alarm refresh failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
     } finally {
       _checkingExactAlarm = false;
     }
