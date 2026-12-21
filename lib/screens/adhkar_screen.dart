@@ -15,9 +15,9 @@ class AdhkarScreen extends StatefulWidget {
 }
 
 class _AdhkarScreenState extends State<AdhkarScreen> {
-  static const Color _primaryGreen = Color(0xFF3A2543);
-  static const Color _lightGreen = Color(0xFFF1EAF2);
-  static const Color _pageBackground = Color(0xFFF8F5EF);
+  Color get _primaryGreen => PrayerThemeService.instance.primary;
+  Color get _lightGreen => PrayerThemeService.instance.softPrimary;
+  Color get _pageBackground => PrayerThemeService.instance.background;
 
   final Map<String, int> _counts = <String, int>{};
 
@@ -283,7 +283,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
     final shouldReset = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('تصفير عدادات القسم'),
+        title: Text('تصفير عدادات القسم'),
         content: Text(
           'هل تريد تصفير جميع عدادات «${category.title}»؟',
         ),
@@ -292,13 +292,13 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
             onPressed: () {
               Navigator.of(dialogContext).pop(false);
             },
-            child: const Text('إلغاء'),
+            child: Text('إلغاء'),
           ),
           FilledButton(
             onPressed: () {
               Navigator.of(dialogContext).pop(true);
             },
-            child: const Text('تصفير'),
+            child: Text('تصفير'),
           ),
         ],
       ),
@@ -421,7 +421,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
           colors: [Color(0xFF523559), Color(0xFF2C1C34)],
@@ -434,13 +434,13 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
         children: [
           Text(
             category.title,
-            style: const TextStyle(
+            style: TextStyle(
               color: Color(0xFFFFF9F0),
               fontSize: 21,
               fontWeight: FontWeight.bold,
             ),
           ),
-          const SizedBox(height: 7),
+          SizedBox(height: 7),
           Text(
             'اختر الذكر، واقرأه، ثم اضغط على زر التسبيح لتسجيل العدد.',
             style: TextStyle(
@@ -460,7 +460,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
       isExpanded: true,
       decoration: InputDecoration(
         labelText: 'قسم الأذكار',
-        prefixIcon: const Icon(Icons.menu_book_rounded),
+        prefixIcon: Icon(Icons.menu_book_rounded),
         filled: true,
         fillColor: const Color(0xFFFFFDFA),
         border: OutlineInputBorder(
@@ -469,7 +469,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(
+          borderSide: BorderSide(
             color: Color(0xFFEAE3E7),
           ),
         ),
@@ -527,25 +527,25 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                   width: 34,
                   height: 34,
                   alignment: Alignment.center,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     color: _lightGreen,
                     shape: BoxShape.circle,
                   ),
                   child: Text(
                     '${index + 1}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: _primaryGreen,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
+                SizedBox(width: 10),
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.only(top: 5),
                     child: Text(
                       item.title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.bold,
                         color: _primaryGreen,
@@ -554,7 +554,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                   ),
                 ),
                 if (completed)
-                  const Icon(
+                  Icon(
                     Icons.check_circle,
                     color: const Color(0xFFB58A45),
                   ),
@@ -563,25 +563,25 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                   onPressed: count == 0 || _isResettingCategory
                       ? null
                       : () => _resetItem(item),
-                  icon: const Icon(Icons.refresh_rounded),
+                  icon: Icon(Icons.refresh_rounded),
                   color: const Color(0xFF847581),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            SizedBox(height: 12),
             Directionality(
               textDirection: TextDirection.rtl,
               child: SelectableText(
                 item.text,
                 textAlign: TextAlign.justify,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 20,
                   height: 2.0,
                   color: Color(0xFF34233B),
                 ),
               ),
             ),
-            const SizedBox(height: 13),
+            SizedBox(height: 13),
             Container(
               padding: const EdgeInsets.symmetric(
                 horizontal: 12,
@@ -596,25 +596,25 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                 children: [
                   Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.menu_book_outlined,
                         size: 16,
                         color: const Color(0xFF847581),
                       ),
-                      const SizedBox(width: 6),
-                      const Text(
+                      SizedBox(width: 6),
+                      Text(
                         'المصدر:',
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 12,
                         ),
                       ),
-                      const SizedBox(width: 5),
+                      SizedBox(width: 5),
                       Expanded(
                         child: Text(
                           item.source,
                           textAlign: TextAlign.start,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
                             color: Color(0xFF847581),
                             height: 1.5,
@@ -623,10 +623,10 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
+                  SizedBox(height: 8),
                   Row(
                     children: [
-                      const Text(
+                      Text(
                         'العداد',
                         style: TextStyle(
                           fontWeight: FontWeight.w600,
@@ -637,7 +637,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                         fixed && item.repetitions > 0
                             ? '$count / ${item.repetitions}'
                             : '$count • عدد مفتوح',
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: _primaryGreen,
                           fontWeight: FontWeight.bold,
                           fontSize: 15,
@@ -646,7 +646,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                     ],
                   ),
                   if (fixed && item.repetitions > 0) ...[
-                    const SizedBox(height: 8),
+                    SizedBox(height: 8),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(20),
                       child: LinearProgressIndicator(
@@ -660,8 +660,8 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                       ),
                     ),
                   ] else ...[
-                    const SizedBox(height: 5),
-                    const Text(
+                    SizedBox(height: 5),
+                    Text(
                       'لا يوجد عدد محدد في هذا العنصر؛ يمكنك الاستمرار دون حد.',
                       style: TextStyle(
                         fontSize: 11,
@@ -672,7 +672,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 13),
+            SizedBox(height: 13),
             SizedBox(
               height: 48,
               child: FilledButton.icon(
@@ -697,7 +697,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                   completed
                       ? 'اكتمل العدد'
                       : 'تسبيح • اضغط للعد',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -716,21 +716,21 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
+            Icon(
               Icons.cloud_off_rounded,
               size: 42,
               color: const Color(0xFF847581),
             ),
-            const SizedBox(height: 12),
+            SizedBox(height: 12),
             Text(
               _loadError ?? 'تعذر تحميل العدادات.',
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 14),
+            SizedBox(height: 14),
             FilledButton.icon(
               onPressed: _loadCounts,
-              icon: const Icon(Icons.refresh),
-              label: const Text('إعادة المحاولة'),
+              icon: Icon(Icons.refresh),
+              label: Text('إعادة المحاولة'),
             ),
           ],
         ),
@@ -740,7 +740,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
 
   Widget _buildContent() {
     if (_isLoading) {
-      return const Center(
+      return Center(
         child: CircularProgressIndicator(
           color: _primaryGreen,
         ),
@@ -754,7 +754,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
     final category = _selectedCategory;
 
     if (category == null) {
-      return const Center(
+      return Center(
         child: Text('لا توجد أقسام أذكار متاحة حاليًا.'),
       );
     }
@@ -771,9 +771,9 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
       children: [
         _buildHeader(category),
-        const SizedBox(height: 14),
+        SizedBox(height: 14),
         _buildCategorySelector(),
-        const SizedBox(height: 16),
+        SizedBox(height: 16),
 
         if (_hasSaveError) ...[
           Container(
@@ -787,7 +787,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
             ),
             child: Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
                     'بعض العدادات لم تُحفظ بعد.',
                     style: TextStyle(fontSize: 13),
@@ -795,12 +795,12 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                 ),
                 TextButton(
                   onPressed: _retrySavingCounts,
-                  child: const Text('إعادة الحفظ'),
+                  child: Text('إعادة الحفظ'),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 10),
+          SizedBox(height: 10),
         ],
 
         Row(
@@ -808,7 +808,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
             Expanded(
               child: Text(
                 'الأذكار (${category.items.length})',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
                   color: _primaryGreen,
@@ -819,18 +819,18 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
               onPressed: _isResettingCategory
                   ? null
                   : _resetCategory,
-              icon: const Icon(
+              icon: Icon(
                 Icons.restart_alt_rounded,
                 size: 19,
               ),
-              label: const Text('تصفير القسم'),
+              label: Text('تصفير القسم'),
               style: TextButton.styleFrom(
                 foregroundColor: _primaryGreen,
               ),
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: 8),
 
         for (var index = 0;
             index < category.items.length;
@@ -853,7 +853,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
       child: Scaffold(
       backgroundColor: pageBackground,
       appBar: AppBar(
-        title: const Text(
+        title: Text(
           'الأذكار',
           style: TextStyle(
             fontWeight: FontWeight.bold,
@@ -863,7 +863,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
         backgroundColor: palette.primary,
         foregroundColor: Colors.white,
         elevation: 0,
-        titleTextStyle: const TextStyle(
+        titleTextStyle: TextStyle(
           color: Color(0xFFFFF9F0),
           fontSize: 20,
           fontWeight: FontWeight.bold,
