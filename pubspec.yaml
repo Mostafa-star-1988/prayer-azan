@@ -53,6 +53,7 @@ flutter:
     - assets/audio/
     - assets/data/
     - assets/mushaf_pages/
+    - assets/mushaf_polygons/
 
 # ==========================================
 # PRAYER AZAN - APP ICON CONFIGURATION
