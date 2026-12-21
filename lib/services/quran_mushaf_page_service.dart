@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 
 /// Offline Madani Mushaf reader.
@@ -14,10 +16,15 @@ class QuranMushafPageService {
   // The original SVG files remain bundled locally in the installed app.
   final Map<int, String> _memoryPages = <int, String>{};
   final Map<int, Future<String>> _inFlight = <int, Future<String>>{};
+  final Map<int, List<Map<String, dynamic>>> _ayahPolygons =
+      <int, List<Map<String, dynamic>>>{};
   bool _cancelRequested = false;
 
   String _assetPath(int page) =>
       'assets/mushaf_pages/${page.toString().padLeft(3, '0')}.svg';
+
+  String _polygonAssetPath(int page) =>
+      'assets/mushaf_polygons/${page.toString().padLeft(3, '0')}.json';
 
   void _validatePage(int page) {
     if (page < 1 || page > totalPages) {
@@ -58,6 +65,50 @@ class QuranMushafPageService {
     }
     _remember(page, svg);
     return svg;
+  }
+
+  Future<String> getHighlightedPageSvg(
+    int page, int surah, int ayah, {String color = '#E5C891'}
+  ) async {
+    final svg = await getPageSvg(page);
+    final polygons = _ayahPolygons[page] ??= await _loadAyahPolygons(page);
+    Map<String, dynamic>? match;
+    for (final item in polygons) {
+      if (item['surahNumber'] == surah && item['ayahNumber'] == ayah) {
+        match = item;
+        break;
+      }
+    }
+    if (match == null) return svg;
+    final polygon = (match['polygon'] ?? '').toString().trim();
+    if (polygon.isEmpty) return svg;
+    final path = polygon.startsWith('M') ? polygon : _pointListToPath(polygon);
+    if (path.isEmpty) return svg;
+    final overlay = '<path d="$path" fill="$color" fill-opacity="0.42" '
+        'stroke="$color" stroke-width="0.8" pointer-events="none"/>';
+    final closing = svg.lastIndexOf('</svg>');
+    if (closing < 0) throw FormatException('SVG page $page has no closing tag');
+    return svg.replaceRange(closing, closing, overlay);
+  }
+
+  Future<List<Map<String, dynamic>>> _loadAyahPolygons(int page) async {
+    final raw = await rootBundle.loadString(_polygonAssetPath(page));
+    final decoded = jsonDecode(raw);
+    if (decoded is! List) throw FormatException('Invalid ayah polygons for page $page');
+    return decoded.whereType<Map>().map((item) =>
+      Map<String, dynamic>.from(item)
+    ).toList(growable: false);
+  }
+
+  String _pointListToPath(String points) {
+    final values = RegExp(r'-?\d+(?:\.\d+)?')
+        .allMatches(points).map((m) => m.group(0)!).toList();
+    if (values.length < 6 || values.length.isOdd) return '';
+    final pairs = <String>[];
+    for (var i = 0; i < values.length; i += 2) {
+      pairs.add('\${values[i]} \${values[i + 1]}');
+    }
+    return 'M \${pairs.join(' L ')} Z';
   }
 
   Future<bool> isPageSaved(int page) async =>
