@@ -113,7 +113,11 @@ class NotificationService {
   static const int _iqamaAnnouncementIdBase = 5000000;
   static const int _postAdhanDuaNotificationIdBase = 6000000;
 
-  static const int _postAdhanDuaDelayMinutes = 4;
+  // iOS notification sounds are limited to under 30 seconds. The adhan alert
+  // is bundled as a 29-second CAF, so schedule the dua just after that limit.
+  // iOS cannot trigger a second local notification from the first sound's
+  // actual completion callback while the app is terminated.
+  static const int _postAdhanDuaDelaySeconds = 30;
   static const int _daysToSchedule = 2;
   static const int _maxProphetRemindersPerDay = 6;
 
@@ -620,7 +624,7 @@ class NotificationService {
         tz.TZDateTime.from(prayerTime, tz.local);
 
     final duaTime = scheduledPrayerTime.add(
-      const Duration(minutes: _postAdhanDuaDelayMinutes),
+      const Duration(seconds: _postAdhanDuaDelaySeconds),
     );
 
     if (!duaTime.isAfter(tz.TZDateTime.now(tz.local))) {
