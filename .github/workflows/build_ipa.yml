@@ -80,20 +80,58 @@ jobs:
         run: |
           brew install ffmpeg
 
-      - name: Prepare Sheikh Shaarawy notification sound
+      - name: Prepare all iOS notification sounds
         run: |
-          set -e
+          set -euo pipefail
 
-          SOURCE="assets/audio/dua_shaarawy.mp3"
-          test -s "$SOURCE"
+          SOUND_DIR="$RUNNER_TEMP/prayer-azan-ios-sounds"
+          mkdir -p "$SOUND_DIR"
 
-          mkdir -p android/app/src/main/res/raw
+          # iOS custom notification sounds must be bundled in the app and
+          # shorter than 30 seconds. Convert every sound referenced by
+          # NotificationService to linear-PCM CAF with a 29-second ceiling.
+          convert_sound() {
+            local source="$1"
+            local target="$2"
+            test -s "assets/audio/$source"
+            ffmpeg -hide_banner -loglevel error -y \
+              -i "assets/audio/$source" -t 29 -vn -ac 1 -ar 44100 \
+              -c:a pcm_s16le "$SOUND_DIR/$target"
+            test -s "$SOUND_DIR/$target"
+          }
 
-          ffmpeg -y -i "$SOURCE" -t 30 -vn -ac 1 -ar 44100 \
-            -codec:a libmp3lame -b:a 128k \
-            android/app/src/main/res/raw/dua_shaarawy_30s.mp3
+          convert_sound "dua_shaarawy.mp3" "dua_shaarawy_30s.caf"
+          convert_sound "Allahmsally.mp3" "Allahmsally.caf"
+          convert_sound "Timesalla.mp3" "Timesalla.caf"
+          convert_sound "Timesalla1.mp3" "Timesalla1.caf"
+          convert_sound "Timesalla2.mp3" "Timesalla2.caf"
 
-          test -s android/app/src/main/res/raw/dua_shaarawy_30s.mp3
+          convert_sound "Iqtrabfajr.mp3" "Iqtrabfajr.caf"
+          convert_sound "Iqtrabdhur.mp3" "Iqtrabdhur.caf"
+          convert_sound "Iqtrabgom3a.mp3" "Iqtrabgom3a.caf"
+          convert_sound "Iqtrab3asr.mp3" "Iqtrab3asr.caf"
+          convert_sound "Iqtrabmagrieb.mp3" "Iqtrabmagrieb.caf"
+          convert_sound "Iqtrabisha.mp3" "Iqtrabisha.caf"
+
+          convert_sound "adhan_mohamed_refaat1.mp3" "adhan_mohamed_refaat1.caf"
+          convert_sound "adhan_mohamed_refaat2.mp3" "adhan_mohamed_refaat2.caf"
+          convert_sound "adhan_Abed Albase.mp3" "adhan_Abed_Albase.caf"
+          convert_sound "adhan_Ahmad Nuyne3.mp3" "adhan_Ahmad_Nuyne3.caf"
+          convert_sound "adhan_Al-fajer - Malek chebae.mp3" "adhan_Al_fajer_Malek_chebae.caf"
+          convert_sound "adhan_Ghazi A-Sa'adoni.mp3" "adhan_Ghazi_A_Sa_adoni.caf"
+          convert_sound "adhan_Hamad Deghreri.mp3" "adhan_Hamad_Deghreri.caf"
+          convert_sound "adhan_Hamdan Almalki.mp3" "adhan_Hamdan_Almalki.caf"
+          convert_sound "adhan_Ibrahim Al-Arkani.mp3" "adhan_Ibrahim_Al_Arkani.caf"
+          convert_sound "adhan_Majed Al-hamathani.mp3" "adhan_Majed_Al_hamathani.caf"
+          convert_sound "adhan_Makkah.mp3" "adhan_Makkah.caf"
+          convert_sound "adhan_Mansoor Az-Zahrani.mp3" "adhan_Mansoor_Az-Zahrani.caf"
+          convert_sound "adhan_Mishary Alafasi.mp3" "adhan_Mishary_Alafasi.caf"
+          convert_sound "adhan_Mohammad Almenshawy.mp3" "adhan_Mohammad_Almenshawy.caf"
+          convert_sound "adhan_Nasser Alqatami.mp3" "adhan_Nasser_Alqatami.caf"
+          convert_sound "adhan_Suhaib Khatba.mp3" "adhan_Suhaib_Khatba.caf"
+
+          echo "Prepared $(find "$SOUND_DIR" -maxdepth 1 -name '*.caf' | wc -l | tr -d ' ') iOS notification sounds."
+
 
       - name: Install CocoaPods
         run: |
@@ -144,20 +182,23 @@ jobs:
           test -d build/ios/iphoneos/Runner.app
           echo "Unsigned Runner.app built successfully."
 
-      - name: Add iOS custom notification sound
+      - name: Bundle iOS notification sounds
         run: |
-          set -e
+          set -euo pipefail
 
           APP_PATH="build/ios/iphoneos/Runner.app"
+          SOUND_DIR="$RUNNER_TEMP/prayer-azan-ios-sounds"
           test -d "$APP_PATH"
+          test -d "$SOUND_DIR"
 
-          ffmpeg -y -i "assets/audio/dua_shaarawy.mp3" -t 30 -vn -ac 1 -ar 44100 \
-            -codec:a pcm_s16le \
-            "$APP_PATH/dua_shaarawy_30s.caf"
-
+          # UNUserNotificationCenter resolves custom sounds from the app bundle.
+          cp "$SOUND_DIR"/*.caf "$APP_PATH/"
           test -s "$APP_PATH/dua_shaarawy_30s.caf"
+          test -s "$APP_PATH/adhan_mohamed_refaat1.caf"
+          test -s "$APP_PATH/Iqtrabfajr.caf"
 
-          ls -lh "$APP_PATH/dua_shaarawy_30s.caf"
+          echo "Bundled $(find "$APP_PATH" -maxdepth 1 -name '*.caf' | wc -l | tr -d ' ') CAF notification sounds."
+          ls -lh "$APP_PATH"/*.caf
 
       - name: Create IPA
         run: |
