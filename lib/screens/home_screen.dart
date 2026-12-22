@@ -100,6 +100,7 @@ class _HomeScreenState extends State<HomeScreen>
   String _hijriDateText = 'جارٍ تحميل التاريخ الهجري...';
 
   Timer? _countdownTimer;
+  final ValueNotifier<int> _clockTick = ValueNotifier<int>(0);
   DateTime? _lastCalculatedDate;
   DateTime? _lastHijriDateLoaded;
 
@@ -258,6 +259,7 @@ class _HomeScreenState extends State<HomeScreen>
     PrayerThemeService.instance.paletteId.removeListener(_onPrayerThemeChanged);
     PrayerThemeService.instance.mode.removeListener(_onPrayerThemeChanged);
     _countdownTimer?.cancel();
+    _clockTick.dispose();
     super.dispose();
   }
 
@@ -692,7 +694,9 @@ class _HomeScreenState extends State<HomeScreen>
         }
 
         if (mounted) {
-          setState(() {});
+          // تحديث أجزاء الساعة والعد التنازلي فقط، دون إعادة بناء
+          // الصفحة الرئيسية بالكامل كل ثانية.
+          _clockTick.value++;
         }
       },
     );
@@ -918,8 +922,27 @@ class _HomeScreenState extends State<HomeScreen>
   }) async {
     await Navigator.push<bool>(
       context,
-      MaterialPageRoute(
-        builder: (_) => screen,
+      PageRouteBuilder<bool>(
+        pageBuilder: (_, __, ___) => screen,
+        transitionDuration: const Duration(milliseconds: 180),
+        reverseTransitionDuration: const Duration(milliseconds: 160),
+        transitionsBuilder: (_, animation, secondaryAnimation, child) {
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+            reverseCurve: Curves.easeInCubic,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0.025, 0),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            ),
+          );
+        },
       ),
     );
 
@@ -1845,8 +1868,15 @@ class _HomeScreenState extends State<HomeScreen>
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             children: [
-              _buildHeader(),
-              _buildNextPrayerCard(),
+              ValueListenableBuilder<int>(
+                valueListenable: _clockTick,
+                builder: (context, tick, child) => child!,
+                child: _buildHeader(),
+              ),
+              ValueListenableBuilder<int>(
+                valueListenable: _clockTick,
+                builder: (context, tick, child) => _buildNextPrayerCard(),
+              ),
               _buildPrayerTimes(),
               _buildServices(),
               _buildAyahCard(),
