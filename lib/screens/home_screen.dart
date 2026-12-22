@@ -1870,8 +1870,7 @@ class _HomeScreenState extends State<HomeScreen>
             children: [
               ValueListenableBuilder<int>(
                 valueListenable: _clockTick,
-                builder: (context, tick, child) => child!,
-                child: _buildHeader(),
+                builder: (context, tick, child) => _buildHeader(),
               ),
               ValueListenableBuilder<int>(
                 valueListenable: _clockTick,
