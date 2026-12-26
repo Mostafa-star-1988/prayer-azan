@@ -99,6 +99,7 @@ class BootReceiver : BroadcastReceiver() {
                     PrayerAlarmReceiver::class.java
                 ).apply {
                     putExtra("alarm_id", id)
+                    putExtra("time_millis", timeMillis)
                     putExtra("audio_path", audioPath)
                     putExtra("dua_enabled", duaEnabled)
 
