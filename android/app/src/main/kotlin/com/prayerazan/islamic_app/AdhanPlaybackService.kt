@@ -9,6 +9,9 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.media.AudioManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -32,6 +35,9 @@ class AdhanPlaybackService : Service() {
         // Start the dua immediately after MediaPlayer reports adhan completion.
         private const val DUA_DELAY_MS = 0L
 
+        const val ACTION_VOLUME_UP = "com.prayerazan.islamic_app.VOLUME_UP"
+        const val ACTION_VOLUME_DOWN = "com.prayerazan.islamic_app.VOLUME_DOWN"
+
         const val ACTION_STOP =
             "com.prayerazan.islamic_app.ACTION_STOP_ADHAN"
     }
@@ -47,6 +53,13 @@ class AdhanPlaybackService : Service() {
         startId: Int
     ): Int {
         currentStartId = startId
+
+        if (intent?.action == ACTION_VOLUME_UP || intent?.action == ACTION_VOLUME_DOWN) {
+            val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            audio.adjustStreamVolume(AudioManager.STREAM_MUSIC,
+                if (intent.action == ACTION_VOLUME_UP) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, 0)
+            return START_NOT_STICKY
+        }
 
         if (intent?.action == ACTION_STOP) {
             stopSequence()
@@ -181,6 +194,24 @@ class AdhanPlaybackService : Service() {
             Notification.Builder(this)
         }
 
+        fun volumeAction(action: String, requestCode: Int): PendingIntent =
+            PendingIntent.getService(this, requestCode,
+                Intent(this, AdhanPlaybackService::class.java).setAction(action),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+        val artwork = try {
+            val drawable = packageManager.getApplicationIcon(packageName)
+            val bitmap = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
+            drawable.setBounds(0, 0, 256, 256)
+            drawable.draw(Canvas(bitmap))
+            bitmap
+        } catch (_: Exception) { null }
+
+        if (artwork != null) {
+            builder.setLargeIcon(artwork)
+            builder.setStyle(Notification.BigPictureStyle().bigPicture(artwork))
+        }
+
         return builder
             .setContentTitle("PRAYER AZAN")
             .setContentText(message)
@@ -191,6 +222,14 @@ class AdhanPlaybackService : Service() {
             .setOngoing(true)
             .setAutoCancel(false)
             .setOnlyAlertOnce(true)
+            .addAction(Notification.Action.Builder(
+                android.R.drawable.ic_media_ff, "رفع الصوت",
+                volumeAction(ACTION_VOLUME_UP, 102)
+            ).build())
+            .addAction(Notification.Action.Builder(
+                android.R.drawable.ic_media_rew, "خفض الصوت",
+                volumeAction(ACTION_VOLUME_DOWN, 103)
+            ).build())
             .addAction(
                 Notification.Action.Builder(
                     android.R.drawable.ic_menu_close_clear_cancel,
