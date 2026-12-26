@@ -3250,7 +3250,7 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
               borderRadius: BorderRadius.circular(14),
               border: Border.all(color: const Color(0xFFE4D8C4))),
             child: Text(_translation ??
-              'ترجمة الآية $_activeAyah من سورة \${_surah.arabicName}',
+              'ترجمة الآية $_activeAyah من سورة ${_surah.arabicName}',
               textAlign: TextAlign.center, textDirection: TextDirection.rtl,
               style: const TextStyle(color: Color(0xFF392A40),
                 height: 1.6, fontSize: 12))),
@@ -3266,7 +3266,7 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
                   ayah.numberInSurah == _activeAyah;
               return ChoiceChip(
                 selected: selected,
-                label: Text('\${widget.surahs[ayah.surahNumber - 1].arabicName} • \${ayah.numberInSurah}'),
+                label: Text('${widget.surahs[ayah.surahNumber - 1].arabicName} • ${ayah.numberInSurah}'),
                 selectedColor: const Color(0xFFE9D9B4),
                 backgroundColor: const Color(0xFFFFFEFB),
                 side: BorderSide(color: selected
@@ -3310,7 +3310,7 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
                 icon: const Icon(Icons.chevron_right_rounded,
                   color: Color(0xFFE8C987), size: 27)),
               Expanded(child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Text('\${_surah.arabicName} • الآية $pageAyah',
+                Text('${_surah.arabicName} • الآية $pageAyah',
                   maxLines: 1, overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: Colors.white,
                     fontSize: 11, fontWeight: FontWeight.w700)),
@@ -3389,7 +3389,7 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
     if (_pageAyahs.isEmpty) {
       return Center(child: Padding(
         padding: const EdgeInsets.all(24),
-        child: Text('تعذر فتح صفحة المصحف أو بيانات آياتها.\n\${_error ?? ''}',
+        child: Text('تعذر فتح صفحة المصحف أو بيانات آياتها.\n${_error ?? ''}',
           textAlign: TextAlign.center,
           style: const TextStyle(color: Color(0xFF49334F), height: 1.6))));
     }
@@ -3407,7 +3407,7 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
           Text(_pageAyahs.map((ayah) {
             final selected = ayah.surahNumber == _activeSurah &&
                 ayah.numberInSurah == _activeAyah;
-            return selected ? '【\${ayah.text} ۞】' : '\${ayah.text} ۞';
+            return selected ? '【${ayah.text} ۞】' : '${ayah.text} ۞';
           }).join('  '),
             textAlign: TextAlign.justify, textDirection: TextDirection.rtl,
             style: const TextStyle(color: Color(0xFF34233B),
