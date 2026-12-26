@@ -331,6 +331,7 @@ class QuranAudioHandler extends BaseAudioHandler
       MediaItem(
         id: 'asset:${_normalizeAssetPath(adhanAssetPath)}',
         title: 'الأذان',
+        artUri: Uri.parse('asset:///assets/app_icon.png'),
         artist: 'PRAYER AZAN',
         album: 'أوقات الصلاة',
         extras: const {
@@ -345,6 +346,7 @@ class QuranAudioHandler extends BaseAudioHandler
         MediaItem(
           id: 'asset:${_normalizeAssetPath(duaAssetPath)}',
           title: 'دعاء الشيخ الشعراوي',
+          artUri: Uri.parse('asset:///assets/app_icon.png'),
           artist: 'PRAYER AZAN',
           album: 'بعد الأذان',
           extras: const {
