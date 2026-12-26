@@ -2538,7 +2538,9 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
   String? _translation;
   List<_AyahInfo> _pageAyahs = [];
   bool _showTranslation = false;
-  double _zoom = 1;
+  // SVG Mushaf pages are vector-based, so a modest default zoom enlarges
+  // the script without reducing sharpness on high-density screens.
+  double _zoom = 1.15;
   StreamSubscription<MediaItem?>? _mediaSubscription;
   StreamSubscription<PlaybackState>? _playbackSubscription;
   bool _playing = false;
@@ -2825,7 +2827,7 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
   }
 
   void _handlePageSwipe(DragEndDetails details) {
-    if (_zoom > 1.05 || _loading) return;
+    if (_zoom > 1.2 || _loading) return;
     final velocity = details.primaryVelocity ?? 0;
     if (velocity.abs() < 260) return;
     // RTL reading: swipe left to advance, right to go back.
@@ -3179,10 +3181,10 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
                 onTap: _openBookmark),
               _readerTool(icon: Icons.zoom_out_rounded, label: 'تصغير',
                 onTap: () => setState(() =>
-                  _zoom = (_zoom - .1).clamp(.6, 2.5).toDouble())),
+                  _zoom = (_zoom - .15).clamp(.9, 3.0).toDouble())),
               _readerTool(icon: Icons.zoom_in_rounded, label: 'تكبير',
                 onTap: () => setState(() =>
-                  _zoom = (_zoom + .1).clamp(.6, 2.5).toDouble())),
+                  _zoom = (_zoom + .15).clamp(.9, 3.0).toDouble())),
               _readerTool(icon: Icons.translate_rounded, label: 'الترجمة',
                 active: _showTranslation, onTap: _toggleTranslation),
               _readerTool(icon: Icons.menu_book_rounded, label: 'التفسير',
@@ -3287,7 +3289,7 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
                           blurRadius: 16, offset: const Offset(0, 4))]),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(7),
-                        child: InteractiveViewer(minScale: .8, maxScale: 3.2,
+                        child: InteractiveViewer(minScale: .9, maxScale: 4.0,
                           child: Transform.scale(scale: _zoom,
                             child: Center(child: SvgPicture.string(_svg!,
                               key: ValueKey('mushaf-page-$_page'),
