@@ -43,10 +43,11 @@ class PrayerAudioScheduler {
       return false;
     }
 
-    // Android يستخدم خدمة التشغيل الأصلية AdhanPlaybackService
-    // لتشغيل الأذان والدعاء في الخلفية.
-    // هذا يمنع تكرار الصوت عند استدعاء HomeScreen للدالة.
-    if (defaultTargetPlatform == TargetPlatform.android) {
+    // Prayer notifications own automatic playback on iOS; Android uses
+    // its native alarm service. Do not start a second Flutter playlist
+    // when the home screen is open or resumes.
+    if (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS) {
       return false;
     }
 
