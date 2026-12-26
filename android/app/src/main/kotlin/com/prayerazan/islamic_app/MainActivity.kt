@@ -166,6 +166,7 @@ class MainActivity : AudioServiceActivity() {
 
                 val alarmIntent = Intent(this, PrayerAlarmReceiver::class.java).apply {
                     putExtra("alarm_id", alarm.id)
+                    putExtra("time_millis", alarm.timeMillis)
                     putExtra("audio_path", alarm.adhanFile.absolutePath)
                     putExtra("dua_enabled", alarm.duaEnabled)
                     if (alarm.duaFile != null) putExtra("dua_path", alarm.duaFile.absolutePath)
