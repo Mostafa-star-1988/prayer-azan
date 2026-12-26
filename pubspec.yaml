@@ -50,6 +50,7 @@ flutter:
   uses-material-design: true
 
   assets:
+    - assets/app_icon.png
     - assets/audio/
     - assets/data/
     - assets/mushaf_pages/
