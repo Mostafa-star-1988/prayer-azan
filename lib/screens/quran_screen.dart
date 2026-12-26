@@ -3193,54 +3193,20 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
                 style: const TextStyle(fontSize: 10)),
             ])),
 
-        Expanded(child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 7, 12, 7),
-          child: _loading && _svg == null
-            ? const Center(child: CircularProgressIndicator(
-                color: Color(0xFF49334F)))
-            : _error != null && _svg == null
-              ? _buildMushafFallback()
-              : GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onHorizontalDragEnd: _handlePageSwipe,
-                  child: Stack(children: [
-                    Positioned.fill(child: Container(
-                      padding: const EdgeInsets.all(7),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFFFEFC),
-                        borderRadius: BorderRadius.circular(19),
-                        border: Border.all(color: const Color(0xFFD8C9A9)),
-                        boxShadow: const [BoxShadow(
-                          color: Color(0x180F0A12), blurRadius: 17,
-                          offset: Offset(0, 6))]),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(13),
-                        child: Container(
-                          color: const Color(0xFFFFFEFA),
-                          alignment: Alignment.center,
-                          child: InteractiveViewer(
-                            minScale: .9, maxScale: 4,
-                            boundaryMargin: const EdgeInsets.all(24),
-                            child: Transform.scale(scale: _zoom,
-                              child: SvgPicture.string(_svg!,
-                                key: ValueKey('mushaf-page-$_page'),
-                                fit: BoxFit.contain)))))),
-                    Positioned(top: 12, right: 12, child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: const Color(0xE82B2030),
-                        borderRadius: BorderRadius.circular(20)),
-                      child: Text('$_page / 604',
-                        style: const TextStyle(color: Color(0xFFF0D9A7),
-                          fontSize: 10, fontWeight: FontWeight.w700)))),
-                    if (_loading)
-                      const Positioned(top: 12, left: 12,
-                        child: SizedBox(width: 17, height: 17,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2, color: Color(0xFFB18A52)))),
-                  ])),
-        )),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 7, 12, 7),
+            child: _loading && _svg == null
+                ? const Center(
+                    child: CircularProgressIndicator(
+                      color: Color(0xFF49334F),
+                    ),
+                  )
+                : _error != null && _svg == null
+                    ? _buildMushafFallback()
+                    : _buildMushafPageView(),
+          ),
+        ),
 
         if (_showTranslation)
           Container(width: double.infinity,
@@ -3335,6 +3301,89 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
           ]),
         ),
       ])),
+    );
+  }
+
+  Widget _buildMushafPageView() {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onHorizontalDragEnd: _handlePageSwipe,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: Container(
+              padding: const EdgeInsets.all(7),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFFEFC),
+                borderRadius: BorderRadius.circular(19),
+                border: Border.all(color: const Color(0xFFD8C9A9)),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x180F0A12),
+                    blurRadius: 17,
+                    offset: Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(13),
+                child: Container(
+                  color: const Color(0xFFFFFEFA),
+                  alignment: Alignment.center,
+                  child: InteractiveViewer(
+                    minScale: .9,
+                    maxScale: 4,
+                    boundaryMargin: const EdgeInsets.all(24),
+                    child: Transform.scale(
+                      scale: _zoom,
+                      child: SvgPicture.string(
+                        _svg!,
+                        key: ValueKey('mushaf-page-$_page'),
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 12,
+            right: 12,
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 6,
+              ),
+              decoration: BoxDecoration(
+                color: const Color(0xE82B2030),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                '$_page / 604',
+                style: const TextStyle(
+                  color: Color(0xFFF0D9A7),
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+          if (_loading)
+            const Positioned(
+              top: 12,
+              left: 12,
+              child: SizedBox(
+                width: 17,
+                height: 17,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Color(0xFFB18A52),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
