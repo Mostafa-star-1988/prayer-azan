@@ -3087,220 +3087,168 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
     }
   }
 
+  bool _focusMode = false;
+
+  Future<void> _readerTools() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.record_voice_over_outlined),
+              title: Text('القارئ: $_reciter'),
+              onTap: () { Navigator.pop(sheetContext); _chooseReciter(); },
+            ),
+            ListTile(
+              leading: const Icon(Icons.bookmark_add_outlined),
+              title: const Text('حفظ علامة مرجعية'),
+              onTap: () { Navigator.pop(sheetContext); _saveBookmark(); },
+            ),
+            ListTile(
+              leading: const Icon(Icons.bookmark_outline),
+              title: const Text('فتح العلامة المرجعية'),
+              onTap: () { Navigator.pop(sheetContext); _openBookmark(); },
+            ),
+            ListTile(
+              leading: const Icon(Icons.menu_book_outlined),
+              title: const Text('تفسير الآية المحددة'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _QuranTafsir.show(context: context, surah: _activeSurah,
+                  ayah: _activeAyah, surahName: _surah.arabicName);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.translate),
+              title: const Text('ترجمة الآية'),
+              onTap: () { Navigator.pop(sheetContext); _toggleTranslation(); },
+            ),
+            ListTile(
+              leading: const Icon(Icons.download_outlined),
+              title: const Text('تنزيل صفحات المصحف'),
+              onTap: _downloadingAll ? null : () {
+                Navigator.pop(sheetContext); _downloadAllPages();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final marker = _marker;
-    final pageAyah = marker?['ayah'] ?? _activeAyah;
+    final theme = Theme.of(context);
+    final ink = theme.colorScheme.primary;
+    final background = theme.scaffoldBackgroundColor;
     return Scaffold(
-      backgroundColor: const Color(0xFFF1EEE7),
-      body: SafeArea(child: Column(children: [
-        Container(
-          padding: const EdgeInsets.fromLTRB(13, 7, 13, 13),
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topRight, end: Alignment.bottomLeft,
-              colors: [Color(0xFF21172A), Color(0xFF49334F)]),
-            borderRadius: BorderRadius.vertical(bottom: Radius.circular(25))),
-          child: Column(children: [
-            Row(children: [
-              _headerIconButton(icon: Icons.arrow_back_rounded,
-                tooltip: 'رجوع', onTap: () => Navigator.maybePop(context)),
-              const Spacer(),
-              const Column(children: [
-                Text('المصحف الشريف', style: TextStyle(color: Colors.white,
-                  fontSize: 18, fontWeight: FontWeight.w800)),
-                SizedBox(height: 2),
-                Text('رواية حفص عن عاصم', style: TextStyle(
-                  color: Color(0xFFD8CBDC), fontSize: 10)),
-              ]),
-              const Spacer(),
-              PopupMenuButton<String>(
-                tooltip: 'المزيد',
-                icon: const Icon(Icons.more_vert_rounded, color: Colors.white),
-                onSelected: (v) {
-                  if (v == 'page') _goToPage();
-                  if (v == 'surah') _chooseSurah();
-                  if (v == 'verify') _downloadAllPages();
-                },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'page', child: Text('الانتقال إلى صفحة')),
-                  PopupMenuItem(value: 'surah', child: Text('اختيار السورة')),
-                  PopupMenuItem(value: 'verify', child: Text('التحقق من الصفحات')),
-                ]),
-            ]),
-            const SizedBox(height: 12),
-            Row(children: [
-              Expanded(child: _headerStat(label: 'السورة الحالية',
-                value: _surah.arabicName, icon: Icons.auto_stories_rounded)),
-              const SizedBox(width: 7),
-              Expanded(child: _headerStat(label: 'رقم الصفحة',
-                value: '$_page من 604', icon: Icons.menu_book_rounded)),
-              const SizedBox(width: 7),
-              Expanded(child: _headerStat(label: 'الآية',
-                value: '$_activeAyah',
-                icon: Icons.format_list_numbered_rounded)),
-            ]),
-            const SizedBox(height: 11),
-            ClipRRect(borderRadius: BorderRadius.circular(20),
-              child: LinearProgressIndicator(value: _page / 604,
-                minHeight: 3,
-                backgroundColor: Colors.white.withValues(alpha: .16),
-                valueColor: const AlwaysStoppedAnimation<Color>(
-                  Color(0xFFE8C987)))),
-          ]),
-        ),
-
-        Padding(
-          padding: const EdgeInsets.fromLTRB(13, 10, 13, 4),
-          child: InkWell(
-            onTap: _loadingAudio ? null : _chooseReciter,
-            borderRadius: BorderRadius.circular(15),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
-              decoration: BoxDecoration(color: const Color(0xFFFFFEFB),
-                borderRadius: BorderRadius.circular(15),
-                border: Border.all(color: const Color(0xFFE5DCCB))),
+      backgroundColor: background,
+      body: SafeArea(
+        child: Column(children: [
+          if (!_focusMode)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               child: Row(children: [
-                const Icon(Icons.graphic_eq_rounded,
-                  color: Color(0xFF80633F), size: 19),
-                const SizedBox(width: 9),
-                Expanded(child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('القارئ المختار', style: TextStyle(
-                      color: Color(0xFF8A8178), fontSize: 9)),
-                    Text(_reciter, maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Color(0xFF33253A),
-                        fontSize: 12, fontWeight: FontWeight.w700)),
-                  ])),
-                const Text('تغيير القارئ', style: TextStyle(
-                  color: Color(0xFF80633F), fontSize: 10,
-                  fontWeight: FontWeight.w700)),
-                const Icon(Icons.chevron_left_rounded,
-                  color: Color(0xFF80633F), size: 18),
+                IconButton(tooltip: 'رجوع', onPressed: () => Navigator.maybePop(context),
+                  icon: const Icon(Icons.arrow_back_rounded)),
+                Expanded(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text('سورة ${_surah.arabicName}', maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: ink, fontSize: 20, fontWeight: FontWeight.bold)),
+                  Text('صفحة $_page من 604', style: theme.textTheme.bodySmall),
+                ])),
+                PopupMenuButton<String>(
+                  tooltip: 'فهرس المصحف',
+                  onSelected: (v) {
+                    if (v == 'page') _goToPage();
+                    if (v == 'surah') _chooseSurah();
+                    if (v == 'tools') _readerTools();
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'surah', child: Text('فهرس السور')),
+                    PopupMenuItem(value: 'page', child: Text('الانتقال إلى صفحة')),
+                    PopupMenuItem(value: 'tools', child: Text('أدوات المصحف')),
+                  ],
+                ),
               ]),
             ),
-          ),
-        ),
-
-        if (_downloadingAll)
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Column(children: [
-              LinearProgressIndicator(value: _downloadedPages / 604,
-                color: _gold),
-              Text('فحص الصفحات $_downloadedPages / 604',
-                style: const TextStyle(fontSize: 10)),
-            ])),
-
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 7, 12, 7),
-            child: _loading && _svg == null
-                ? const Center(
-                    child: CircularProgressIndicator(
-                      color: Color(0xFF49334F),
-                    ),
-                  )
+          if (_downloadingAll)
+            LinearProgressIndicator(value: _downloadedPages / 604),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
+              child: _loading && _svg == null
+                ? const Center(child: CircularProgressIndicator())
                 : _error != null && _svg == null
-                    ? _buildMushafFallback()
-                    : _buildMushafPageView(),
+                  ? _buildMushafFallback()
+                  : _buildMushafPageView(),
+            ),
           ),
-        ),
-
-        if (_showTranslation)
-          Container(width: double.infinity,
-            margin: const EdgeInsets.fromLTRB(13, 0, 13, 7),
-            padding: const EdgeInsets.all(11),
-            decoration: BoxDecoration(color: const Color(0xFFFFFEFB),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFFE4D8C4))),
-            child: Text(_translation ??
-              'ترجمة الآية $_activeAyah من سورة ${_surah.arabicName}',
-              textAlign: TextAlign.center, textDirection: TextDirection.rtl,
-              style: const TextStyle(color: Color(0xFF392A40),
-                height: 1.6, fontSize: 12))),
-
-        if (_pageAyahs.isNotEmpty)
-          SizedBox(height: 38, child: ListView.separated(
-            padding: const EdgeInsets.symmetric(horizontal: 13),
-            scrollDirection: Axis.horizontal, itemCount: _pageAyahs.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 6),
-            itemBuilder: (context, i) {
-              final ayah = _pageAyahs[i];
-              final selected = ayah.surahNumber == _activeSurah &&
-                  ayah.numberInSurah == _activeAyah;
-              return ChoiceChip(
-                selected: selected,
-                label: Text('${widget.surahs[ayah.surahNumber - 1].arabicName} • ${ayah.numberInSurah}'),
-                selectedColor: const Color(0xFFE9D9B4),
-                backgroundColor: const Color(0xFFFFFEFB),
-                side: BorderSide(color: selected
-                  ? const Color(0xFFB58D55) : const Color(0xFFE3DACA)),
-                labelStyle: const TextStyle(
-                  color: Color(0xFF392A40), fontSize: 10),
-                onSelected: (_) => _selectPageAyah(ayah));
-            })),
-
-        Container(
-          margin: const EdgeInsets.fromLTRB(12, 7, 12, 9),
-          padding: const EdgeInsets.fromLTRB(8, 6, 8, 7),
-          decoration: BoxDecoration(color: const Color(0xFF2B2032),
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: const [BoxShadow(color: Color(0x1F21172A),
-              blurRadius: 14, offset: Offset(0, 5))]),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Row(children: [
-              _consoleIcon(icon: Icons.bookmark_add_outlined,
-                tooltip: 'حفظ العلامة', onTap: _saveBookmark),
-              _consoleIcon(icon: Icons.bookmark_rounded,
-                tooltip: 'فتح العلامة', onTap: _openBookmark),
-              _consoleIcon(icon: Icons.remove_rounded,
-                tooltip: 'تصغير الصفحة', onTap: () => setState(() =>
-                  _zoom = (_zoom - .15).clamp(.9, 3.0).toDouble())),
-              _consoleIcon(icon: Icons.add_rounded,
-                tooltip: 'تكبير الصفحة', onTap: () => setState(() =>
-                  _zoom = (_zoom + .15).clamp(.9, 3.0).toDouble())),
-              _consoleIcon(icon: Icons.translate_rounded,
-                tooltip: 'الترجمة', active: _showTranslation,
-                onTap: _toggleTranslation),
-              _consoleIcon(icon: Icons.menu_book_rounded,
-                tooltip: 'التفسير', onTap: () => _QuranTafsir.show(
-                  context: context, surah: _activeSurah, ayah: _activeAyah,
-                  surahName: _surah.arabicName)),
-            ]),
-            const Divider(height: 1, color: Color(0x35FFFFFF)),
-            Row(children: [
-              IconButton(tooltip: 'الصفحة السابقة',
-                onPressed: _page > 1 ? () => _changePage(-1) : null,
-                icon: const Icon(Icons.chevron_right_rounded,
-                  color: Color(0xFFE8C987), size: 27)),
-              Expanded(child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Text('${_surah.arabicName} • الآية $pageAyah',
-                  maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white,
-                    fontSize: 11, fontWeight: FontWeight.w700)),
-                Text('صفحة $_page من 604',
-                  style: const TextStyle(color: Color(0xFFCFC2D2),
-                    fontSize: 9)),
-              ])),
-              IconButton(tooltip: 'تشغيل التلاوة',
-                onPressed: _loadingAudio ? null : _playAyah,
-                icon: Icon(_loadingAudio ? Icons.hourglass_top_rounded
-                  : (_playing ? Icons.equalizer_rounded
-                    : Icons.play_circle_fill_rounded),
-                  color: const Color(0xFFE8C987), size: 31)),
-              IconButton(tooltip: 'إيقاف التلاوة', onPressed: _stopAudio,
-                icon: const Icon(Icons.stop_circle_outlined,
-                  color: Color(0xFFD8CBDC), size: 25)),
-              IconButton(tooltip: 'الصفحة التالية',
-                onPressed: _page < 604 ? () => _changePage(1) : null,
-                icon: const Icon(Icons.chevron_left_rounded,
-                  color: Color(0xFFE8C987), size: 27)),
-            ]),
+          if (_showTranslation && !_focusMode)
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 120),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(12),
+                child: Text(_translation ?? 'جاري تحميل الترجمة...',
+                  textAlign: TextAlign.center),
+              ),
+            ),
+          if (!_focusMode && _pageAyahs.isNotEmpty)
+            SizedBox(height: 42, child: ListView.separated(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              scrollDirection: Axis.horizontal,
+              itemCount: _pageAyahs.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 5),
+              itemBuilder: (context, i) {
+                final ayah = _pageAyahs[i];
+                final selected = ayah.surahNumber == _activeSurah &&
+                    ayah.numberInSurah == _activeAyah;
+                return ChoiceChip(
+                  selected: selected,
+                  label: Text('${widget.surahs[ayah.surahNumber - 1].arabicName} • ${ayah.numberInSurah}'),
+                  onSelected: (_) => _selectPageAyah(ayah),
+                );
+              },
+            )),
+          if (!_focusMode)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                IconButton(tooltip: 'أدوات المصحف', onPressed: _readerTools,
+                  icon: const Icon(Icons.tune_rounded)),
+                IconButton(tooltip: 'تصغير', onPressed: () => setState(() =>
+                  _zoom = (_zoom - .1).clamp(.9, 3.0).toDouble()),
+                  icon: const Icon(Icons.remove_rounded)),
+                IconButton(tooltip: 'تكبير', onPressed: () => setState(() =>
+                  _zoom = (_zoom + .1).clamp(.9, 3.0).toDouble()),
+                  icon: const Icon(Icons.add_rounded)),
+                IconButton(tooltip: 'اختيار القارئ', onPressed: _chooseReciter,
+                  icon: const Icon(Icons.record_voice_over_outlined)),
+                IconButton(tooltip: 'وضع التركيز', onPressed: () => setState(() => _focusMode = true),
+                  icon: const Icon(Icons.fullscreen_rounded)),
+              ]),
+            ),
+          Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+            IconButton(tooltip: 'الصفحة السابقة',
+              onPressed: _page > 1 ? () => _changePage(-1) : null,
+              icon: const Icon(Icons.chevron_right_rounded)),
+            IconButton.filled(tooltip: 'تشغيل التلاوة',
+              onPressed: _loadingAudio ? null : _playAyah,
+              icon: Icon(_loadingAudio ? Icons.hourglass_top_rounded : Icons.play_arrow_rounded)),
+            IconButton(tooltip: 'إيقاف التلاوة', onPressed: _stopAudio,
+              icon: const Icon(Icons.stop_circle_outlined)),
+            if (_focusMode)
+              IconButton(tooltip: 'إظهار الأدوات', onPressed: () => setState(() => _focusMode = false),
+                icon: const Icon(Icons.fullscreen_exit_rounded)),
+            IconButton(tooltip: 'الصفحة التالية',
+              onPressed: _page < 604 ? () => _changePage(1) : null,
+              icon: const Icon(Icons.chevron_left_rounded)),
           ]),
-        ),
-      ])),
+        ]),
+      ),
     );
   }
 
@@ -3308,131 +3256,21 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onHorizontalDragEnd: _handlePageSwipe,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: Container(
-              padding: const EdgeInsets.all(7),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFFEFC),
-                borderRadius: BorderRadius.circular(19),
-                border: Border.all(color: const Color(0xFFD8C9A9)),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x180F0A12),
-                    blurRadius: 17,
-                    offset: Offset(0, 6),
-                  ),
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(13),
-                child: Container(
-                  color: const Color(0xFFFFFEFA),
-                  alignment: Alignment.center,
-                  child: InteractiveViewer(
-                    minScale: .9,
-                    maxScale: 4,
-                    boundaryMargin: const EdgeInsets.all(24),
-                    child: Transform.scale(
-                      scale: _zoom,
-                      child: SvgPicture.string(
-                        _svg!,
-                        key: ValueKey('mushaf-page-$_page'),
-                        fit: BoxFit.contain,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+      child: InteractiveViewer(
+        minScale: .9,
+        maxScale: 4,
+        boundaryMargin: const EdgeInsets.all(24),
+        child: Transform.scale(
+          scale: _zoom,
+          child: SvgPicture.string(
+            _svg!,
+            key: ValueKey('mushaf-page-$_page'),
+            fit: BoxFit.contain,
           ),
-          Positioned(
-            top: 12,
-            right: 12,
-            child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: 6,
-              ),
-              decoration: BoxDecoration(
-                color: const Color(0xE82B2030),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text(
-                '$_page / 604',
-                style: const TextStyle(
-                  color: Color(0xFFF0D9A7),
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ),
-          if (_loading)
-            const Positioned(
-              top: 12,
-              left: 12,
-              child: SizedBox(
-                width: 17,
-                height: 17,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Color(0xFFB18A52),
-                ),
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }
-
-  Widget _headerIconButton({
-    required IconData icon, required String tooltip,
-    required VoidCallback onTap,
-  }) => IconButton(
-    tooltip: tooltip, onPressed: onTap,
-    style: IconButton.styleFrom(
-      backgroundColor: Colors.white.withValues(alpha: .10),
-      foregroundColor: Colors.white),
-    icon: Icon(icon, size: 19));
-
-  Widget _headerStat({
-    required String label, required String value, required IconData icon,
-  }) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 8),
-    decoration: BoxDecoration(
-      color: Colors.white.withValues(alpha: .09),
-      borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: Colors.white.withValues(alpha: .08))),
-    child: Row(children: [
-      Icon(icon, color: const Color(0xFFE8C987), size: 14),
-      const SizedBox(width: 5),
-      Expanded(child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Color(0xFFCCBFCE), fontSize: 8)),
-          const SizedBox(height: 2),
-          Text(value, maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Colors.white,
-              fontSize: 10, fontWeight: FontWeight.w800)),
-        ])),
-    ]));
-
-  Widget _consoleIcon({
-    required IconData icon, required String tooltip,
-    required VoidCallback onTap, bool active = false,
-  }) => Expanded(child: IconButton(
-    tooltip: tooltip, onPressed: onTap,
-    style: IconButton.styleFrom(
-      backgroundColor: active
-        ? const Color(0xFFE8C987).withValues(alpha: .17)
-        : Colors.transparent,
-      foregroundColor: active
-        ? const Color(0xFFE8C987) : const Color(0xFFE6DFE9),
-      padding: const EdgeInsets.all(7)),
-    icon: Icon(icon, size: 19)));
 
   Widget _buildMushafFallback() {
     if (_pageAyahs.isEmpty) {
