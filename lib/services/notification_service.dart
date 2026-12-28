@@ -353,6 +353,8 @@ class NotificationService {
 
     final voiceIndexes = await PrayerAdhanVoiceSettings.loadAll();
 
+    final dayJobs = <Future<void>>[];
+
     for (int day = 0; day < _daysToSchedule; day++) {
       final date = DateTime(
         now.year,
@@ -365,16 +367,21 @@ class NotificationService {
         date: date,
       );
 
-      await _scheduleDay(
-        prayers: prayers,
-        date: date,
-        settings: settings,
-        postAdhanDuaEnabled: duaEnabled,
-        adhanVoiceIndexes: voiceIndexes,
+      dayJobs.add(
+        _scheduleDay(
+          prayers: prayers,
+          date: date,
+          settings: settings,
+          postAdhanDuaEnabled: duaEnabled,
+          adhanVoiceIndexes: voiceIndexes,
+        ),
       );
     }
 
-    await _schedulePersonalReminders(settings);
+    // Day schedules and personal reminders use separate notification IDs;
+    // run them together to reduce save latency without dropping any alerts.
+    dayJobs.add(_schedulePersonalReminders(settings));
+    await Future.wait(dayJobs);
   }
 
   // =========================================================
@@ -423,6 +430,8 @@ class NotificationService {
     final pending =
         await _notifications.pendingNotificationRequests();
 
+    final idsToCancel = <int>[];
+
     for (final notification in pending) {
       final payload = notification.payload ?? '';
 
@@ -432,13 +441,15 @@ class NotificationService {
           payload.startsWith('night_prayer:') ||
           payload.startsWith('iqama_announcement:') ||
           payload.startsWith('post_adhan_dua:')) {
-        await _notifications.cancel(notification.id);
+        idsToCancel.add(notification.id);
       }
     }
 
-    for (int id = 1; id <= 10; id++) {
-      await _notifications.cancel(id);
-    }
+    idsToCancel.addAll(List<int>.generate(10, (index) => index + 1));
+
+    // Cancel independent notifications concurrently instead of awaiting
+    // each platform-channel round trip one by one.
+    await Future.wait(idsToCancel.map(_notifications.cancel));
   }
 
   // =========================================================
