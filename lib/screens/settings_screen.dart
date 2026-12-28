@@ -161,26 +161,10 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
           await AndroidAdhanService.instance.canScheduleExactAlarms();
       if (!mounted) return;
 
-      setState(() => _exactAlarmAllowed = allowed);
-      if (!allowed) return;
-
-      // Always schedule from persisted settings, never from the temporary
-      // default PrayerSettings that exists before the settings screen loads.
-      final latestSettings = await _settingsService.loadSettings();
-      if (!mounted) return;
-      _settings = latestSettings;
-
-      final scheduled =
-          await AndroidAdhanScheduler.instance.scheduleNextTwoDays(
-        settings: latestSettings,
-      );
-      if (!scheduled) {
-        debugPrint(
-          'PRAYER AZAN: Exact alarm permission is granted, '
-          'but rescheduling failed: '
-          '${AndroidAdhanScheduler.instance.lastScheduleError}',
-        );
-      }
+      // Permission checks must stay lightweight. Do not rebuild the
+      // complete 30-day alarm queue whenever the settings page resumes.
+      // The queue is refreshed once, explicitly, after saving settings.
+      if (mounted) setState(() => _exactAlarmAllowed = allowed);
     } catch (error, stackTrace) {
       debugPrint('PRAYER AZAN: Exact alarm refresh failed: $error');
       debugPrintStack(stackTrace: stackTrace);
@@ -458,6 +442,38 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
         settings: _settings,
       );
 
+      // Android plays Adhan through its native exact-alarm service.
+      // Update that queue here (once per save), not during every permission
+      // refresh/resume. This also prevents reporting a false success when
+      // the native scheduler did not accept the alarms.
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        final exactAllowed =
+            await AndroidAdhanService.instance.canScheduleExactAlarms();
+        if (!exactAllowed) {
+          if (mounted) {
+            _showMessage(
+              _tr(
+                'تم حفظ الإعدادات، لكن صلاحية المنبهات الدقيقة غير مفعّلة. فعّلها لتشغيل الأذان في موعده.',
+                'Settings saved, but exact-alarm permission is disabled. Enable it to play Adhan on time.',
+              ),
+              isError: true,
+            );
+          }
+          return;
+        }
+
+        final alarmsUpdated =
+            await AndroidAdhanScheduler.instance.scheduleNextTwoDays(
+          settings: _settings,
+        );
+        if (!alarmsUpdated) {
+          throw StateError(
+            AndroidAdhanScheduler.instance.lastScheduleError ??
+                'تعذر تحديث منبهات الأذان على Android.',
+          );
+        }
+      }
+
       notificationsUpdated = true;
 
       if (!mounted) return;
@@ -506,11 +522,19 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
           isError: true,
         );
       } else {
+        final detail = defaultTargetPlatform == TargetPlatform.android
+            ? AndroidAdhanScheduler.instance.lastScheduleError
+            : null;
         _showMessage(
-          _tr(
-            'تم حفظ الإعدادات، لكن تعذر تحديث بعض التنبيهات. حاول الحفظ مرة أخرى.',
-            'Settings were saved, but some notifications could not be updated. Please try again.',
-          ),
+          detail == null || detail.trim().isEmpty
+              ? _tr(
+                  'تم حفظ الإعدادات، لكن تعذر تحديث بعض التنبيهات. حاول الحفظ مرة أخرى.',
+                  'Settings were saved, but some notifications could not be updated. Please try again.',
+                )
+              : _tr(
+                  'تم حفظ الإعدادات، لكن تعذر تحديث منبهات الأذان: $detail',
+                  'Settings were saved, but Adhan alarms could not be updated: $detail',
+                ),
           isError: true,
         );
       }
