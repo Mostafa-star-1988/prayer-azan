@@ -296,8 +296,14 @@ class QuranAudioHandler extends BaseAudioHandler
       );
     }
 
+    // أرسل ترويسات واضحة لخوادم الصوت؛ بعض شبكات CDN ترفض الطلبات
+    // التي لا تحتوي على User-Agent أو Accept مناسبين.
     return AudioSource.uri(
       uri,
+      headers: const {
+        'User-Agent': 'PRAYER-AZAN/1.0',
+        'Accept': 'audio/mpeg,audio/*;q=0.9,*/*;q=0.8',
+      },
       tag: item,
     );
   }
