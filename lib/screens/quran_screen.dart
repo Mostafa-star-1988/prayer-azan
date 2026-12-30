@@ -1600,14 +1600,40 @@ class _QuranReaderScreenState
           final ayahNumber = item['numberInSurah'];
           if (ayahNumber is! int || ayahNumber < startAyah) continue;
 
-          final audioUrl = item['audio']?.toString();
-          if (audioUrl == null || audioUrl.isEmpty) continue;
+          // بعض استجابات المصدر لا تضع الرابط في audio؛ جرّب
+          // audioSecondary ثم رابط CDN القياسي باستخدام الرقم العالمي للآية.
+          final candidates = <String>[
+            if (item['audio'] is String) (item['audio'] as String).trim(),
+            if (item['audioSecondary'] is List)
+              ...(item['audioSecondary'] as List)
+                  .whereType<String>()
+                  .map((value) => value.trim()),
+          ];
 
-          final audioUri = Uri.tryParse(audioUrl);
-          if (audioUri == null ||
-              (audioUri.scheme != 'https' && audioUri.scheme != 'http')) {
-            continue;
+          Uri? audioUri;
+          for (final candidate in candidates) {
+            final parsed = Uri.tryParse(candidate);
+            if (parsed != null &&
+                parsed.scheme == 'https' &&
+                parsed.host.isNotEmpty) {
+              audioUri = parsed;
+              break;
+            }
           }
+
+          // AlQuran Cloud CDN يتيح الملفات برقم الآية العالمي.
+          // لا تستخدم رقم الآية داخل السورة لأنه سيؤدي لملف خاطئ.
+          if (audioUri == null) {
+            final globalAyahNumber = item['number'];
+            if (globalAyahNumber is int && globalAyahNumber > 0) {
+              audioUri = Uri.https(
+                'cdn.islamic.network',
+                '/quran/audio/128/$edition/$globalAyahNumber.mp3',
+              );
+            }
+          }
+
+          if (audioUri == null) continue;
 
           final localPath = await downloadService.getDownloadedAyahPath(
             edition: edition,
@@ -1635,7 +1661,10 @@ class _QuranReaderScreenState
       }
 
       if (items.isEmpty) {
-        throw Exception('لم يتم العثور على روابط صوتية صالحة');
+        throw Exception(
+          'لم يُرجع مصدر التلاوة أي ملفات صوتية للقارئ المحدد. '
+          'تحقق من اتصال الإنترنت أو اختر قارئًا آخر.',
+        );
       }
 
       final startIndex = 0;
