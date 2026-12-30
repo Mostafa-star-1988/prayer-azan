@@ -21,6 +21,32 @@ import 'quran_downloads_screen.dart';
 // ============================================================
 
 const Map<String, String> reciters = quranReciters;
+ 
+// Bitrates published by AlQuran Cloud for the supported reciters.
+int _quranAudioBitrate(String edition) =>
+    (edition == 'ar.sudais' || edition == 'ar.abdulbasit' ||
+            edition == 'ar.abdulbasitmujawwad')
+        ? 192
+        : 128;
+
+Uri? _quranAyahAudioUri(Map item, String edition) {
+  final candidates = <String>[
+    if (item['audio'] is String) (item['audio'] as String).trim(),
+    if (item['audioSecondary'] is List)
+      ...(item['audioSecondary'] as List).whereType<String>().map((v) => v.trim()),
+  ];
+  for (final candidate in candidates) {
+    final uri = Uri.tryParse(candidate);
+    if (uri != null && uri.scheme == 'https' && uri.host.isNotEmpty) return uri;
+  }
+  final globalNumber = item['number'];
+  if (globalNumber is int && globalNumber > 0) {
+    return Uri.https('cdn.islamic.network',
+        '/quran/audio/${_quranAudioBitrate(edition)}/$edition/$globalNumber.mp3');
+  }
+  return null;
+}
+
 
 // ============================================================
 // الألوان
@@ -1600,38 +1626,8 @@ class _QuranReaderScreenState
           final ayahNumber = item['numberInSurah'];
           if (ayahNumber is! int || ayahNumber < startAyah) continue;
 
-          // بعض استجابات المصدر لا تضع الرابط في audio؛ جرّب
-          // audioSecondary ثم رابط CDN القياسي باستخدام الرقم العالمي للآية.
-          final candidates = <String>[
-            if (item['audio'] is String) (item['audio'] as String).trim(),
-            if (item['audioSecondary'] is List)
-              ...(item['audioSecondary'] as List)
-                  .whereType<String>()
-                  .map((value) => value.trim()),
-          ];
-
-          Uri? audioUri;
-          for (final candidate in candidates) {
-            final parsed = Uri.tryParse(candidate);
-            if (parsed != null &&
-                parsed.scheme == 'https' &&
-                parsed.host.isNotEmpty) {
-              audioUri = parsed;
-              break;
-            }
-          }
-
-          // AlQuran Cloud CDN يتيح الملفات برقم الآية العالمي.
-          // لا تستخدم رقم الآية داخل السورة لأنه سيؤدي لملف خاطئ.
-          if (audioUri == null) {
-            final globalAyahNumber = item['number'];
-            if (globalAyahNumber is int && globalAyahNumber > 0) {
-              audioUri = Uri.https(
-                'cdn.islamic.network',
-                '/quran/audio/128/$edition/$globalAyahNumber.mp3',
-              );
-            }
-          }
+          // استخدم رابط المصدر أولاً، ثم رابط CDN بمعدل البت الصحيح للقارئ.
+          final audioUri = _quranAyahAudioUri(item, edition);
 
           if (audioUri == null) continue;
 
@@ -3037,8 +3033,10 @@ class _QuranImageMushafScreenState extends State<QuranImageMushafScreen> {
         for (final raw in decoded['data']['ayahs'] as List) {
           final ayah = raw['numberInSurah'];
           if (ayah is! int || ayah < _activeAyah) continue;
-          final url = raw['audio']?.toString();
-          if (url == null || url.isEmpty) continue;
+          final audioUri = _quranAyahAudioUri(
+            Map<String, dynamic>.from(raw as Map), edition);
+          if (audioUri == null) continue;
+          final url = audioUri.toString();
           final localPath = await local.getDownloadedAyahPath(
             edition: edition, surahNumber: _activeSurah, ayahNumber: ayah);
           items.add(MediaItem(
